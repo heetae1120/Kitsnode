@@ -1,0 +1,3 @@
+export type MemoryRule={minBid:number;maxBid:number;maxChange:number;referenceBid:number};
+export type MemoryStatus={instanceId:string;expiresAt:number;consent:boolean;state:'running'|'stopped';revision:number;rule:MemoryRule|null;proposal:number|null;currentBid:number|null;operation?:'completed'|'unknown';operationRecorded?:boolean};
+export function createMemoryShadowClient(options?:{enabled?:boolean;url?:string;fetcher?:typeof fetch}):undefined|{request(options:{token:string;action:'status'|'operationStatus'|'consent'|'save'|'start'|'stop'|'revoke';instanceId?:string;operationId?:string;revision?:number;rule?:MemoryRule;signal:AbortSignal}):Promise<{ok:true;data:MemoryStatus}|{ok:false;reason:string}>};

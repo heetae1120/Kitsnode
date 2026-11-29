@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      memory_trial_url:
+        description: '임시 유니킴 모의 시험 서버 HTTPS 주소 (비워두면 비활성)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -84,6 +90,11 @@ jobs:
           NEXT_PUBLIC_SHOPPING_PREVIEW_ENABLED: 'true'
           NEXT_PUBLIC_SHOPPING_PILOT_SIMULATION_PAGE_ENABLED: 'true'
           NEXT_PUBLIC_SHOPPING_SHADOW_ENABLED: 'true'
+          # Temporary, mock-only trial. Push builds and dispatches without the
+          # explicitly supplied endpoint remain OFF.
+          NEXT_PUBLIC_SHOPPING_MEMORY_SHADOW_PAGE_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.memory_trial_url != '' && 'true' || 'false' }}
+          NEXT_PUBLIC_SHOPPING_MEMORY_SHADOW_API_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.memory_trial_url != '' && 'true' || 'false' }}
+          NEXT_PUBLIC_SHOPPING_MEMORY_SHADOW_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.memory_trial_url || '' }}
           NEXT_PUBLIC_ANALYTICS_ENDPOINT: https://bjpguxwqxlsteektkhwf.supabase.co/functions/v1/kitsnode-analytics
           # These values are public browser configuration, never service-role keys.
           # Missing variables keep the member-auth interface disabled by default.
