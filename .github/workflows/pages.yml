@@ -4,12 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      unikim_rank_trial:
-        description: '유니킴 순위 추정 읽기 시험만 표시'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
@@ -90,8 +84,6 @@ jobs:
           NEXT_PUBLIC_SHOPPING_PREVIEW_ENABLED: 'true'
           NEXT_PUBLIC_SHOPPING_PILOT_SIMULATION_PAGE_ENABLED: 'true'
           NEXT_PUBLIC_SHOPPING_SHADOW_ENABLED: 'true'
-          # Temporary, authenticated read-only diagnostic; ordinary builds OFF.
-          NEXT_PUBLIC_UNIKIM_RANK_TRIAL_ENABLED: ${{ github.event_name == 'workflow_dispatch' && inputs.unikim_rank_trial && 'true' || 'false' }}
           NEXT_PUBLIC_ANALYTICS_ENDPOINT: https://bjpguxwqxlsteektkhwf.supabase.co/functions/v1/kitsnode-analytics
           # These values are public browser configuration, never service-role keys.
           # Missing variables keep the member-auth interface disabled by default.
