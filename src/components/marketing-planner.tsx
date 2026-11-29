@@ -10,7 +10,6 @@ import {SellingPreparation} from './selling-preparation';
 import {BeginnerProfitReport} from './beginner-profit-report';
 import {useDiagnosisBack} from './use-diagnosis-back';
 import {KeywordBudgetReport} from './keyword-budget-report';
-import {DiagnosisDownload} from './diagnosis-download';
 import {AdDiagnosisCheck} from './ad-diagnosis-check';
 import {PlannerCostHelp} from './planner-cost-help';
 import {marketingPlan,budgetPurchaseCapacity,type MarketingPlanInput} from '@/lib/marketing-plan';
@@ -41,12 +40,10 @@ const empty:Draft={months:'',name:'',available:'',price:'',cost:'',quantity:'',f
 const sampleInput:MarketingPlanInput={price:30000,cost:12000,quantity:100,available:3000000,feePercent:5,logistics:3000,packaging:1000,returns:0,certification:0,fixed:0};
 const previewReport={name:'미리보기 예시',months:3,input:sampleInput,result:marketingPlan(sampleInput),examples:[]};
 const money=(value:number)=>`${Math.round(value).toLocaleString('ko-KR')}원`;
-const adKeywordCardTitle='광고·키워드';
 const enteredNumber=(value:string)=>value!==''&&Number.isFinite(Number(value))?Number(value):null;
 export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'starter'|'player';adCheckRoute?:boolean}){
  const [selectedMode,setSelectedMode]=useState<'starter'|'player'|null>(initialMode??null);
  const [showPlayerIntro,setShowPlayerIntro]=useState(initialMode==='player');
- const [libraryOpen,setLibraryOpen]=useState(false);
  const [adCheck,setAdCheck]=useState(false);
  const showAdCheck=adCheck||adCheckRoute;
  const adCheckInput=useRef<HTMLInputElement>(null);
@@ -175,7 +172,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   }
   requestAnimationFrame(()=>choiceHeading.current?.focus());
  }
- useDiagnosisBack(libraryOpen||showAdCheck||selectedMode!==null,()=>{
+ useDiagnosisBack(showAdCheck||selectedMode!==null,()=>{
   if(showAdCheck){
    if(adKeyword){setAdKeyword('');document.getElementById('ds-ad-keyword')?.focus();}
    else closeAdCheck();
@@ -234,18 +231,6 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
    <div className="ds-choice-grid">
     <button type="button" className="ds-choice-card ds-starter" onClick={()=>chooseMode('starter')}><span className="ds-choice-art ds-art-target" aria-hidden="true"><i/><b/></span><span className="ds-card-title">스타터</span><span className="ds-card-description">첫 판매에 필요한 예산과 예상 이익을 계산해요.</span><span className="ds-card-action">첫 판매 준비 <ArrowUpRight size={25}/></span></button>
     <button type="button" className="ds-choice-card ds-player" onClick={()=>chooseMode('player')}><span className="ds-choice-art ds-art-star" aria-hidden="true">{[0,45,90,135].map(angle=><i key={angle} style={{transform:`rotate(${angle}deg)`}}/>)}</span><span className="ds-card-title">플레이어</span><span className="ds-card-description">상위노출과 ROAS, 내 판매에는 무엇이 남았을까요?</span><span className="ds-card-action">광고 성과 다시 보기 <ArrowUpRight size={25}/></span></button>
-    <button type="button" className="ds-choice-card ds-shortcut-card" aria-label={adKeywordCardTitle} onClick={()=>openAdCheck()}>
-     <span className="ds-choice-art ds-art-keyword" aria-hidden="true"><i/><i/><i/></span>
-     <span className="ds-card-title ds-ad-keyword-title">{adKeywordCardTitle}</span>
-     <span className="ds-card-description">관련 검색어, 검색량, 클릭당 비용을 확인해요.</span>
-     <span className="ds-card-action">분석 도구 열기 <ArrowUpRight size={25}/></span>
-    </button>
-    <DiagnosisDownload onLibraryOpenChange={setLibraryOpen} libraryTrigger={<>
-     <span className="ds-choice-art ds-art-library" aria-hidden="true"><i/><i/><i/></span>
-     <span className="ds-card-title">내 진단서</span>
-     <span className="ds-card-description">저장한 진단서를 열거나 내려받을 수 있어요.</span>
-     <span className="ds-card-action">저장한 진단서 보기 <ArrowUpRight size={25}/></span>
-    </>}/>
    </div>
   </main>
  </div>;
