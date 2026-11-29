@@ -7,7 +7,6 @@ import {MemberMenu} from './member-menu';
 import {PublicCategories} from '../public-categories';
 import {BrandWordmark} from '../brand-wordmark';
 import {DaylightMark} from './daylight-mark';
-import {RankEstimatePopup} from './rank-estimate-popup';
 import './agency.css';
 
 function StoryTitle({lines,id,first=false}:{lines:readonly string[];id:string;first?:boolean}){
@@ -65,6 +64,5 @@ export function AgencyHome(){
         </div>
       </section>
     </main>
-    <RankEstimatePopup scene={scene}/>
   </div>;
 }

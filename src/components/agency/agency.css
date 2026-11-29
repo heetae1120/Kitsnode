@@ -33,23 +33,6 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 .kn-skip:focus{top:12px}
 .kn-home :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:6px}
 
-/* A dismissible, non-modal route to the read-only shopping estimate. */
-.kn-rank-entry{position:fixed;z-index:1100;left:clamp(16px,3vw,44px);bottom:max(20px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 32px));color:#1e2437}
-.kn-rank-entry[data-side="right"][data-open="true"]{left:auto;right:clamp(16px,3vw,44px)}
-.kn-rank-entry[data-open="true"]{top:calc(var(--kn-masthead) + 16px);bottom:auto}
-.kn-rank-popup{box-sizing:border-box;max-height:calc(100dvh - var(--kn-masthead) - 32px);overflow:auto;padding:22px;border:1px solid #dfe2ea;border-radius:20px;background:#faf9f5;box-shadow:0 16px 55px rgb(8 12 28 / .22)}
-.kn-rank-popup__top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px}
-.kn-rank-popup__tag{font-size:12px;letter-spacing:.02em;font-weight:700;color:#4558ce}
-.kn-rank-popup__close{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:#eeeef2;color:#333b4e;cursor:pointer}
-.kn-rank-popup h2{margin:0;font-size:19px;line-height:1.4;letter-spacing:-.03em}
-.kn-rank-popup p{margin:8px 0 0;font-size:14px;line-height:1.6;color:#545c6c;overflow-wrap:anywhere}
-.kn-rank-popup .kn-rank-popup__note{margin-top:10px;font-size:12px;color:#717887}
-.kn-rank-popup__link{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;min-height:44px;padding:0 16px;border-radius:999px;background:#3149d9;color:white;font-size:14px;font-weight:700;text-decoration:none}
-.kn-rank-popup__link:hover{background:#263bb8;color:white}
-.kn-rank-popup__launcher{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 17px;border:1px solid #dfe2ea;border-radius:999px;background:#faf9f5;box-shadow:0 8px 30px rgb(8 12 28 / .18);color:#1e2437;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
-@media(max-width:760px){.kn-rank-entry[data-side="right"][data-open="true"]{left:16px;right:auto}}
-@media(max-width:520px){.kn-rank-entry{left:16px;bottom:max(16px,env(safe-area-inset-bottom));width:min(320px,calc(100vw - 32px))}.kn-rank-popup{padding:18px}.kn-rank-popup h2{font-size:17px}}
-
 /* Masthead */
 .kn-masthead{
   position:fixed;inset:0 0 auto;z-index:1000;height:var(--kn-masthead);

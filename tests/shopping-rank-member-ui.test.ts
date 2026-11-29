@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import ShoppingRankEstimatePage from '../src/app/store/ads/rank-estimate/page';
+import {existsSync, readFileSync} from 'node:fs';
 import {createShoppingPreviewClient} from '../src/lib/shopping-preview-client.mjs';
-import {RankEstimateResult,shoppingItemOptions,pcPositionOptions,mobilePositionOptions} from '../src/components/store/shopping-rank-estimate-panel';
+import {ShoppingRankEstimatePanel,RankEstimateResult,shoppingItemOptions,pcPositionOptions,mobilePositionOptions} from '../src/components/store/shopping-rank-estimate-panel';
 
 test('PC supports ranks 1–3 while mobile supports ranks 1–4',()=>{
  assert.deepEqual(pcPositionOptions.map(x=>x.value),['1','2','3']);
@@ -17,8 +17,12 @@ test('unique names omit IDs, duplicate names retain IDs and unnamed items remain
  ]);
 });
 
-test('rank page is a read-only shopping estimate entry',()=>{
- const html=renderToStaticMarkup(React.createElement(ShoppingRankEstimatePage));
+test('rank estimate is archived and has no public route or entry',()=>{
+ assert.equal(existsSync(new URL('../src/app/store/ads/rank-estimate/page.tsx',import.meta.url)),false);
+ for(const path of ['../src/components/agency/agency-home.tsx','../src/components/store/store-pages.tsx']){
+  assert.doesNotMatch(readFileSync(new URL(path,import.meta.url),'utf8'),/RankEstimatePopup|rank-estimate/);
+ }
+ const html=renderToStaticMarkup(React.createElement(ShoppingRankEstimatePanel));
  assert.match(html,/목표 순위 예상 입찰가/);assert.match(html,/조회 전용/);
  assert.doesNotMatch(html,/유니킴|QP1000C|입찰가 변경하기/);
 });
