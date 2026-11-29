@@ -152,6 +152,11 @@
 .store-theme .ad-performance-metrics { grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px; margin:20px 0; }
 .store-theme .ad-performance-metrics > div { padding:16px; background:#f7f7f7; border:1px solid #ddd; }
 .store-theme .ad-performance-metrics dd { font-size:21px; }
+.store-theme .rank-estimate .ad-performance-metrics { display:grid; }
+.store-theme .rank-estimate .ad-performance-metrics dd { margin:8px 0 0; overflow-wrap:anywhere; }
+.store-theme .rank-estimate .ad-performance-select__button > span:first-child { white-space:normal; overflow-wrap:anywhere; }
+.store-theme .rank-estimate .ad-performance-heading > div { min-width:0; }
+.store-theme .rank-estimate :is(p,dt,dd) { overflow-wrap:anywhere; }
 .store-theme .ad-performance-chart { margin:20px 0; padding:20px; border:1px solid #ddd; }
 .store-theme .ad-performance-chart h4 { margin:0 0 4px; }.store-theme .ad-performance-chart p { color:var(--store-text-secondary); font-size:13px; }
 .store-theme .ad-performance-chart > div { display:grid; gap:8px; margin-top:14px; font-size:13px; }
