@@ -4,7 +4,12 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ShoppingRankEstimatePage from '../src/app/store/ads/rank-estimate/page';
 import {createShoppingPreviewClient} from '../src/lib/shopping-preview-client.mjs';
-import {RankEstimateResult,shoppingItemOptions} from '../src/components/store/shopping-rank-estimate-panel';
+import {RankEstimateResult,shoppingItemOptions,pcPositionOptions,mobilePositionOptions} from '../src/components/store/shopping-rank-estimate-panel';
+
+test('PC supports ranks 1–3 while mobile supports ranks 1–4',()=>{
+ assert.deepEqual(pcPositionOptions.map(x=>x.value),['1','2','3']);
+ assert.deepEqual(mobilePositionOptions.map(x=>x.value),['1','2','3','4']);
+});
 
 test('unique names omit IDs, duplicate names retain IDs and unnamed items remain identifiable',()=>{
  assert.deepEqual(shoppingItemOptions([{id:'nad-one',name:'QP1000C'},{id:'nad-two',name:'동일 상품'},{id:'nad-three',name:' 동일 상품 '},{id:'nad-four',name:''},{id:'nad-five'}]),[
@@ -30,7 +35,7 @@ test('rank estimate accepts the deployed response without optional timestamps',a
 test('provider minimum is unchanged and clearly distinguished from keyword-specific estimate',()=>{
  const estimate={status:'comparison_available' as const,execution:'disabled' as const,pc:{position:1,bid:50,withinCap:true},mobile:{position:2,bid:60,withinCap:true}};
  const html=renderToStaticMarkup(React.createElement(RankEstimateResult,{estimate}));
- assert.match(html,/50원/);assert.match(html,/60원/);assert.match(html,/특정 검색어의 입찰가가 아닙니다/);assert.match(html,/네이버에서 반환한 값/);assert.match(html,/단독 사용하지 마세요/);
+ assert.match(html,/50원/);assert.match(html,/60원/);assert.match(html,/특정 검색어의 입찰가가 아닙니다/);assert.match(html,/네이버에서 반환한 값/);assert.match(html,/단독으로 사용하지 마세요/);
  const unavailable=renderToStaticMarkup(React.createElement(RankEstimateResult,{estimate:{status:'unavailable',execution:'disabled'}}));
  assert.match(unavailable,/확인하지 못했습니다/);assert.doesNotMatch(unavailable,/50원|0원/);
  const regular=renderToStaticMarkup(React.createElement(RankEstimateResult,{estimate:{...estimate,pc:{...estimate.pc,bid:60}}}));
