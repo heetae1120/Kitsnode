@@ -82,7 +82,6 @@ jobs:
           NEXT_PUBLIC_AD_PERFORMANCE_ENABLED: ${{ vars.NEXT_PUBLIC_AD_PERFORMANCE_ENABLED }}
           NEXT_PUBLIC_AD_ANALYSIS_PERFORMANCE_READY: ${{ vars.NEXT_PUBLIC_AD_ANALYSIS_PERFORMANCE_READY }}
           NEXT_PUBLIC_SHOPPING_PREVIEW_ENABLED: 'true'
-          NEXT_PUBLIC_SHOPPING_PILOT_READONLY: 'true'
           NEXT_PUBLIC_SHOPPING_SHADOW_ENABLED: 'true'
           NEXT_PUBLIC_ANALYTICS_ENDPOINT: https://bjpguxwqxlsteektkhwf.supabase.co/functions/v1/kitsnode-analytics
           # These values are public browser configuration, never service-role keys.
