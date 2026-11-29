@@ -4,6 +4,13 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import ShoppingRankEstimatePage from '../src/app/store/ads/rank-estimate/page';
 import {createShoppingPreviewClient} from '../src/lib/shopping-preview-client.mjs';
+import {shoppingItemOptions} from '../src/components/store/shopping-rank-estimate-panel';
+
+test('unique names omit IDs, duplicate names retain IDs and unnamed items remain identifiable',()=>{
+ assert.deepEqual(shoppingItemOptions([{id:'nad-one',name:'QP1000C'},{id:'nad-two',name:'동일 상품'},{id:'nad-three',name:' 동일 상품 '},{id:'nad-four',name:''},{id:'nad-five'}]),[
+  {value:'nad-one',label:'QP1000C'},{value:'nad-two',label:'동일 상품 · nad-two'},{value:'nad-three',label:'동일 상품 · nad-three'},{value:'nad-four',label:'nad-four'},{value:'nad-five',label:'nad-five'},
+ ]);
+});
 
 test('rank page is a read-only shopping estimate entry',()=>{
  const html=renderToStaticMarkup(React.createElement(ShoppingRankEstimatePage));

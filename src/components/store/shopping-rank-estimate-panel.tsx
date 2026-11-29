@@ -9,7 +9,11 @@ import {StoreBadge,StoreButton,StoreCard,StoreHeading} from './store-ui';
 const client=createShoppingPreviewClient({enabled:process.env.NEXT_PUBLIC_SHOPPING_PREVIEW_ENABLED==='true'});
 const positionOptions=Array.from({length:4},(_,i)=>({value:String(i+1),label:`${i+1}위`}));
 const money=(value:number)=>`${value.toLocaleString('ko-KR')}원`;
-const itemLabel=(item:ShoppingItem)=>item.name?`${item.name} · ${item.id}`:item.id;
+export function shoppingItemOptions(items:ShoppingItem[]){
+ const counts=new Map<string,number>();
+ for(const item of items){const name=item.name?.trim();if(name)counts.set(name,(counts.get(name)??0)+1)}
+ return items.map(item=>{const name=item.name?.trim();return {value:item.id,label:name?((counts.get(name)??0)>1?`${name} · ${item.id}`:name):item.id}});
+}
 
 export function ShoppingRankEstimatePanel(){
  const [user,setUser]=useState<string|null>(null),[checking,setChecking]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -42,9 +46,9 @@ export function ShoppingRankEstimatePanel(){
   {!client?<p role="status">예상 입찰가 조회를 준비하고 있습니다.</p>:checking?<p role="status">로그인 상태를 확인하고 있습니다.</p>:!user?<p><Link className="store-text-link" href="/store/login/">로그인 후 이용하기</Link></p>:<form onSubmit={submit} className="ad-performance-fields">
    <fieldset className="ad-performance-section"><legend>광고 선택</legend><div className="ad-performance-grid">
     <div className="ad-performance-field"><label htmlFor="rank-connection">광고 계정</label><AdPerformanceSelect id="rank-connection" value={connection} disabled={busy} options={[{value:'',label:'계정을 선택하세요'},...connections.map(x=>({value:x.id,label:`광고 계정 ${x.accountId}`}))]} onChange={chooseConnection}/></div>
-    <div className="ad-performance-field"><label htmlFor="rank-campaign">쇼핑검색 캠페인</label><AdPerformanceSelect id="rank-campaign" value={campaign} disabled={busy||!connection} options={[{value:'',label:'캠페인을 선택하세요'},...campaigns.map(x=>({value:x.id,label:itemLabel(x)}))]} onChange={chooseCampaign}/></div>
-    <div className="ad-performance-field"><label htmlFor="rank-group">광고그룹</label><AdPerformanceSelect id="rank-group" value={group} disabled={busy||!campaign} options={[{value:'',label:'광고그룹을 선택하세요'},...groups.map(x=>({value:x.id,label:itemLabel(x)}))]} onChange={chooseGroup}/></div>
-    <div className="ad-performance-field"><label htmlFor="rank-product">상품 소재</label><AdPerformanceSelect id="rank-product" value={product} disabled={busy||!group} options={[{value:'',label:'상품을 선택하세요'},...products.map(x=>({value:x.id,label:itemLabel(x)}))]} onChange={value=>{setProduct(value);setEstimate(null);setMessage('');retry.current=null}}/></div>
+    <div className="ad-performance-field"><label htmlFor="rank-campaign">쇼핑검색 캠페인</label><AdPerformanceSelect id="rank-campaign" value={campaign} disabled={busy||!connection} options={[{value:'',label:'캠페인을 선택하세요'},...shoppingItemOptions(campaigns)]} onChange={chooseCampaign}/></div>
+    <div className="ad-performance-field"><label htmlFor="rank-group">광고그룹</label><AdPerformanceSelect id="rank-group" value={group} disabled={busy||!campaign} options={[{value:'',label:'광고그룹을 선택하세요'},...shoppingItemOptions(groups)]} onChange={chooseGroup}/></div>
+    <div className="ad-performance-field"><label htmlFor="rank-product">상품 소재</label><AdPerformanceSelect id="rank-product" value={product} disabled={busy||!group} options={[{value:'',label:'상품을 선택하세요'},...shoppingItemOptions(products)]} onChange={value=>{setProduct(value);setEstimate(null);setMessage('');retry.current=null}}/></div>
    </div>{!busy&&loaded==='connections'&&connections.length===0&&<p>연결된 광고 계정이 없습니다. <Link className="store-text-link" href="/store/ads/connect/">광고 계정 연결 안내</Link></p>}{!busy&&loaded==='campaigns'&&campaigns.length===0&&<p>조회된 쇼핑검색 캠페인이 없습니다.</p>}{!busy&&loaded==='groups'&&groups.length===0&&<p>조회된 광고그룹이 없습니다.</p>}{!busy&&loaded==='products'&&products.length===0&&<p>조회된 상품 소재가 없습니다.</p>}</fieldset>
    <fieldset className="ad-performance-section"><legend>목표 순위</legend><p>기기별로 확인할 순위를 선택하세요.</p><div className="ad-performance-grid">
     <div className="ad-performance-field"><label htmlFor="rank-pc-position">PC</label><AdPerformanceSelect id="rank-pc-position" value={pc} disabled={busy} options={positionOptions} onChange={value=>{setPc(value);setEstimate(null);setMessage('');retry.current=null}}/></div>
