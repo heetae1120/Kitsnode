@@ -1,20 +1,25 @@
-/* Home: a pinned stage whose light moves from dawn to night as the page scrolls.
-   Colours arrive from use-agency-motion as --kn-hero-* on .kn-home; the values
-   below are the dawn defaults used before scripts run. */
+/* Home: a pinned stage that moves from night to morning as the page scrolls. One large
+   body travels clockwise behind the copy and turns from moon to sun. Colours and
+   geometry arrive from use-agency-motion as --kn-hero-* on .kn-home; the values below
+   are the night defaults used before scripts run. */
 .kn-home{
-  --kn-hero-bg:#f5f1e8;
-  --kn-hero-ink:#171717;
-  --kn-hero-sub:#5e5a51;
-  --kn-hero-line:#d8d3c8;
-  --kn-hero-glow:rgb(255 181 46 / .34);
-  --kn-hero-gx:86%;
-  --kn-hero-gy:10%;
-  --kn-hero-mark:#ffb52e;
-  --kn-hero-shade:1.25;
-  --kn-hero-beam:0;
-  --kn-hero-mx:0;
-  --kn-hero-my:0;
-  --kn-hero-progress:0;
+  --kn-hero-bg:#181c2d;
+  --kn-hero-bg2:#313a56;
+  --kn-hero-ink:#f5f1e8;
+  --kn-hero-sub:#b8bed4;
+  --kn-hero-line:#3a415e;
+  --kn-hero-glow:rgb(170 181 208 / .14);
+  --kn-hero-core:#c4cce0;
+  --kn-hero-edge:#929ebe;
+  --kn-hero-earth:#21273d;
+  --kn-hero-halo:rgb(170 181 208 / 0);
+  --kn-hero-rim:rgb(170 181 208 / .22);
+  --kn-hero-shade-opacity:1;
+  --kn-hero-shade-x:-113px;
+  --kn-hero-shade-y:41px;
+  --kn-hero-gx:6vw;
+  --kn-hero-gy:79vh;
+  --kn-hero-size:82vw;
   --kn-gutter:clamp(20px,4.6vw,76px);
   --kn-masthead:76px;
   background:var(--kn-hero-bg);
@@ -56,52 +61,53 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 
 /* Hero */
 .kn-home-main{display:block;margin:0;padding:0;max-width:none;outline:none}
-.kn-hero{position:relative;height:400svh;margin:0}
-.kn-hero-stage{position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;background:var(--kn-hero-bg)}
+.kn-hero{position:relative;height:420svh;margin:0}
+.kn-hero-stage{position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;background:linear-gradient(180deg,var(--kn-hero-bg) 30%,var(--kn-hero-bg2) 100%)}
 .kn-hero-sky,.kn-hero-sky i{position:absolute;inset:0;pointer-events:none}
-.kn-hero-glow{background:radial-gradient(70vmax 70vmax at var(--kn-hero-gx) var(--kn-hero-gy),var(--kn-hero-glow),transparent 62%)}
-/* Noon: one clean edge of light across the right half, the only hard line in the sequence. */
-.kn-hero-beam{
-  opacity:var(--kn-hero-beam);
-  background:
-    linear-gradient(98deg,transparent 0 72%,rgb(255 255 255 / .66) 72%,rgb(255 255 255 / .2) 90%,transparent 100%),
-    linear-gradient(98deg,transparent 0 71.94%,rgb(23 23 23 / .1) 71.94% 72%,transparent 72%);
-}
+/* The body's light reaches the whole room, not just the area around it. */
+.kn-hero-glow{background:radial-gradient(130vmax 130vmax at var(--kn-hero-gx) var(--kn-hero-gy),var(--kn-hero-glow),transparent 62%)}
 
-.kn-hero-copy{position:absolute;left:var(--kn-gutter);right:var(--kn-gutter);bottom:calc(112px + 6vh);top:calc(var(--kn-masthead) + 24px)}
-.kn-hero-scene{position:absolute;left:0;right:0;bottom:0;max-width:min(1180px,100%);pointer-events:none}
+/* The body: one disc, a shadow disc that slides off it, a halo and a rim. */
+.kn-daylight{
+  position:absolute;left:0;top:0;z-index:0;width:var(--kn-hero-size);height:var(--kn-hero-size);overflow:visible;pointer-events:none;
+  transform:translate(calc(var(--kn-hero-gx) - var(--kn-hero-size) / 2),calc(var(--kn-hero-gy) - var(--kn-hero-size) / 2));
+}
+.kn-daylight-stop-core{stop-color:var(--kn-hero-core)}
+.kn-daylight-stop-edge{stop-color:var(--kn-hero-edge)}
+.kn-daylight-halo-clear{stop-color:var(--kn-hero-halo);stop-opacity:0}
+.kn-daylight-halo-peak{stop-color:var(--kn-hero-halo)}
+.kn-daylight-halo{fill:url(#kn-daylight-halo)}
+.kn-daylight-earth{fill:var(--kn-hero-earth)}
+.kn-daylight-body{fill:url(#kn-daylight-body)}
+.kn-daylight-shade{fill:var(--kn-hero-earth);opacity:var(--kn-hero-shade-opacity);transform:translate(var(--kn-hero-shade-x),var(--kn-hero-shade-y))}
+.kn-daylight-rim{fill:none;stroke:var(--kn-hero-rim);stroke-width:3}
+
+.kn-hero-copy{position:absolute;z-index:1;left:var(--kn-gutter);right:var(--kn-gutter);bottom:calc(104px + 6vh);top:calc(var(--kn-masthead) + 24px)}
+.kn-hero-scene{position:absolute;left:0;bottom:0;width:min(820px,58vw);pointer-events:none}
+.kn-hero-scene[data-side=end]{left:auto;right:0;width:min(760px,52vw)}
 .kn-hero-scene[data-active=true]{pointer-events:auto}
-.kn-hero-title{margin:0;font-size:clamp(40px,8.1vw,132px);font-weight:720;line-height:1.08;letter-spacing:-.058em;color:var(--kn-hero-ink)}
-.kn-hero-mask{display:block;overflow:hidden;padding-bottom:.06em;margin-bottom:-.06em}
-.kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform .95s cubic-bezier(.2,.75,.12,1);transition-delay:calc(var(--line) * 70ms)}
-.kn-hero-stage[data-direction="-1"] .kn-hero-line{transform:translateY(-105%)}
-.kn-hero-scene[data-active=true] .kn-hero-line{transform:none;transition-delay:calc(120ms + var(--line) * 80ms)}
-.kn-hero-note{margin:clamp(20px,3.2vh,34px) 0 0 .2em;max-width:34ch;font-size:clamp(17px,1.35vw,21px);line-height:1.55;font-weight:500;letter-spacing:-.015em;color:var(--kn-hero-sub);opacity:0;transition:opacity .5s ease}
-.kn-hero-scene[data-active=true] .kn-hero-note{opacity:1;transition-delay:.35s}
+.kn-hero-title{margin:0;font-size:clamp(38px,5.1vw,86px);font-weight:720;line-height:1.12;letter-spacing:-.055em;color:var(--kn-hero-ink);text-wrap:balance}
+.kn-hero-mask{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em}
+/* Leaving copy clears quickly; arriving copy waits for it, so two scenes never cross. */
+.kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform .42s cubic-bezier(.55,0,.75,.2)}
+.kn-hero-scene[data-pos=before] .kn-hero-line{transform:translateY(-105%)}
+.kn-hero-scene[data-pos=active] .kn-hero-line{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1);transition-delay:calc(300ms + var(--line) * 70ms)}
+.kn-hero-note{margin:clamp(22px,3.4vh,36px) 0 0 .15em;max-width:34ch;font-size:clamp(17px,1.35vw,21px);line-height:1.55;font-weight:500;letter-spacing:-.015em;color:var(--kn-hero-sub);opacity:0;transition:opacity .25s ease}
+.kn-hero-scene[data-active=true] .kn-hero-note{opacity:1;transition:opacity .5s ease .55s}
 
 .kn-hero-cta{
-  display:inline-flex;align-items:center;gap:10px;margin:clamp(24px,4vh,40px) 0 0 .2em;min-height:56px;padding:0 26px 0 28px;border-radius:999px;
+  display:inline-flex;align-items:center;gap:10px;margin:clamp(24px,4vh,40px) 0 0 .15em;min-height:56px;padding:0 26px 0 28px;border-radius:999px;
   background:var(--kn-hero-ink);color:var(--kn-hero-bg);font-size:17px;font-weight:650;letter-spacing:-.01em;text-decoration:none;
-  opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .6s cubic-bezier(.2,.75,.12,1),background-color .25s;
+  opacity:0;transform:translateY(12px);transition:opacity .25s ease,transform .3s ease,background-color .25s;
 }
-.kn-hero-scene[data-active=true] .kn-hero-cta{opacity:1;transform:none;transition-delay:.4s,.4s,0s}
+.kn-hero-scene[data-active=true] .kn-hero-cta{opacity:1;transform:none;transition:opacity .5s ease .6s,transform .6s cubic-bezier(.2,.75,.12,1) .6s,background-color .25s}
 .kn-hero-cta svg{transition:transform .3s cubic-bezier(.2,.75,.12,1)}
 .kn-hero-cta:hover svg{transform:translate(3px,-3px)}
 .kn-home .kn-hero-cta:focus-visible{outline-offset:5px;border-radius:999px}
 
-/* The daylight mark sits beside the time rail, never behind the words. */
-.kn-daylight{
-  position:absolute;right:var(--kn-gutter);bottom:calc(96px + 6vh);width:clamp(76px,8.6vw,136px);height:auto;overflow:visible;
-  transform:translate(calc(var(--kn-hero-mx) * 22vw),calc(var(--kn-hero-my) * 26vh));
-}
-.kn-daylight-body{fill:var(--kn-hero-mark)}
-.kn-daylight-shade{fill:var(--kn-hero-bg);transform:translateX(calc(var(--kn-hero-shade) * 80px))}
-
-.kn-hero-time{position:absolute;left:var(--kn-gutter);right:var(--kn-gutter);bottom:clamp(24px,4.4vh,44px);display:flex;align-items:center;gap:24px}
-.kn-hero-rail{position:relative;flex:1;height:1px;background:var(--kn-hero-line)}
-.kn-hero-rail i{position:absolute;left:0;top:-.5px;height:2px;width:100%;background:var(--kn-hero-ink);transform:scaleX(var(--kn-hero-progress));transform-origin:left}
+.kn-hero-time{position:absolute;z-index:1;right:var(--kn-gutter);bottom:clamp(24px,4.4vh,44px);display:flex}
 .kn-hero-controls{display:flex;gap:8px}
-.kn-hero-controls button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--kn-hero-line);background:none;color:var(--kn-hero-ink);cursor:pointer;transition:background-color .25s,border-color .25s}
+.kn-hero-controls button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid color-mix(in srgb,var(--kn-hero-ink) 35%,transparent);background:color-mix(in srgb,var(--kn-hero-bg) 60%,transparent);color:var(--kn-hero-ink);cursor:pointer;transition:background-color .25s,border-color .25s}
 .kn-hero-controls button:hover{border-color:var(--kn-hero-ink)}
 .kn-hero-controls button[aria-disabled=true]{opacity:.35;cursor:default}
 
@@ -113,11 +119,10 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   .kn-masthead .public-categories a{font-size:14px}
   .kn-masthead .as-header-login{min-height:36px;padding:0 12px;font-size:13px}
   .kn-masthead .as-header-signup{display:none}
-  .kn-hero-copy{bottom:calc(92px + 4vh)}
-  .kn-hero-title{font-size:clamp(34px,10.4vw,56px);line-height:1.12;letter-spacing:-.05em}
+  .kn-hero-copy{bottom:calc(84px + 3vh)}
+  .kn-hero-scene,.kn-hero-scene[data-side=end]{left:0;right:auto;width:100%}
+  .kn-hero-title{font-size:clamp(29px,8.4vw,44px);line-height:1.18;letter-spacing:-.05em}
   .kn-hero-note{font-size:16px}
-  .kn-daylight{right:var(--kn-gutter);bottom:auto;top:calc(var(--kn-masthead) + 28px);width:52px;transform:none}
-  .kn-hero-time{gap:16px}
   .kn-hero-controls button{width:40px;height:40px}
 }
 @media (max-width:360px){.kn-masthead .public-categories a{font-size:13px}.kn-masthead-mark{font-size:19px}}
