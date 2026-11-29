@@ -9,6 +9,15 @@ import {StoreBadge,StoreButton,StoreCard,StoreHeading} from './store-ui';
 const client=createShoppingPreviewClient({enabled:process.env.NEXT_PUBLIC_SHOPPING_PREVIEW_ENABLED==='true'});
 const positionOptions=Array.from({length:4},(_,i)=>({value:String(i+1),label:`${i+1}위`}));
 const money=(value:number)=>`${value.toLocaleString('ko-KR')}원`;
+export function RankEstimateResult({estimate}:{estimate:RankEstimate}){
+ const available=estimate.status==='comparison_available'&&estimate.pc&&estimate.mobile;
+ return <section className="ad-performance-result" aria-live="polite"><h3>조회 결과</h3>{available?<>
+  <p>네이버가 선택한 광고 소재를 기준으로 제공한 순위별 추정값입니다. 특정 검색어의 입찰가가 아닙니다.</p>
+  <dl className="ad-performance-metrics"><div><dt>PC {estimate.pc!.position}위 예상</dt><dd>{money(estimate.pc!.bid)}</dd></div><div><dt>모바일 {estimate.mobile!.position}위 예상</dt><dd>{money(estimate.mobile!.bid)}</dd></div></dl>
+  {(estimate.pc!.bid===50||estimate.mobile!.bid===50)&&<p>50원은 네이버에서 반환한 값입니다. 검색어별 경쟁을 반영한 금액인지 추가 확인할 수 없어 입찰 결정에 단독 사용하지 마세요.</p>}
+  <p>예상 금액은 실제 노출 순위를 보장하지 않습니다. 하나의 입찰가로 두 목표를 동시에 달성할 수 있는지도 확인되지 않았습니다.</p>
+ </>:<p>예상 입찰가를 확인하지 못했습니다. 네이버의 조회 결과와 상품 연결 상태를 확인한 뒤 다시 시도해 주세요.</p>}</section>;
+}
 export function shoppingItemOptions(items:ShoppingItem[]){
  const counts=new Map<string,number>();
  for(const item of items){const name=item.name?.trim();if(name)counts.set(name,(counts.get(name)??0)+1)}
@@ -57,6 +66,6 @@ export function ShoppingRankEstimatePanel(){
    <div className="ad-performance-actions"><StoreButton type="submit" disabled={busy||!product}>{busy?'조회 중…':'예상 입찰가 조회'}</StoreButton><p>조회만 진행하며 광고 입찰가를 변경하지 않습니다.</p></div>
   </form>}
   {busy&&<p role="status">광고 정보를 확인하고 있습니다.</p>}{message&&<div role="alert"><p>{message}</p><StoreButton disabled={busy} onClick={()=>retry.current?.()}>다시 조회</StoreButton></div>}
-  {estimate&&<section className="ad-performance-result" aria-live="polite"><h3>조회 결과</h3>{estimate.status==='comparison_available'&&estimate.pc&&estimate.mobile?<><dl className="ad-performance-metrics"><div><dt>PC {estimate.pc.position}위 예상</dt><dd>{money(estimate.pc.bid)}</dd></div><div><dt>모바일 {estimate.mobile.position}위 예상</dt><dd>{money(estimate.mobile.bid)}</dd></div></dl><p>예상 금액은 실제 노출 순위를 보장하지 않습니다. 하나의 입찰가로 두 목표를 동시에 달성할 수 있는지도 확인되지 않았습니다.</p></>:<p>예상 입찰가를 확인하지 못했습니다. 네이버의 조회 결과와 상품 연결 상태를 확인한 뒤 다시 시도해 주세요.</p>}</section>}
+  {estimate&&<RankEstimateResult estimate={estimate}/>}
  </StoreCard><Link className="store-text-link" href="/store/ads/">광고 성과 분석으로 돌아가기</Link></>;
 }
