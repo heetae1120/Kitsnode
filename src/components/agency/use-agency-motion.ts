@@ -1,5 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {createSphereRenderer,type SphereFrame} from './daylight-sphere';
 
 const lastScene=3;
 type RGB=readonly [number,number,number];
@@ -12,6 +13,18 @@ const keys:readonly Key[]=[
   {bg:[48,57,81],bg2:[56,66,93],ink:[244,241,234],sub:[202,207,225],line:[82,91,118],glow:[182,191,216,.18],core:[212,218,234],edge:[160,170,198],earth:[64,73,100],halo:[196,188,206,.06],rim:[182,191,216,.3],shade:.62,shadeOpacity:1},
   {bg:[208,191,195],bg2:[196,183,192],ink:[37,37,53],sub:[70,64,80],line:[184,168,174],glow:[241,194,159,.5],core:[252,230,206],edge:[241,194,159],earth:[192,174,180],halo:[241,194,159,.5],rim:[241,194,159,.55],shade:1.75,shadeOpacity:.18},
   {bg:[245,241,232],bg2:[252,251,247],ink:[23,23,23],sub:[94,90,81],line:[216,211,200],glow:[243,196,111,.3],core:[252,236,200],edge:[243,196,111],earth:[243,196,111],halo:[243,196,111,.72],rim:[231,169,78,.5],shade:2.4,shadeOpacity:0},
+];
+
+/**
+ * How the sphere is lit in each scene. lightZ is the light's depth: behind the sphere at
+ * night (a thin lit edge), level with it at dawn, in front of it by morning (a full face).
+ */
+type SphereKey={lit:RGB;shadow:RGB;core:RGB;edge:RGB;halo:RGB;haloAmount:number;lightZ:number};
+const sphereKeys:readonly SphereKey[]=[
+  {lit:[178,188,212],shadow:[30,35,56],core:[250,236,205],edge:[236,178,96],halo:[150,165,205],haloAmount:.06,lightZ:-.5},
+  {lit:[196,203,224],shadow:[54,62,88],core:[250,236,205],edge:[236,178,96],halo:[170,182,215],haloAmount:.08,lightZ:-.22},
+  {lit:[232,210,194],shadow:[184,166,174],core:[253,240,224],edge:[240,196,160],halo:[241,194,159],haloAmount:.3,lightZ:.55},
+  {lit:[252,236,200],shadow:[240,210,160],core:[255,246,224],edge:[240,180,94],halo:[243,190,112],haloAmount:.5,lightZ:1},
 ];
 
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -32,7 +45,7 @@ function orbit(progress:number,width:number,height:number){
 }
 
 /** Paints the whole stage for a continuous time value between 0 (night) and 3 (morning). */
-function paint(root:HTMLElement,time:number,width:number,height:number){
+function paint(root:HTMLElement,time:number,width:number,height:number):SphereFrame{
   const i=Math.min(lastScene-1,Math.floor(time));
   const a=keys[i],b=keys[i+1];
   // Dark to light flips text contrast, so that change happens in a narrow band and the
@@ -63,6 +76,18 @@ function paint(root:HTMLElement,time:number,width:number,height:number){
   set('--kn-hero-gx',x.toFixed(1)+'px');
   set('--kn-hero-gy',y.toFixed(1)+'px');
   set('--kn-hero-size',size.toFixed(1)+'px');
+  // The same position and timing, for the lit sphere drawn in WebGL.
+  const sa=sphereKeys[i],sb=sphereKeys[i+1];
+  const lightZ=mix(sa.lightZ,sb.lightZ,t),side=Math.sqrt(Math.max(0,1-lightZ*lightZ));
+  return {
+    x,y,radius:size*.4,
+    // Light reaches the sphere from the page side, opposite its outward direction.
+    light:[-Math.cos(angle)*side,-Math.sin(angle)*side,lightZ],
+    sun:smooth(progress,.45,.95),
+    lit:lerp(sa.lit,sb.lit),shadow:lerp(sa.shadow,sb.shadow),core:lerp(sa.core,sb.core),edge:lerp(sa.edge,sb.edge),halo:lerp(sa.halo,sb.halo),
+    haloAmount:mix(sa.haloAmount,sb.haloAmount,t),
+    room:lerp(a.glow.slice(0,3),b.glow.slice(0,3)),roomAmount:mix(a.glow[3],b.glow[3],t),roomRadius:Math.max(width,height)*1.05,
+  };
 }
 
 /**
@@ -95,6 +120,11 @@ export function useAgencyMotion(){
   useEffect(()=>{
     const section=hero.current,canvas=stage.current;
     if(!section||!canvas)return;
+    const root=canvas.closest<HTMLElement>('.kn-home')??canvas;
+    const surface=canvas.querySelector<HTMLCanvasElement>('.kn-sphere');
+    const sphere=surface?createSphereRenderer(surface):null;
+    // Without WebGL the SVG body stays visible instead.
+    if(sphere)root.dataset.sphere='';
     let frame=0;
     function update(){
       frame=0;
@@ -103,7 +133,8 @@ export function useAgencyMotion(){
       const progress=Math.min(1,Math.max(0,-section.getBoundingClientRect().top/range));
       const time=progress*lastScene;
       // Paint on the page root so the header follows the same time of day.
-      paint(canvas.closest<HTMLElement>('.kn-home')??canvas,time,canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight);
+      const body=paint(root,time,canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight);
+      sphere?.draw(body);
       const scene=Math.round(time);
       // While the room turns from dark to light no text colour reads on both, so the
       // outgoing copy leaves before the change and the next copy arrives after it.
@@ -113,6 +144,7 @@ export function useAgencyMotion(){
       setActive(previous=>scene===previous.scene&&quiet===previous.quiet&&upcoming===previous.upcoming?previous:{scene,quiet,upcoming,direction:scene===previous.scene?previous.direction:scene>previous.scene?1:-1});
     }
     const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
+    const resize=()=>{sphere?.resize();request();};
     function syncHash(){
       if(window.location.hash!=='#diagnosis')return;
       requestAnimationFrame(()=>window.scrollTo({top:Math.ceil(sceneTop(lastScene)),behavior:'instant'}));
@@ -120,12 +152,14 @@ export function useAgencyMotion(){
     update();
     syncHash();
     window.addEventListener('scroll',request,{passive:true});
-    window.addEventListener('resize',request);
+    window.addEventListener('resize',resize);
     window.addEventListener('hashchange',syncHash);
     return ()=>{
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll',request);
-      window.removeEventListener('resize',request);
+      window.removeEventListener('resize',resize);
+      sphere?.dispose();
+      delete root.dataset.sphere;
       window.removeEventListener('hashchange',syncHash);
     };
   },[sceneTop]);

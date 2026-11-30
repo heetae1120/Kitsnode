@@ -40,6 +40,8 @@ export function AgencyHome(){
         <div className="kn-hero-stage" ref={stage} data-scene={scene} data-direction={direction}>
           <div className="kn-hero-sky" aria-hidden="true"><i className="kn-hero-glow"/></div>
           <DaylightMark/>
+          <canvas className="kn-sphere" aria-hidden="true"/>
+          <i className="kn-hero-grain" aria-hidden="true"/>
           <div className="kn-hero-copy">
             {scenes.map(({lines,description,side},index)=>(
               <section key={lines[0]} className="kn-hero-scene" data-side={side} data-pos={position(index)} data-active={shown===index} inert={shown!==index} aria-labelledby={`kn-hero-title-${index}`}>
