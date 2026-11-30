@@ -15,6 +15,7 @@ def embedded_code():
 
 class Response:
     status = 200
+    def read(self, limit): return b'{"status":"idle"}'
     def __enter__(self): return self
     def __exit__(self, *args): pass
 
@@ -60,7 +61,7 @@ class WorkflowTest(unittest.TestCase):
 
     def test_schedule_scope_and_permissions(self):
         text = WORKFLOW.read_text()
-        for expected in ("*/5 * * * *", 'workflow_dispatch:', 'permissions: {}', 'cancel-in-progress: false', 'class NoRedirect'):
+        for expected in ("1-59/5 * * * *", 'workflow_dispatch:', 'permissions: {}', 'cancel-in-progress: false', 'class NoRedirect'):
             self.assertIn(expected, text)
 
 if __name__ == '__main__': unittest.main()
