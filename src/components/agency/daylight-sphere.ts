@@ -27,33 +27,37 @@ float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
 float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*noise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=.5;}return s;}
 void main(){
  vec2 d=(gl_FragCoord.xy-uCenter)/uRadius;float r=length(d);
- float aa=mix(1.2/uRadius,.018,uSun);
+ // A soft limb, about 1.5px for the moon, wider for the sun's own light.
+ float aa=mix(1.6/uRadius,.018,uSun);
  float cover=1.-smoothstep(1.-aa,1.+aa,r);
  vec3 col=vec3(0.);float a=0.;
+ // Film-like grain in screen space: the surface reads as dense and matte, never as a pattern.
+ float grain=hash(vec3(floor(gl_FragCoord.xy),3.))-.5;
  if(r<1.+aa){
   float z=sqrt(max(0.,1.-min(r*r,1.)));vec3 n=normalize(vec3(d,z));
-  vec3 sp=n+vec3(3.1,1.7,.4);
-  float tex=.8*(1.-uSun);
-  float maria=smoothstep(.44,.66,fbm(sp*1.35));
-  float mid=fbm(sp*5.5);
-  float fine=noise(sp*38.)*.6+noise(sp*90.)*.4;
-  // Face-on light shows the surface most, so it is quieted as the light comes round.
-  float facing=smoothstep(-.2,.9,uLight.z);
-  float albedo=1.-tex*((.14-.05*facing)*maria+(.05-.03*facing)*(mid-.5)*2.+.07*(fine-.5)*2.);
+  // Only a very broad, faint tonal drift on the surface; no blotches or craters.
+  float drift=fbm(n*1.5+vec3(3.1,1.7,.4))-.5;
+  // A fine tooth bound to the surface, like pigment on a cast form: felt, not described.
+  float tooth=noise(n*70.+vec3(5.))*.6+noise(n*150.)*.4-.5;
+  float albedo=1.+(1.-uSun)*(.14*drift+.035*tooth);
   float mu0=dot(n,uLight);
-  float ls=mu0>0.?mu0/(mu0+z+.001):0.;
-  float lit=min(mix(max(mu0,0.),ls*1.3,.42),1.);
-  lit*=smoothstep(-.056,.14,mu0);
-  vec3 dark=uShadow*(.92+.16*albedo)*(.82+.18*z);
+  // Matte, rough diffuse lit by a large soft source: a gentle falloff, a wide terminator,
+  // no bright rim, and the limb settling slightly darker.
+  float diffuse=pow(max(mu0,0.),.8);
+  float terminator=smoothstep(-.14,.26,mu0);
+  float lit=diffuse*terminator*(.84+.16*z);
+  // The unlit side keeps a faint bounce from the room, brightest near the terminator.
+  vec3 dark=uShadow*(.9+.1*z)*(1.+.12*smoothstep(-.5,0.,mu0));
   vec3 moon=mix(dark,uLit*albedo,lit);
+  moon*=1.+grain*.045*(.4+.6*lit);
   // The sun's brightest point leans towards the page, and its edge falls off into amber.
   float glow=clamp(pow(z,.55)*.78+.22*max(dot(n,normalize(uLight+vec3(0.,0.,1.2))),0.),0.,1.);
-  // A broad falloff fills the disc with warmth, so it reads as one luminous mass rather than a ring.
-  vec3 sun=mix(uEdge,uCore,pow(glow,1.35));
+  vec3 sun=mix(uEdge,uCore,pow(glow,1.35))*(1.+grain*.018);
   col=mix(moon,sun,uSun)*cover;a=cover;
  }
  float o=max(r-1.,0.);
- float ha=uHaloAmt*(exp(-o*9.)*mix(.5,.18,uSun)+exp(-o*2.4)*mix(.5,.7,uSun))*smoothstep(1.-aa,1.+aa,r);
+ // A restrained halo: a short falloff hugging the edge and a wide, faint wash. No bloom ring.
+ float ha=uHaloAmt*(exp(-o*12.)*mix(.35,.12,uSun)+exp(-o*2.2)*mix(.4,.6,uSun))*smoothstep(1.-aa,1.+aa,r);
  col+=uHalo*ha*(1.-a);a+=ha*(1.-a);
  // Light falling across the whole stage, dithered so the long falloff never bands.
  float rd=length(gl_FragCoord.xy-uCenter)/uRoomRadius;
