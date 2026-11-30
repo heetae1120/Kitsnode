@@ -1,0 +1,1 @@
+export function postMemberMock(options: {auth: {auth: {getSession: () => Promise<{data: {session: {access_token: string; user: {id: string}} | null}}>}} | null; endpoint: string; body: unknown; expectedUser?: string; fetcher?: typeof fetch}): Promise<{data: any; user: string}>;
