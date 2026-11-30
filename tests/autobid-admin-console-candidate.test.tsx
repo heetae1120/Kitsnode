@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {AutobidAdminConsoleCandidate,MockControlButtons,MockLatestResult} from '../src/components/store/autobid-admin-console-candidate';
+import {AutobidAdminConsoleCandidate,MockControlButtons,MockLatestResult,MockHealthSummary} from '../src/components/store/autobid-admin-console-candidate';
 
 test('admin mock console remains hidden until explicitly enabled',()=>{
  const previous=process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED;
@@ -27,4 +27,9 @@ test('mock controls allow only the next valid action after a verified status',()
   assert.doesNotMatch(found.find(x=>x.label!==disabled)!.attributes,/disabled/);
  }
  assert.ok(buttons(render('stopped',true)).every(x=>/disabled/.test(x.attributes)));
+});
+
+test('a recent manual run is not presented as proof of 24-hour scheduling',()=>{
+ const html=renderToStaticMarkup(<MockHealthSummary control="enabled" status="healthy"/>);
+ assert.match(html,/최근 실행 기록: 확인됨/);assert.match(html,/수동 실행이 포함될 수 있으며/);assert.match(html,/24시간 자동 실행 여부는 별도 확인/);assert.doesNotMatch(html,/실행 상태: 정상/);
 });

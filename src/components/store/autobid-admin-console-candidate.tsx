@@ -7,8 +7,7 @@ import {validTimeWindows,type TimedBidWindow} from '@/lib/autobid-time-windows-c
 import {AutobidTimeWindowsCandidate} from './autobid-time-windows-candidate';
 import {StoreButton,StoreCard,StoreBadge} from './store-ui';
 
-// Unmounted mock-only candidate; URLs and server configuration do not exist
-// until separately deployed. Browser visibility is never authorization.
+// Mock-only interface. Browser visibility is never authorization.
 const base='https://bjpguxwqxlsteektkhwf.supabase.co/functions/v1';
 const timedEndpoint=`${base}/kitsnode-autobid-formal-timetable-candidate`;
 const adminEndpoint=`${base}/kitsnode-autobid-formal-admin-candidate`;
@@ -22,6 +21,9 @@ const blockerText:Record<string,string>={rank_target_above_cap:'목표 순위 �
 // The server and database independently authenticate every control request.
 export function MockControlButtons({control,busy,onChange}:{control:Health['control'];busy:boolean;onChange:(running:boolean)=>void}){
  return <><StoreButton disabled={busy||control==='stopped'} onClick={()=>onChange(false)}>모의 작업 전체 중지</StoreButton><StoreButton className="store-button--secondary" disabled={busy||control==='enabled'} onClick={()=>onChange(true)}>모의 작업 재개</StoreButton></>;
+}
+export function MockHealthSummary({control,status}:{control:Health['control'];status:Health['status']}){
+ return <><p>전체 제어: {control==='stopped'?'중지됨':'실행 허용'} · 최근 실행 기록: {status==='healthy'?'확인됨':'확인 필요'}</p><p>최근 실행 기록에는 수동 실행이 포함될 수 있으며, 24시간 자동 실행 여부는 별도 확인이 필요합니다.</p></>;
 }
 export function MockLatestResult({latest}:{latest:Latest|null}){
  if(!latest)return <p>아직 기록된 모의 판단이 없습니다.</p>;
@@ -61,14 +63,14 @@ export function AutobidAdminConsoleCandidate(){
  async function changeControl(running:boolean){if(!health||controlPending.current)return;controlPending.current=true;setBusy(true);try{
   await post(adminEndpoint,{action:'control',operationId:crypto.randomUUID(),running},health.user);
   // A replayed operation is not proof of the present state.
-  const current=await status(health.user);setNotice(current.control===(running?'enabled':'stopped')?(running?'모의 스케줄러를 재개했습니다.':'모의 스케줄러가 전체 중지 상태입니다.'):'현재 제어 상태를 다시 확인해 주세요.');
+  const current=await status(health.user);setNotice(current.control===(running?'enabled':'stopped')?(running?'모의 작업 실행을 허용했습니다.':'모의 작업이 전체 중지 상태입니다.'):'현재 제어 상태를 다시 확인해 주세요.');
  }catch{setHealth(null);setDraft(null);setLatest(null);setLatestLoaded(false);setNotice('제어 결과를 확인하지 못했습니다. 상태를 다시 조회해 주세요.')}finally{controlPending.current=false;setBusy(false)}}
  return <div className="space-y-6">
   <StoreCard><StoreBadge tone="warning">모의 운영</StoreBadge><h2>관리자 시간표</h2><p>배정된 상품의 시간표를 관리합니다. 실제 입찰가는 변경되지 않습니다.</p>{health?<StoreButton disabled={busy} onClick={()=>void load()}>시간표 불러오기</StoreButton>:<p>먼저 관리자 상태를 확인해 주세요.</p>}
    {draft&&<AutobidTimeWindowsCandidate key={`${draft.user}:${draft.revision}:${draft.controlVersion}`} initial={draft.windows} minBid={draft.minBid} maxBid={draft.maxBid} save={save}/>}
   </StoreCard>
   <StoreCard><h2>스케줄러 관리</h2><p>전체 중지와 재개는 모의 작업에만 적용됩니다. 실제 입찰가는 변경되지 않습니다.</p><StoreButton disabled={busy} onClick={()=>void refresh()}>상태 확인</StoreButton>
-   {health&&<><p>전체 제어: {health.control==='stopped'?'중지됨':'실행 허용'} · 실행 상태: {health.status==='healthy'?'정상':'확인 필요'}</p>{health.reasons.map(r=><p key={r}>{reasonText[r]}</p>)}<div className="mt-4 flex flex-wrap gap-2"><MockControlButtons control={health.control} busy={busy} onChange={running=>void changeControl(running)}/></div></>}
+   {health&&<><MockHealthSummary control={health.control} status={health.status}/>{health.reasons.map(r=><p key={r}>{reasonText[r]}</p>)}<div className="mt-4 flex flex-wrap gap-2"><MockControlButtons control={health.control} busy={busy} onChange={running=>void changeControl(running)}/></div></>}
   </StoreCard><p role="status">{notice}</p>
   {health&&<StoreCard><h2>최근 모의 판단</h2><p>실제 입찰가는 변경하지 않은 결과입니다.</p><StoreButton disabled={busy} onClick={()=>void loadLatest()}>최신 모의 결과 보기</StoreButton>{latestLoaded&&<MockLatestResult latest={latest}/>}</StoreCard>}
  </div>;
