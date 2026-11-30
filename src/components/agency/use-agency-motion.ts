@@ -5,14 +5,14 @@ import {createSphereRenderer,type SphereFrame} from './daylight-sphere';
 const lastScene=3;
 type RGB=readonly [number,number,number];
 type RGBA=readonly [number,number,number,number];
-type Key={bg:RGB;bg2:RGB;ink:RGB;sub:RGB;line:RGB;glow:RGBA;core:RGB;edge:RGB;earth:RGB;halo:RGBA;rim:RGBA;shade:number;shadeOpacity:number};
+type Key={stars:number;bg:RGB;bg2:RGB;ink:RGB;sub:RGB;line:RGB;glow:RGBA;core:RGB;edge:RGB;earth:RGB;halo:RGBA;rim:RGBA;shade:number;shadeOpacity:number};
 
 /** One key per scene: night, deep dawn, first light, morning. */
 const keys:readonly Key[]=[
-  {bg:[24,28,45],bg2:[49,58,86],ink:[245,241,232],sub:[184,190,212],line:[58,65,94],glow:[170,181,208,.14],core:[176,186,210],edge:[122,134,166],earth:[33,39,61],halo:[170,181,208,0],rim:[170,181,208,.22],shade:.3,shadeOpacity:1},
-  {bg:[48,57,81],bg2:[56,66,93],ink:[244,241,234],sub:[202,207,225],line:[82,91,118],glow:[182,191,216,.18],core:[212,218,234],edge:[160,170,198],earth:[64,73,100],halo:[196,188,206,.06],rim:[182,191,216,.3],shade:.62,shadeOpacity:1},
-  {bg:[208,191,195],bg2:[196,183,192],ink:[37,37,53],sub:[70,64,80],line:[184,168,174],glow:[241,194,159,.5],core:[252,230,206],edge:[241,194,159],earth:[192,174,180],halo:[241,194,159,.5],rim:[241,194,159,.55],shade:1.75,shadeOpacity:.18},
-  {bg:[245,241,232],bg2:[252,251,247],ink:[23,23,23],sub:[94,90,81],line:[216,211,200],glow:[243,196,111,.3],core:[252,236,200],edge:[243,196,111],earth:[243,196,111],halo:[243,196,111,.72],rim:[231,169,78,.5],shade:2.4,shadeOpacity:0},
+  {stars:1,bg:[24,28,45],bg2:[49,58,86],ink:[245,241,232],sub:[184,190,212],line:[58,65,94],glow:[170,181,208,.14],core:[176,186,210],edge:[122,134,166],earth:[33,39,61],halo:[170,181,208,0],rim:[170,181,208,.22],shade:.3,shadeOpacity:1},
+  {stars:.5,bg:[48,57,81],bg2:[56,66,93],ink:[244,241,234],sub:[202,207,225],line:[82,91,118],glow:[182,191,216,.18],core:[212,218,234],edge:[160,170,198],earth:[64,73,100],halo:[196,188,206,.06],rim:[182,191,216,.3],shade:.62,shadeOpacity:1},
+  {stars:.05,bg:[208,191,195],bg2:[196,183,192],ink:[37,37,53],sub:[70,64,80],line:[184,168,174],glow:[241,194,159,.5],core:[252,230,206],edge:[241,194,159],earth:[192,174,180],halo:[241,194,159,.5],rim:[241,194,159,.55],shade:1.75,shadeOpacity:.18},
+  {stars:0,bg:[245,241,232],bg2:[252,251,247],ink:[23,23,23],sub:[94,90,81],line:[216,211,200],glow:[243,196,111,.3],core:[252,236,200],edge:[243,196,111],earth:[243,196,111],halo:[243,196,111,.72],rim:[231,169,78,.5],shade:2.4,shadeOpacity:0},
 ];
 
 /**
@@ -24,7 +24,7 @@ const sphereKeys:readonly SphereKey[]=[
   {lit:[178,188,212],shadow:[30,35,56],core:[250,236,205],edge:[236,178,96],halo:[150,165,205],haloAmount:.06,lightZ:-.5},
   {lit:[196,203,224],shadow:[54,62,88],core:[250,236,205],edge:[236,178,96],halo:[170,182,215],haloAmount:.08,lightZ:-.22},
   {lit:[232,210,194],shadow:[184,166,174],core:[253,240,224],edge:[240,196,160],halo:[241,194,159],haloAmount:.3,lightZ:.55},
-  {lit:[252,236,200],shadow:[240,210,160],core:[255,246,224],edge:[240,180,94],halo:[243,190,112],haloAmount:.5,lightZ:1},
+  {lit:[252,236,200],shadow:[240,210,160],core:[255,246,224],edge:[240,180,94],halo:[243,190,112],haloAmount:.36,lightZ:1},
 ];
 
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
@@ -58,6 +58,7 @@ function paint(root:HTMLElement,time:number,width:number,height:number):SphereFr
   const {angle,x,y,size}=orbit(progress,width,height);
   const shade=mix(a.shade,b.shade,t)*400;
   const set=(name:string,value:string)=>root.style.setProperty(name,value);
+  set('--kn-hero-stars',mix(a.stars,b.stars,t).toFixed(3));
   set('--kn-hero-bg',rgb(lerp(a.bg,b.bg)));
   set('--kn-hero-bg2',rgb(lerp(a.bg2,b.bg2)));
   set('--kn-hero-ink',rgb(lerp(a.ink,b.ink,textT)));
