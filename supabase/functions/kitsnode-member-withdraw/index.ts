@@ -1,7 +1,7 @@
 // @ts-ignore Deno resolves npm specifiers in Supabase Edge Functions.
 import {createClient} from 'npm:@supabase/supabase-js@2.119.0';
 import {createSelfWithdrawalHandler} from './handler.mjs';
-import {createDirectWithdrawal} from './direct-service.mjs';
+import {createReviewedWithdrawal} from './reviewed-service.mjs';
 import {createAdminProtection} from './admin-protection.mjs';
 declare const Deno:{env:{get(name:string):string|undefined};serve(handler:(request:Request)=>Promise<Response>):void};
 const env=(name:string)=>{const value=Deno.env.get(name);if(!value)throw Error('missing_configuration');return value};
@@ -15,7 +15,7 @@ function configuredHandler(){
  const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
  const supabase=createClient(url,service,opts),authClient=createClient(url,anon,opts);
  const isProtected=createAdminProtection({operatorIds:operators});
- const withdraw=createDirectWithdrawal({supabase,readOperators:()=>Deno.env.get('KITS_AD_OPERATOR_IDS')||''});
+ const withdraw=createReviewedWithdrawal({supabase});
  handler=createSelfWithdrawalHandler({isProtected,origin:'https://heetae1120.github.io',verifyUser:async(token:string)=>{const {data,error}=await authClient.auth.getUser(token);return error?null:data.user},withdraw});
  handlerOperators=operators;
  return handler;
