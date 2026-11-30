@@ -1,0 +1,12 @@
+name: Autobid scheduler delivery diagnostic
+on:
+  schedule:
+    - cron: '2-59/5 * * * *'
+permissions: {}
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Confirm schedule delivery
+        run: echo 'Schedule event delivered'
