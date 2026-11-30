@@ -1,0 +1,45 @@
+name: Auto bid mock scheduler
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: kitsnode-autobid-mock-tick
+  cancel-in-progress: false
+jobs:
+  mock-tick:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Call mock-only endpoint
+        env:
+          CRON_SECRET: ${{ secrets.KITS_AUTOBID_MOCK_CRON_SECRET }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re, sys, urllib.request
+          from urllib.error import HTTPError, URLError
+
+          secret = os.environ.get('CRON_SECRET', '')
+          if not re.fullmatch(r'[A-Za-z0-9_-]{32,256}', secret):
+              print('Mock tick unavailable: credential missing or invalid.', file=sys.stderr)
+              sys.exit(1)
+          endpoint = 'https://bjpguxwqxlsteektkhwf.supabase.co/functions/v1/kitsnode-autobid-formal-mock-cron-candidate'
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          request = urllib.request.Request(endpoint, data=b'{}', method='POST', headers={
+              'Authorization': 'Bearer ' + secret, 'Content-Type': 'application/json',
+          })
+          try:
+              opener = urllib.request.build_opener(NoRedirect(), urllib.request.ProxyHandler({}))
+              with opener.open(request, timeout=20) as response:
+                  if not 200 <= response.status < 300:
+                      raise ValueError('unexpected status')
+          except (HTTPError, URLError, OSError, ValueError):
+              print('Mock tick failed; inspect scheduler status.', file=sys.stderr)
+              sys.exit(1)
+          print('Mock tick request accepted; check scheduler status for outcome.')
+          PY
