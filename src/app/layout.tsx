@@ -10,6 +10,7 @@ import { DraftPreview } from "@/components/draft-preview";
 import { LiveEditorBridge } from "@/components/live-editor-bridge";
 import { StudioFooter } from "@/components/studio-footer";
 import { PublishedLayout } from "@/components/published-layout";
+import { PublicSiteExtensions } from "@/components/public-site-extensions";
 const pretendard = localFont({
   src: "./fonts/PretendardVariable.woff2",
   variable: "--font-pretendard",
@@ -35,7 +36,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ko" className={pretendard.variable} data-scroll-behavior="smooth">
-      <body>{children}<StudioFooter /><PublishedLayout /><DraftPreview /><LiveEditorBridge /><VisitorAnalytics /></body>
+      <body>{children}<StudioFooter /><PublicSiteExtensions><PublishedLayout /><DraftPreview /><LiveEditorBridge /><VisitorAnalytics /></PublicSiteExtensions></body>
     </html>
   );
 }
