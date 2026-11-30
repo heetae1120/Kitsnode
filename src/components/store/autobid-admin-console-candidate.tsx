@@ -39,7 +39,7 @@ export function AutobidAdminConsoleCandidate(){
  async function post(endpoint:string,body:unknown,expectedUser?:string){return postMemberMock({auth:memberBrowserClient(),endpoint,body,expectedUser})}
  async function load(){if(!health)return;setBusy(true);try{
   const {data:d,user}=await post(timedEndpoint,{action:'load'},health.user);
-  if(!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isSafeInteger(d.controlVersion)||d.controlVersion<0||!Number.isInteger(d.minBid)||!Number.isInteger(d.maxBid)||d.minBid<50||d.maxBid>1000||d.minBid>d.maxBid)throw Error('invalid_response');
+  if(!Number.isSafeInteger(d.revision)||d.revision<0||!Number.isSafeInteger(d.controlVersion)||d.controlVersion<0||!Number.isInteger(d.minBid)||!Number.isInteger(d.maxBid)||d.minBid<50||d.maxBid>5000||d.minBid>d.maxBid)throw Error('invalid_response');
   const windows=d.strategy===null?[]:d.strategy?.windows;
   if(d.strategy!==null&&(d.strategy?.timezone!=='Asia/Seoul'||d.strategy?.version!==1||!validTimeWindows(windows,d.minBid,d.maxBid)))throw Error('invalid_response');
   setDraft({user,windows,revision:d.revision,controlVersion:d.controlVersion,minBid:d.minBid,maxBid:d.maxBid});setNotice('시간표를 불러왔습니다.');
@@ -56,7 +56,7 @@ export function AutobidAdminConsoleCandidate(){
  async function refresh(){setBusy(true);try{const current=await status();if(health&&health.user!==current.user){setDraft(null);setLatest(null);setLatestLoaded(false)}setNotice('운영 상태를 확인했습니다.')}catch{setHealth(null);setDraft(null);setLatest(null);setLatestLoaded(false);setNotice('관리자 로그인과 권한 또는 연결 상태를 확인해 주세요.')}finally{setBusy(false)}}
  async function loadLatest(){if(!health)return;setBusy(true);try{
   const {data:d}=await post(adminEndpoint,{action:'latest'},health.user);const x=d.latest;
-  const bid=(n:unknown)=>n===null||(Number.isSafeInteger(n)&&Number(n)>=50&&Number(n)<=1000&&Number(n)%10===0);
+  const bid=(n:unknown)=>n===null||(Number.isSafeInteger(n)&&Number(n)>=50&&Number(n)<=5000&&Number(n)%10===0);
   if(x!==null&&(!x||!Number.isSafeInteger(x.tickMs)||x.tickMs<0||x.tickMs>8640000000000000||!bid(x.currentBid)||!bid(x.proposedBid)||!Array.isArray(x.blockers)||x.blockers.length>16||!x.blockers.every((b:unknown)=>typeof b==='string')))throw Error('invalid_response');
   setLatest(x===null?null:{tickMs:x.tickMs,currentBid:x.currentBid,proposedBid:x.proposedBid,blockers:x.blockers});setLatestLoaded(true);setNotice('최신 모의 결과를 확인했습니다.');
  }catch{setLatest(null);setLatestLoaded(false);setHealth(null);setDraft(null);setNotice('모의 결과를 확인하지 못했습니다. 관리자 상태를 다시 확인해 주세요.')}finally{setBusy(false)}}
