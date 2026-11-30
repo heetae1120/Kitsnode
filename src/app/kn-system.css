@@ -4,9 +4,13 @@
    around one through body:has([data-kn]). The starter product diagnosis never
    renders [data-kn], so none of these rules can reach it.
    Doubled attribute selectors raise specificity above the legacy dark layer.
+   The ad check screen (.mp-shell.ds-ad-check) is the one exception: it gets a
+   colour-only layer near the end of this file. That class is rendered only
+   after the diagnosis is left (selectedMode is null), never inside it.
    ========================================================================== */
 
-[data-kn]{
+/* Colour tokens. Morning Ivory, Midnight Indigo, Action Blue, Soft Gold. */
+:is([data-kn],.mp-shell.ds-ad-check){
   --k-paper:#f5f1e8;
   --k-surface:#fcfbf7;
   --k-surface-2:#ebe7dd;
@@ -14,16 +18,22 @@
   --k-field:#817c72;
   --k-ink:#171717;
   --k-sub:#625e55;
-  --k-sun:#ffb52e;
-  --k-dusk:#ff7849;
+  --k-disabled:#817c72;
+  --k-sun:#f3c46f;
   --k-blue:#3448df;
   --k-blue-hover:#2638c0;
   --k-select:#e9ecff;
   --k-night:#181b32;
+  --k-night-line:#363b63;
   --k-moon:#f4f5fa;
+  --k-moon-sub:#b9bdd6;
   --k-pos:#1f6b45;--k-pos-bg:#e7f2eb;
   --k-neg:#b42332;--k-neg-bg:#fce9e7;
   --k-warn:#9a4b12;--k-warn-bg:#fff1db;
+  /* Charts */
+  --k-data-2:#8290e8;--k-data-3:#b8c0f2;--k-data-soft:#c7cdf5;--k-data-neutral:#817c72;
+}
+[data-kn]{
   --k-radius-s:10px;--k-radius-m:14px;--k-radius-l:22px;
   --k-gutter:clamp(20px,4.6vw,76px);
   --k-shadow:0 1px 0 rgb(23 23 23 / .04),0 12px 32px -18px rgb(23 23 23 / .18);
@@ -53,8 +63,8 @@ html body:has([data-kn],[data-kn-home]) .kn-colophon .kn-wordmark{color:#f4f5fa!
 html body:has([data-kn],[data-kn-home]) .kn-colophon .kn-wordmark>.kn-registered{font-size:13px!important;margin:6px 0 0 6px!important}
 html body:has([data-kn],[data-kn-home]) .kn-colophon p{margin:18px 0 0!important;color:#b9bdd6!important;font-size:15px!important}
 html body:has([data-kn],[data-kn-home]) .kn-colophon nav{display:flex!important;flex-wrap:wrap;gap:12px 28px!important;justify-content:flex-end}
-html body:has([data-kn],[data-kn-home]) .kn-colophon nav a{color:#f4f5fa!important;font-size:15px!important;font-weight:500!important;text-decoration:none!important;border:0!important;padding:6px 0!important;opacity:.82}
-html body:has([data-kn],[data-kn-home]) .kn-colophon nav a:is(:hover,:focus-visible){opacity:1;text-decoration:underline!important;text-underline-offset:5px}
+html body:has([data-kn],[data-kn-home]) .kn-colophon nav a{color:#f4f5fa!important;font-size:15px!important;font-weight:500!important;text-decoration:none!important;border:0!important;padding:6px 0!important}
+html body:has([data-kn],[data-kn-home]) .kn-colophon nav a:is(:hover,:focus-visible){color:#f3c46f!important;text-decoration:underline!important;text-underline-offset:5px}
 html body:has([data-kn],[data-kn-home]) .kn-colophon a:focus-visible{outline:2px solid #f4f5fa!important;outline-offset:4px}
 @media (max-width:760px){
   html body:has([data-kn],[data-kn-home]) .kn-colophon{grid-template-columns:1fr}
@@ -78,21 +88,22 @@ html body [data-kn][data-kn] :is(.ds-wordmark,.tool-brand,.member-brand){
 html body [data-kn][data-kn] :is(.ds-wordmark,.tool-brand,.member-brand)>.kn-registered{font-size:10px!important;font-weight:600!important;margin:1px 0 0 3px!important;color:inherit!important}
 html body [data-kn][data-kn] .shared-tools-note{display:none!important}
 html body [data-kn][data-kn] .public-categories{margin-left:auto!important;gap:clamp(18px,2.4vw,36px)!important;background:none!important;color:var(--k-ink)!important}
-html body [data-kn][data-kn] .public-categories a{position:relative;padding:10px 0!important;font-size:15px!important;font-weight:550!important;color:var(--k-ink)!important;text-decoration:none!important;opacity:.78}
-html body [data-kn][data-kn] .public-categories a:is(:hover,:focus-visible){opacity:1}
-html body [data-kn][data-kn] .public-categories a[aria-current=page]{opacity:1;font-weight:700!important}
+html body [data-kn][data-kn] .public-categories a{position:relative;padding:10px 0!important;font-size:15px!important;font-weight:550!important;color:var(--k-ink)!important;text-decoration:none!important}
+html body [data-kn][data-kn] .public-categories a:is(:hover,:focus-visible){color:var(--k-blue)!important}
+html body [data-kn][data-kn] .public-categories a[aria-current=page]{color:var(--k-blue)!important;font-weight:700!important}
 html body [data-kn][data-kn] .public-categories a[aria-current=page]::after{content:"";position:absolute;left:0;right:0;bottom:3px;height:2px;border-radius:2px;background:var(--k-blue)}
 html body [data-kn][data-kn] .ds-header-actions{display:flex!important;align-items:center!important;gap:clamp(12px,1.8vw,24px)!important;margin:0!important}
 html body [data-kn][data-kn] .ds-header-actions :is(a,button,span){color:var(--k-ink)!important;font-size:14px!important;font-weight:550!important;background:none!important;border:0!important;text-decoration:none!important}
 html body [data-kn][data-kn] .ds-header-actions .ds-mode-label{padding:6px 12px!important;border-radius:999px!important;background:var(--k-surface-2)!important;font-weight:650!important}
 html body [data-kn][data-kn] .ds-header-actions button{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
-html body [data-kn][data-kn] .ds-header-actions :is(a,button):hover{text-decoration:underline!important;text-underline-offset:5px}
+html body [data-kn][data-kn] .ds-header-actions :is(a,button):not(.ds-header-login):hover{text-decoration:underline!important;text-underline-offset:5px;color:var(--k-blue)!important}
 html body [data-kn][data-kn] :is(.ds-header-login,.shared-tools-header .as-header-login,.member-back){
   display:inline-flex!important;align-items:center!important;gap:6px!important;min-height:40px!important;padding:0 18px!important;border-radius:999px!important;
   border:1px solid var(--k-ink)!important;background:none!important;color:var(--k-ink)!important;font-size:14px!important;font-weight:600!important;white-space:nowrap;text-decoration:none!important;margin-left:0!important
 }
-html body [data-kn][data-kn] :is(.ds-header-login,.shared-tools-header .as-header-login,.member-back):hover{background:var(--k-ink)!important;color:var(--k-paper)!important}
-html body [data-kn][data-kn] .shared-tools-header .as-header-signup{opacity:.72;font-weight:500}
+html body [data-kn][data-kn] :is(.ds-header-login,.shared-tools-header .as-header-login,.member-back):hover{background:var(--k-night)!important;border-color:var(--k-night)!important;color:#fff!important}
+html body [data-kn][data-kn] :is(.ds-header-login,.shared-tools-header .as-header-login,.member-back):hover *{color:#fff!important}
+html body [data-kn][data-kn] .shared-tools-header .as-header-signup{color:var(--k-sub)!important;font-weight:500}
 html body [data-kn][data-kn] .member-header .member-back{margin-left:auto!important}
 html body [data-kn][data-kn] :is(.ds-header,.shared-tools-header,.member-header) :focus-visible{outline:2px solid var(--k-blue)!important;outline-offset:3px!important}
 @media (max-width:760px){
@@ -123,12 +134,14 @@ html body [data-kn][data-kn] :is(h1,h2,h3) em{color:inherit!important;font-style
 html body [data-kn][data-kn] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea){
   background:#fff!important;color:var(--k-ink)!important;border:1px solid var(--k-field)!important;border-radius:var(--k-radius-s)!important;color-scheme:light;box-shadow:none!important
 }
-html body [data-kn][data-kn] :is(input,select,textarea)::placeholder{color:#8a857b!important;opacity:1}
+html body [data-kn][data-kn] :is(input,select,textarea)::placeholder{color:var(--k-field)!important;opacity:1}
 html body [data-kn][data-kn] :is(input,select,textarea):focus{outline:none!important;border-color:var(--k-blue)!important;box-shadow:0 0 0 3px rgb(52 72 223 / .18)!important}
 html body [data-kn][data-kn] :is(input[aria-invalid=true],select[aria-invalid=true],textarea[aria-invalid=true]){border-color:var(--k-neg)!important}
 html body [data-kn][data-kn] :is(input[type=checkbox],input[type=radio]){accent-color:var(--k-blue);color-scheme:light}
 html body [data-kn][data-kn] input:autofill{box-shadow:0 0 0 1000px #fff inset!important;-webkit-text-fill-color:var(--k-ink)!important;caret-color:var(--k-ink)}
 html body [data-kn][data-kn] :is(a,button,input,select,textarea,summary):focus-visible{outline:2px solid var(--k-blue)!important;outline-offset:3px!important}
+/* The studio sheets set a legacy focus colour with class-heavy selectors; only the colour is replaced. */
+html body .profit-tool .mp-shell.diagnosis-studio[data-kn] :is(a,button,input,select,textarea,summary,#kn-boost):focus-visible{outline-color:var(--k-blue)!important}
 
 /* Buttons */
 html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary,.kw-search-submit,.member-submit,.intake-primary,.kn-button){
@@ -137,8 +150,8 @@ html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-s
 }
 html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary,.kw-search-submit,.member-submit,.intake-primary,.kn-button) :is(span,b,strong,svg){color:#fff!important}
 html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary,.kw-search-submit,.member-submit,.intake-primary,.kn-button):hover:not(:disabled){background:var(--k-blue-hover)!important;border-color:var(--k-blue-hover)!important}
-html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.kw-search-submit,.member-submit,.intake-primary):disabled{background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:#77736a!important;cursor:not-allowed}
-html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.kw-search-submit,.member-submit,.intake-primary):disabled :is(span,b,strong,svg){color:#77736a!important}
+html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.kw-search-submit,.member-submit,.intake-primary):disabled{background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-disabled)!important;cursor:not-allowed}
+html body [data-kn][data-kn] :is(.mp-primary,.hc-primary,.pr-primary,.kw-search-submit,.member-submit,.intake-primary):disabled :is(span,b,strong,svg){color:var(--k-disabled)!important}
 html body [data-kn][data-kn] :is(.hc-secondary,.hc-choice,.hc-upload,.mp-secondary,.tool-details button,.lscp-progress-chapters button,.kp-button:not(.primary),.intake-secondary){
   min-height:48px;padding:0 20px!important;border-radius:999px!important;background:transparent!important;color:var(--k-ink)!important;border:1px solid var(--k-field)!important;font-weight:600!important;box-shadow:none!important
 }
@@ -182,12 +195,12 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][dat
 /* The two growth stages */
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card:is(.ds-starter,.ds-player){min-height:clamp(300px,30vw,380px)!important;padding:clamp(26px,3vw,44px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-starter{
-  background:radial-gradient(90% 80% at 0% 100%,rgb(255 181 46 / .26),transparent 62%),linear-gradient(160deg,#fcfbf7,#f6efe2)!important;border-color:#e3d9c6!important
+  background:radial-gradient(90% 80% at 0% 100%,rgb(243 196 111 / .3),transparent 62%),linear-gradient(160deg,#fcfbf7,#f5f1e8)!important;border-color:var(--k-line)!important
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player{
   background:radial-gradient(80% 90% at 100% 0%,rgb(52 72 223 / .55),transparent 60%),#181b32!important;color:var(--k-moon)!important;border-color:#181b32!important
 }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player .ds-card-description{color:#c3c6dc!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player .ds-card-description{color:var(--k-moon-sub)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player .ds-card-action{border-top-color:rgb(244 245 250 / .28)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card:is(.ds-starter,.ds-player) .ds-card-title{font-size:clamp(36px,4vw,56px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player:focus-visible{outline-color:var(--k-ink)!important}
@@ -196,7 +209,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][dat
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-art{top:clamp(26px,3vw,44px)!important;right:clamp(26px,3vw,44px)!important;width:clamp(64px,7vw,104px)!important;transform:none;transition:transform .6s cubic-bezier(.2,.75,.12,1)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card:hover .ds-choice-art{transform:translate(4px,-4px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-art-target{background:none!important;border-radius:0!important;display:block!important}
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-art-target>b{position:absolute;left:0;bottom:0;width:22%!important;height:22%!important;border:0!important;border-radius:50%!important;background:#ffb52e!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-art-target>b{position:absolute;left:0;bottom:0;width:22%!important;height:22%!important;border:0!important;border-radius:50%!important;background:var(--k-sun)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-art-target>i{position:absolute;left:11%;bottom:11%;width:118%!important;height:0!important;border:0!important;border-top:1.5px solid var(--k-ink)!important;border-radius:0!important;transform:rotate(-42deg)!important;transform-origin:left center}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-art-star>i{inset:0 49.4%!important;background:var(--k-moon)!important;opacity:.85}
 
@@ -234,7 +247,7 @@ html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .s
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing h1{font-size:clamp(40px,6vw,84px)!important;font-weight:720!important;letter-spacing:-.055em!important;line-height:1.1!important;color:var(--k-ink)!important}
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-hero p:not(.sd-kicker){margin:28px 0 36px!important;font-size:clamp(17px,1.5vw,20px)!important;line-height:1.6!important;color:var(--k-sub)!important}
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing .mp-primary{gap:12px!important;min-height:56px!important;padding:0 26px!important;font-size:17px!important}
-html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-mark{width:clamp(96px,14vw,200px)!important;color:#ffb52e!important;opacity:.9}
+html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-mark{width:clamp(96px,14vw,200px)!important;color:var(--k-sun)!important;opacity:.9}
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-steps{gap:clamp(16px,2vw,28px)!important}
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-steps li{padding:22px 0 0!important;border-top:1.5px solid var(--k-ink)!important}
 html body .profit-tool .finance-dashboard.selling-diagnosis[data-kn][data-kn] .sd-landing-steps li::before{color:var(--k-blue)!important;font-weight:700;margin-right:12px!important}
@@ -253,7 +266,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening h1{font-size:clamp(36px,6vw,88px)!important;font-weight:720!important;letter-spacing:-.055em!important;line-height:1.12!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening h1 :is(.ds-player-mask,.ds-player-mask>span),
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening h1 .ds-player-mask:is(:first-child,:last-child)>span{color:var(--k-moon)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening-bottom p{color:#c3c6dc!important;font-size:clamp(17px,1.5vw,21px)!important;line-height:1.65!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening-bottom p{color:var(--k-moon-sub)!important;font-size:clamp(17px,1.5vw,21px)!important;line-height:1.65!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening-bottom a{gap:12px!important;padding:0 22px!important;min-height:48px;border:1px solid rgb(244 245 250 / .5)!important;border-radius:999px;color:var(--k-moon)!important;font-size:15px!important;font-weight:600}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening-bottom a:hover{background:var(--k-moon)!important;color:var(--k-night)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-player-opening-bottom a :is(svg){color:inherit!important}
@@ -286,7 +299,7 @@ html body .profit-tool .mp-shell.diagnosis-studio[data-kn][data-kn][data-kn][dat
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-kn][data-kn] #report-funds .mp-primary :is(span,b,strong,svg){color:#fff!important}
 html body .profit-tool .mp-shell.diagnosis-studio[data-kn][data-kn][data-kn][data-kn] :is(.mp-primary,.ds-player-start):hover:not(:disabled),
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-kn][data-kn] #report-funds .mp-primary:hover:not(:disabled){background:var(--k-blue-hover)!important;border-color:var(--k-blue-hover)!important}
-html body .profit-tool .mp-shell.diagnosis-studio[data-kn][data-kn][data-kn][data-kn] .mp-primary:disabled{background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:#77736a!important}
+html body .profit-tool .mp-shell.diagnosis-studio[data-kn][data-kn][data-kn][data-kn] .mp-primary:disabled{background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-disabled)!important}
 html body .profit-tool .mp-shell.diagnosis-studio[data-kn][data-kn][data-kn][data-kn] .mp-secondary,
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-kn][data-kn] #report-funds .mp-secondary{
   display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:999px!important;
@@ -315,6 +328,10 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
 /* Type */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(h1,h2,h3,h4,label,legend,dd,b,strong,td,th,time,output,summary,span,li,a,button,#kn-boost){color:var(--k-ink)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(p,small,dt,figcaption,caption,#kn-boost){color:var(--k-sub)!important}
+/* Header states inside the player flow (the type rule above would flatten them to ink). */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-header .public-categories :is(a[aria-current=page],a:hover,a:focus-visible,#kn-boost){color:var(--k-blue)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-header-actions :is(a:not(.ds-header-login):hover,button:hover,#kn-boost){color:var(--k-blue)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-header-login:hover,#kn-boost),html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-header-login:hover :is(*,#kn-boost){color:#fff!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(h1,#kn-boost){font-weight:720!important;letter-spacing:-.05em!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(em,#kn-boost){color:var(--k-blue)!important;font-style:normal}
 
@@ -373,7 +390,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.sd-result-summary,.mp-plan-recap) :is(dd.is-loss,#kn-boost){color:var(--k-neg)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-chart,.mp-profit-reality>figure,#kn-boost){background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-l)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-track,#kn-boost){background:var(--k-surface-2)!important;border-radius:4px}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-bar,#kn-boost){background:#a8a296!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-bar,#kn-boost){background:var(--k-data-neutral)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-bar.is-actual,#kn-boost){background:var(--k-blue)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-bar.is-loss,#kn-boost){background:var(--k-neg)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-profit-zero,#kn-boost){background:var(--k-ink)!important}
@@ -389,8 +406,8 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-timeline,#kn-boost) :is(div,span,ol,li){background-color:transparent!important;border-color:var(--k-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point,#kn-boost){background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-m)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point.is-recommended,#kn-boost){box-shadow:inset 0 3px 0 var(--k-blue)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point.is-arrival,#kn-boost){box-shadow:inset 0 3px 0 var(--k-sun)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point.is-depletion,#kn-boost){box-shadow:inset 0 3px 0 var(--k-dusk)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point.is-arrival,#kn-boost){box-shadow:inset 0 3px 0 var(--k-pos)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-point.is-depletion,#kn-boost){box-shadow:inset 0 3px 0 var(--k-ink)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(table,.mp-reorder-table,#kn-boost){background:var(--k-surface)!important;border-color:var(--k-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(table,.mp-reorder-table) :is(th,td,tr,thead,tbody,#kn-boost){background:transparent!important;border-color:var(--k-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(thead th,#kn-boost){background:var(--k-surface-2)!important;color:var(--k-ink)!important}
@@ -398,7 +415,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
 /* Sales plan and the advertising chapter that follows */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-goal-impact,#kn-boost){background:var(--k-night)!important;border-radius:var(--k-radius-l)!important;color:var(--k-moon)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-goal-impact :is(span,b,strong,h2,h3,p,em,small,#kn-boost){color:var(--k-moon)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-goal-impact :is(.ds-growth-line,#kn-boost){color:var(--k-sun)!important;stroke:var(--k-sun)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-goal-impact :is(.ds-growth-line,#kn-boost){color:var(--k-sun)!important;stroke:var(--k-sun)!important;opacity:.72!important}
 
 /* Months dialog */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.mp-goal-dialog,.ds-goal-overlay,#kn-boost){background:transparent!important}
@@ -416,10 +433,9 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
    their red meaning in the functional palette. */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-dashboard,#kn-boost){--rd-surface:#fcfbf7;--rd-border:#d8d3c8;--rd-text:#171717;--rd-muted:#625e55;--rd-orange:#3448df;--rd-green:#1f6b45;--rd-red:#b42332;background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-l)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track,#kn-boost){background:var(--k-surface-2)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-neutral,#kn-boost){background:#bdb7ab!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-neutral,#kn-boost){background:var(--k-data-neutral)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-buffer,.ds-reorder-windows .is-buffer,#kn-boost){background:var(--k-blue)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-risk,.ds-reorder-windows .is-risk,#kn-boost){background:#d9737d!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-dashboard[data-risk] .ds-reorder-track .is-risk,#kn-boost){background:var(--k-neg)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-risk,.ds-reorder-windows .is-risk,#kn-boost){background:var(--k-neg)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-track .is-shortage,.ds-reorder-windows .is-shortage,#kn-boost){background:var(--k-neg-bg)!important;border-block:1px dashed var(--k-neg)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-headline time,.mp-reorder .ds-reorder-lead,#kn-boost){color:var(--k-ink)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-reorder-reserve,#kn-boost){border-color:var(--k-field)!important;background:var(--k-select)!important;border-radius:999px!important}
@@ -428,15 +444,15 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-k
    About page (kits-pages): remap its palette; dark plates become night indigo.
    -------------------------------------------------------------------------- */
 html body .profit-tool .kits-page[data-kn][data-kn]{
-  --kp-paper:#f5f1e8;--kp-sheet:#fcfbf7;--kp-sheet-2:#f8f5ee;--kp-ink:#171717;--kp-ink-2:#2b2a27;--kp-muted:#625e55;
-  --kp-rule:#d8d3c8;--kp-rule-strong:#b9b3a7;--kp-accent:#3448df;--kp-accent-hover:#2638c0;--kp-accent-soft:#e9ecff;--kp-on-accent:#fff;--kp-amber:#ffb52e;
-  --kp-plate:#181b32;--kp-plate-2:#22264a;--kp-plate-ink:#f4f5fa;--kp-plate-muted:#c3c6dc;--kp-plate-rule:#363b63;
+  --kp-paper:#f5f1e8;--kp-sheet:#fcfbf7;--kp-sheet-2:#ebe7dd;--kp-ink:#171717;--kp-ink-2:#171717;--kp-muted:#625e55;
+  --kp-rule:#d8d3c8;--kp-rule-strong:#817c72;--kp-accent:#3448df;--kp-accent-hover:#2638c0;--kp-accent-soft:#e9ecff;--kp-on-accent:#fff;--kp-amber:#f3c46f;
+  --kp-plate:#181b32;--kp-plate-2:#22264a;--kp-plate-ink:#f4f5fa;--kp-plate-muted:#b9bdd6;--kp-plate-rule:#363b63;
   background:var(--k-paper)!important;color:var(--k-ink)!important
 }
 html body [data-kn][data-kn] :is(.kp-plate,.kp-plate *,#kn-boost){border-color:var(--kp-plate-rule,#363b63)!important}
 html body [data-kn][data-kn] :is(.kp-plate,#kn-boost){background-color:var(--k-night)!important;color:var(--k-moon)!important;border-radius:var(--k-radius-l)}
 html body [data-kn][data-kn] .kp-plate :is(h1,h2,h3,h4,dd,a,span,li,strong,b,td,th,label,#kn-boost){color:var(--k-moon)!important}
-html body [data-kn][data-kn] .kp-plate :is(p,small,dt,figcaption,#kn-boost){color:#c3c6dc!important}
+html body [data-kn][data-kn] .kp-plate :is(p,small,dt,figcaption,#kn-boost){color:var(--k-moon-sub)!important}
 html body [data-kn][data-kn] .kp-plate :is(em,#kn-boost){color:var(--k-sun)!important}
 html body [data-kn][data-kn] .kp-plate :is(.kp-button.primary,.kp-button.primary *,#kn-boost){background:var(--k-moon)!important;color:var(--k-night)!important;border-color:var(--k-moon)!important}
 html body [data-kn][data-kn] .kp-plate :is(.kp-button.quiet,#kn-boost){background:transparent!important;color:var(--k-moon)!important;border:1px solid rgb(244 245 250 / .5)!important}
@@ -455,20 +471,20 @@ html body [data-kn][data-kn] .kp-footer :is(.kn-wordmark,#kn-boost){font-size:28
    Keyword tool (/tools/keywords/): remap its palette
    -------------------------------------------------------------------------- */
 html body .profit-tool .keyword-page[data-kn][data-kn],html body .profit-tool .keyword-page[data-kn][data-kn] *{
-  --kw-paper:#f5f1e8;--kw-sheet:#fcfbf7;--kw-sheet-2:#f3efe6;--kw-plate:#fcfbf7;--kw-plate-2:#f3efe6;--kw-plate-ink:#171717;--kw-plate-muted:#625e55;--kw-plate-rule:#d8d3c8;--kw-plate-focus:#3448df;
-  --kw-ink:#171717;--kw-ink-2:#2b2a27;--kw-muted:#625e55;--kw-grid:#d8d3c8;--kw-rule:#d8d3c8;--kw-rule-soft:#e6e1d6;--kw-rule-strong:#817c72;--kw-control:#817c72;--kw-active:#e9ecff;
+  --kw-paper:#f5f1e8;--kw-sheet:#fcfbf7;--kw-sheet-2:#ebe7dd;--kw-plate:#fcfbf7;--kw-plate-2:#ebe7dd;--kw-plate-ink:#171717;--kw-plate-muted:#625e55;--kw-plate-rule:#d8d3c8;--kw-plate-focus:#3448df;
+  --kw-ink:#171717;--kw-ink-2:#171717;--kw-muted:#625e55;--kw-grid:#d8d3c8;--kw-rule:#d8d3c8;--kw-rule-soft:#d8d3c8;--kw-rule-strong:#817c72;--kw-control:#817c72;--kw-active:#e9ecff;
   --kw-accent:#3448df;--kw-accent-hover:#2638c0;--kw-accent-soft:#c7cdf5;--kw-accent-wash:#e9ecff;--kw-on-accent:#fff;--kw-focus:#3448df;--kw-radius-control:10px;
-  --kw-neg-bg:#fce9e7;--kw-neg-ink:#b42332;--kw-pos-bg:#e7f2eb;--kw-pos-ink:#1f6b45;--kw-note-bg:#fff1db;--kw-note-ink:#9a4b12;--kw-note-rule:#e8c79b
+  --kw-neg-bg:#fce9e7;--kw-neg-ink:#b42332;--kw-pos-bg:#e7f2eb;--kw-pos-ink:#1f6b45;--kw-note-bg:#fff1db;--kw-note-ink:#9a4b12;--kw-note-rule:color-mix(in srgb,#9a4b12 30%,#fff1db)
 }
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-search-field,.kw-filter-field,.kw-segmented,.kr-ratio,.kw-notice,#kn-boost){background:var(--k-surface)!important;border-color:var(--k-line)!important;color:var(--k-ink)!important}
-html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-notice,#kn-boost){background:var(--k-warn-bg)!important;border-color:#e8c79b!important}
+html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-notice,#kn-boost){background:var(--k-warn-bg)!important;border-color:color-mix(in srgb,var(--k-warn) 30%,var(--k-warn-bg))!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] .kw-notice :is(p,span,b,strong,#kn-boost),html body .profit-tool .keyword-page[data-kn][data-kn] :is(p.kw-notice){color:var(--k-warn)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(button:not(.kw-search-submit):not([aria-pressed=true]):not([aria-selected=true]),#kn-boost){background-color:var(--k-surface)!important;border-color:var(--k-line)!important;color:var(--k-ink)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(button[aria-pressed=true],button[aria-selected=true],#kn-boost){background:var(--k-select)!important;border-color:var(--k-blue)!important;color:var(--k-blue-hover)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(table,thead,tbody,tr,td,#kn-boost){background-color:transparent!important;border-color:var(--k-line)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(th,#kn-boost){background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-ink)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] th :is(small,#kn-boost){color:var(--k-sub)!important}
-html body .profit-tool .keyword-page[data-kn][data-kn] :is(tbody tr:hover,#kn-boost){background:#f8f5ee!important}
+html body .profit-tool .keyword-page[data-kn][data-kn] :is(tbody tr:hover,#kn-boost){background:var(--k-paper)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-pill,#kn-boost){background:var(--k-surface-2)!important;color:var(--k-ink)!important;border:0!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-pill.high,#kn-boost){background:var(--k-neg-bg)!important;color:var(--k-neg)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-pill.mid,#kn-boost){background:var(--k-warn-bg)!important;color:var(--k-warn)!important}
@@ -490,8 +506,8 @@ html body .profit-tool .hc-shell[data-kn][data-kn] :is(h1,h2,#kn-boost){font-wei
    -------------------------------------------------------------------------- */
 html body [data-kn][data-kn].store-theme,html body [data-kn][data-kn].store-theme *{
   color-scheme:light;
-  --store-canvas:#f5f1e8;--store-rail:#fcfbf7;--store-selected:#e9ecff;--store-surface:#fcfbf7;--store-surface-subtle:#f3efe6;
-  --store-text:#171717;--store-text-secondary:#3d3b36;--store-text-muted:#625e55;--store-caption-color:#625e55;--store-description-color:#3d3b36;
+  --store-canvas:#f5f1e8;--store-rail:#fcfbf7;--store-selected:#e9ecff;--store-surface:#fcfbf7;--store-surface-subtle:#ebe7dd;
+  --store-text:#171717;--store-text-secondary:#625e55;--store-text-muted:#625e55;--store-caption-color:#625e55;--store-description-color:#625e55;
   --store-border:#d8d3c8;--store-control-border:#817c72;--store-divider:#d8d3c8;
   --store-primary:#3448df;--store-primary-hover:#2638c0;--store-primary-soft:#e9ecff;--store-focus:#3448df;
   --store-success:#1f6b45;--store-success-soft:#e7f2eb;--store-warning:#9a4b12;--store-warning-soft:#fff1db;--store-danger:#b42332;--store-danger-soft:#fce9e7
@@ -505,7 +521,7 @@ html body [data-kn][data-kn].member-page .member-intro h1 :is(em,#kn-boost){colo
 html body [data-kn][data-kn] :is(.store-eyebrow,#kn-boost){display:none!important}
 html body [data-kn][data-kn] :is(.store-button,#kn-boost){border-radius:999px!important}
 html body [data-kn][data-kn] :is(.store-button:not(.store-button--secondary),#kn-boost){background:var(--k-blue)!important;border-color:var(--k-blue)!important;color:#fff!important}
-html body [data-kn][data-kn] :is(.store-button:not(.store-button--secondary):disabled,.store-button[aria-disabled=true]:not(.store-button--secondary),#kn-boost){background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:#5f5b53!important}
+html body [data-kn][data-kn] :is(.store-button:not(.store-button--secondary):disabled,.store-button[aria-disabled=true]:not(.store-button--secondary),#kn-boost){background:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-disabled)!important}
 html body [data-kn][data-kn] :is(.store-button--secondary,#kn-boost){background:transparent!important;border:1px solid var(--k-field)!important;color:var(--k-ink)!important}
 html body [data-kn][data-kn] :is(.store-badge,#kn-boost){border-radius:999px!important;background:var(--k-surface-2)!important;color:var(--k-ink)!important}
 html body [data-kn][data-kn] :is(.store-badge--warning,#kn-boost){background:var(--k-warn-bg)!important;color:var(--k-warn)!important}
@@ -516,8 +532,8 @@ html body .profit-tool .keyword-page[data-kn][data-kn] :is(input[type=checkbox]:
 html body [data-kn][data-kn].member-page :is(.member-skip,#kn-boost){color:#fff!important}
 html body [data-kn][data-kn] :is(.store-button,#kn-boost){display:inline-flex!important;align-items:center;justify-content:center;gap:8px;min-height:48px!important;padding:0 22px!important;font-size:15px!important;font-weight:600!important;text-decoration:none!important}
 html body [data-kn][data-kn] :is(.advertising-tool-nav,#kn-boost){border-bottom-color:var(--k-line)!important}
-html body [data-kn][data-kn] .advertising-tool-nav :is(a,#kn-boost){color:var(--k-sub)!important}
-html body [data-kn][data-kn] .advertising-tool-nav :is(a[aria-current=page],#kn-boost){color:var(--k-ink)!important;border-bottom-color:var(--k-blue)!important}
+html body [data-kn][data-kn] .advertising-tool-nav :is(a,#kn-boost){color:var(--k-ink)!important}
+html body [data-kn][data-kn] .advertising-tool-nav :is(a[aria-current=page],a:hover,#kn-boost){color:var(--k-blue)!important;border-bottom-color:var(--k-blue)!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-search-field input,.kw-filter-field input,#kn-boost){border:0!important;box-shadow:none!important;background:transparent!important}
 html body .profit-tool .keyword-page[data-kn][data-kn] :is(.kw-search-field:focus-within,.kw-filter-field:focus-within,#kn-boost){border-color:var(--k-blue)!important;box-shadow:0 0 0 3px rgb(52 72 223 / .18)!important}
 
@@ -529,3 +545,132 @@ html body [data-kn][data-kn].business-intake :is(h1 em,h2 em,#kn-boost){color:in
 html body [data-kn][data-kn].business-intake :is(.intake-hero>span:first-child,#kn-boost){display:none!important}
 html body [data-kn][data-kn].business-intake :is(.intake-hero h1,#kn-boost){font-weight:720!important;letter-spacing:-.05em!important}
 html body [data-kn][data-kn].business-intake>main{padding-inline:var(--k-gutter)!important}
+html body [data-kn][data-kn].business-intake :is(.intake-question,.intake-panel,#kn-boost){border-color:var(--k-line)!important}
+html body [data-kn][data-kn].business-intake :is(.intake-step,#kn-boost){background:var(--k-select)!important;color:var(--k-blue)!important}
+html body [data-kn][data-kn].business-intake :is(button:not(.intake-primary):not(.intake-secondary),#kn-boost){background-color:#fff!important;border-color:var(--k-field)!important;color:var(--k-ink)!important}
+html body [data-kn][data-kn].business-intake :is(button:not(.intake-primary):not(.intake-secondary):hover:not(:disabled),#kn-boost){border-color:var(--k-ink)!important}
+html body [data-kn][data-kn].business-intake :is(button[aria-pressed=true]:not(.intake-primary),#kn-boost){background-color:var(--k-select)!important;border-color:var(--k-blue)!important;color:var(--k-blue)!important}
+
+/* Consultation error message uses the shared negative pair. */
+html body .profit-tool .hc-shell[data-kn][data-kn] :is(.hc-error,#kn-boost){background:var(--k-neg-bg)!important;color:var(--k-neg)!important;border-color:var(--k-neg)!important}
+
+/* --------------------------------------------------------------------------
+   Player flow: remaining legacy surfaces
+   -------------------------------------------------------------------------- */
+/* Review guide rows: light rules; the question is the label, the answer the description. */
+/* Field help popover */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.mp-help-content,#kn-boost){background:var(--k-surface)!important;color:var(--k-ink)!important;border-color:var(--k-line)!important;box-shadow:0 16px 48px -16px rgb(24 27 50 / .35)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .mp-help-content :is(a,#kn-boost){color:var(--k-blue)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.mp-hint-button:hover,.mp-hint-button:focus-visible,#kn-boost){outline-color:var(--k-blue)!important}
+/* Cost breakdown rows under the result chart */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.mp-breakdown>div,.ds-profit-gap,#kn-boost){border-color:var(--k-line)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-ad-review-guide :is(dl,dl>div,#kn-boost){border-color:var(--k-line)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-ad-review-guide :is(dt,#kn-boost){color:var(--k-ink)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-ad-review-guide :is(dd,#kn-boost){color:var(--k-sub)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-ad-review-guide :is(.ds-ad-review-note,#kn-boost){border-inline-start-color:var(--k-blue)!important}
+/* Stock calendar date and number fields */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-calendar-start :is(input,#kn-boost){border-color:var(--k-field)!important;background-color:#fff!important}
+/* Advertising chapter: the search-page illustration becomes a night screen on the ivory page.
+   The Naver search box keeps Naver's own green. */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-ad-intro,#kn-boost){background-color:var(--k-paper)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-search-world,#kn-boost)::after{background:linear-gradient(90deg,#f5f1e8f7 0%,#f5f1e8db 38%,#f5f1e865 80%),linear-gradient(0deg,#f5f1e8,transparent 55%)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-search-window,#kn-boost){background-color:var(--k-night)!important;border-color:var(--k-night-line)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-search-box,#kn-boost){background-color:var(--k-night)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-box :is(b,#kn-boost){color:#03c75a!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-typing,.ds-search-typing>span,.ds-search-result b,#kn-boost){color:var(--k-moon)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-ad-label,#kn-boost){border-color:var(--k-night-line)!important;color:var(--k-moon-sub)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-result,#kn-boost){border-color:var(--k-night-line)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-thumb,#kn-boost){background:linear-gradient(140deg,#363b63,#22264a)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-thumb-1,#kn-boost){background:linear-gradient(140deg,rgb(243 196 111 / .55),#22264a)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] .ds-search-window :is(.ds-search-thumb-2,#kn-boost){background:linear-gradient(140deg,rgb(52 72 223 / .7),#22264a)!important}
+@media(max-width:700px){
+  html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-kn-player][data-kn-player] :is(.ds-search-world,#kn-boost)::after{background:linear-gradient(90deg,#f5f1e8db,#f5f1e895),linear-gradient(0deg,#f5f1e8,transparent 75%)!important}
+}
+
+/* --------------------------------------------------------------------------
+   Ad check (/tools/?view=ad-check): colour-only layer.
+   This screen opens after the diagnosis is left, so it keeps its own geometry
+   (no [data-kn]) and only its colours follow the daylight system. The root
+   class .ds-ad-check is never rendered inside the starter diagnosis.
+   -------------------------------------------------------------------------- */
+html:has(body .ds-ad-check),html body:has(.ds-ad-check),html body .profit-tool:has(.ds-ad-check){background-color:#f5f1e8!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost){background-color:var(--k-paper)!important;color:var(--k-ink)!important}
+/* Header */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header{background-color:var(--k-paper)!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header :is(a,span,button){color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header :is(a,button):is(:hover,:focus-visible):not(.ds-header-login),
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header .public-categories a[aria-current=page]{color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header .ds-header-login{border-color:var(--k-ink)!important;background-color:transparent!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-header .ds-header-login:hover{background-color:var(--k-night)!important;border-color:var(--k-night)!important;color:#fff!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(a,button,input,select,textarea,summary):focus-visible{outline-color:var(--k-blue)!important}
+/* Type */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(h1,h2,h3,h4,h5,label,dd,legend,.ds-ad-check-form label){color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(p,dt,small,time,.mp-keyword-source,.mp-ad-notice,.mp-candidate-source){color:var(--k-sub)!important}
+/* Buttons */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-primary{background-color:var(--k-blue)!important;border-color:var(--k-blue)!important;color:#fff!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-primary :is(span,svg){color:#fff!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-primary:hover:not(:disabled){background-color:var(--k-blue-hover)!important;border-color:var(--k-blue-hover)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-primary:disabled{background-color:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-disabled)!important;opacity:1!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-secondary{background-color:transparent!important;border-color:var(--k-field)!important;color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-secondary:hover:not(:disabled){background-color:var(--k-surface)!important;border-color:var(--k-ink)!important}
+/* Fields */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background-color:#fff!important;border-color:var(--k-field)!important;color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(input,select,textarea):focus{border-color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(input,select,textarea)[aria-invalid=true]{border-color:var(--k-neg)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(input,select,textarea)::placeholder{color:var(--k-field)!important}
+/* Tabs */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .advertising-tool-nav{border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .advertising-tool-nav a{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .advertising-tool-nav a:hover,
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .advertising-tool-nav a[aria-current=page]{color:var(--k-blue)!important;border-bottom-color:var(--k-blue)!important}
+/* Sale conditions panel and the estimate below it */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis{background-color:var(--k-surface)!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis :is(a,label){color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-metrics>div{background-color:var(--k-surface-2)!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict{background-color:var(--k-surface-2)!important;border-color:var(--k-field)!important;color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict p{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=safe]{background-color:var(--k-pos-bg)!important;border-color:var(--k-pos)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=safe] strong{color:var(--k-pos)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=caution]{background-color:var(--k-warn-bg)!important;border-color:var(--k-warn)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=caution] strong{color:var(--k-warn)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=risk]{background-color:var(--k-neg-bg)!important;border-color:var(--k-neg)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .ds-ad-diagnosis-verdict[data-status=risk] strong{color:var(--k-neg)!important}
+/* Keyword and advertising report */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keywords{background-color:var(--k-surface)!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-heading span{color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-ad-tablet,.mp-ad-screen){background-color:#fff!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-observed{border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-auto-ad-captures>li{background-color:#fff!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-stats :is(span,b){color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-stats svg{color:var(--k-blue)!important;stroke:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-rating svg{fill:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-visit{color:var(--k-ink)!important;border-bottom-color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-visit svg{stroke:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-capture-placeholder{background-color:var(--k-surface-2)!important;border-color:var(--k-line)!important;color:var(--k-sub)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-capture-placeholder svg{stroke:var(--k-sub)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-ad-capture-error{background-color:var(--k-warn-bg)!important;border-color:var(--k-warn)!important;color:var(--k-warn)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-keyword-main,.mp-rank-reference){background-color:#fff!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-keyword-main,.mp-rank-reference) :is(span,b,h4,h5){color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-keyword-main,.mp-rank-reference) :is(p,small,span:first-child){color:var(--k-sub)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-main strong{color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-rank-reference strong{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-keyword-main,.mp-rank-reference) span.mp-estimate-badge{background-color:var(--k-select)!important;color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-candidates>li{background-color:#fff!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-order{color:var(--k-blue)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-candidate-price{border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-candidate-price strong{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-candidate-price span{color:var(--k-sub)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-story-details{background-color:transparent!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-story-details summary{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) table :is(tr,td,th,tbody){background-color:transparent!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) thead{background-color:var(--k-surface-2)!important;border-color:var(--k-line)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) th{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) td{color:var(--k-ink)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-table td:nth-child(2){color:var(--k-blue)!important}
+/* Status meanings */
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-compact-risk,.mp-keyword-over,.mp-story-alert,.mp-negative,.is-loss){color:var(--k-neg)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-compact-good,.mp-positive,.is-gain){color:var(--k-pos)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-compact-unknown{color:var(--k-sub)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-candidates>li:has(.mp-compact-risk){background-color:var(--k-neg-bg)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-candidates>li:has(.mp-compact-good){background-color:var(--k-pos-bg)!important}
+html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-error,[role=alert]){background-color:var(--k-neg-bg)!important;border-color:var(--k-neg)!important;color:var(--k-neg)!important}
