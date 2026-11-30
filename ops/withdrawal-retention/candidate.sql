@@ -6,7 +6,7 @@ CREATE TABLE kitsnode_retention_private.policy (
  policy_id uuid PRIMARY KEY,
  kind text NOT NULL CHECK (kind IN ('diagnosis_summary','ad_item_performance')),
  legal_basis text NOT NULL CHECK (length(btrim(legal_basis)) BETWEEN 3 AND 300),
- retention_days integer NOT NULL CHECK (retention_days > 0),
+ calculation_rule text NOT NULL CHECK (length(btrim(calculation_rule)) BETWEEN 3 AND 300),
  approved_at timestamptz NOT NULL,
  UNIQUE (policy_id, kind)
 );
@@ -23,6 +23,7 @@ CREATE TABLE kitsnode_retention_private.reviewed_record (
  policy_id uuid NOT NULL,
  kind text NOT NULL,
  anchor_day date NOT NULL,
+ reviewed_expires_at timestamptz NOT NULL CHECK (isfinite(reviewed_expires_at) AND reviewed_expires_at > (anchor_day::timestamp AT TIME ZONE 'Asia/Seoul')),
  opaque_item_ref uuid,
  impressions bigint CHECK(impressions >= 0),
  clicks bigint CHECK(clicks >= 0),
@@ -72,12 +73,11 @@ BEGIN
    OR plan.reviewed_at > seen_at OR plan.reviewed_at < seen_at - interval '15 minutes'
  THEN RETURN 'retention_review_required'; END IF;
  INSERT INTO kitsnode_retention_private.archive
- SELECT r.case_id,r.record_id,r.policy_id,r.kind,p.legal_basis,s.expires_at,r.anchor_day,
+ SELECT r.case_id,r.record_id,r.policy_id,r.kind,p.legal_basis,r.reviewed_expires_at,r.anchor_day,
         r.opaque_item_ref,r.impressions,r.clicks,r.ad_spend_krw,r.diagnosis_score
  FROM kitsnode_retention_private.reviewed_record r
  JOIN kitsnode_retention_private.policy p USING(policy_id,kind)
- CROSS JOIN LATERAL (SELECT ((r.anchor_day+p.retention_days)::timestamp AT TIME ZONE 'Asia/Seoul') AS expires_at) s
- WHERE r.case_id=plan.case_id AND p.approved_at<=plan.reviewed_at AND s.expires_at>seen_at;
+ WHERE r.case_id=plan.case_id AND p.approved_at<=plan.reviewed_at AND r.reviewed_expires_at>seen_at;
  -- Refuse the whole withdrawal if the reviewed set includes any not-yet-approved policy.
  IF EXISTS (SELECT 1 FROM kitsnode_retention_private.reviewed_record r JOIN kitsnode_retention_private.policy p USING(policy_id,kind)
  WHERE r.case_id=plan.case_id AND (p.approved_at>plan.reviewed_at OR r.anchor_day>(seen_at AT TIME ZONE 'Asia/Seoul')::date)) THEN

@@ -40,17 +40,17 @@ const count=(query,params=[])=>db.query(query,params).then(x=>x.rows[0].n);
 const caseFor=n=>id(100+n);
 const approve=(u,n,complete=true)=>db.query('INSERT INTO kitsnode_retention_private.withdrawal_plan VALUES($1,$2,now(),$3)',[u,caseFor(n),complete]);
 const adPolicy=id(901), diagnosisPolicy=id(902);
-await db.query("INSERT INTO kitsnode_retention_private.policy VALUES($1,'ad_item_performance','SYNTHETIC test only',2,now()-interval '1 minute'),($2,'diagnosis_summary','SYNTHETIC test only',2,now()-interval '1 minute')",[adPolicy,diagnosisPolicy]);
+await db.query("INSERT INTO kitsnode_retention_private.policy VALUES($1,'ad_item_performance','SYNTHETIC test only','fixture date',now()-interval '1 minute'),($2,'diagnosis_summary','SYNTHETIC test only','fixture date',now()-interval '1 minute')",[adPolicy,diagnosisPolicy]);
 assert.equal(await run(target),'retention_review_required');
 await approve(target,1,false);
 assert.equal(await run(target),'retention_review_required');
 await db.query('UPDATE kitsnode_retention_private.withdrawal_plan SET classification_complete=true WHERE subject_id=$1',[target]);
-const ad=(c,row,day)=>db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,opaque_item_ref,impressions,clicks,ad_spend_krw)
-VALUES($1,$2,$3,'ad_item_performance',(now() at time zone 'Asia/Seoul')::date-$4::int,$5,100,5,1230)`,[c,id(row),adPolicy,day,id(330)]);
+const ad=(c,row,day)=>db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,reviewed_expires_at,opaque_item_ref,impressions,clicks,ad_spend_krw)
+VALUES($1,$2,$3,'ad_item_performance',(now() at time zone 'Asia/Seoul')::date-$4::int,((now() at time zone 'Asia/Seoul')::date-$4::int+2)::timestamp AT TIME ZONE 'Asia/Seoul',$5,100,5,1230)`,[c,id(row),adPolicy,day,id(330)]);
 await ad(caseFor(1),401,0);
 await ad(caseFor(1),402,5);
-await db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,diagnosis_score)
-VALUES($1,$2,$3,'diagnosis_summary',(now() at time zone 'Asia/Seoul')::date,50)`,[caseFor(1),id(405),diagnosisPolicy]);
+await db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,reviewed_expires_at,diagnosis_score)
+VALUES($1,$2,$3,'diagnosis_summary',(now() at time zone 'Asia/Seoul')::date,now()+interval '2 days',50)`,[caseFor(1),id(405),diagnosisPolicy]);
 await approve(staff,2);await ad(caseFor(2),403,0);
 await assert.rejects(run(staff),/protected_reference/);
 assert.equal(await count('SELECT count(*)::int n FROM kitsnode_retention_private.archive'),0);
@@ -82,5 +82,16 @@ await db.exec('RESET ROLE');
 await db.query("UPDATE kitsnode_retention_private.archive SET expires_at=now()-interval '1 second' WHERE record_id=$1",[id(401)]);
 assert.equal(Number((await db.query('SELECT kitsnode_retention_private.purge_expired() AS n')).rows[0].n),1);
 assert.equal(await count('SELECT count(*)::int n FROM kitsnode_retention_private.archive'),1);
+await db.exec(`
+CREATE FUNCTION public.kits_operator_registry_snapshot() RETURNS jsonb
+LANGUAGE sql AS $$ SELECT jsonb_build_object('ready',true,'version',2,'ids',jsonb_build_array('${operator}')) $$;
+`);
+await db.exec(readFileSync('retention/cutover.sql','utf8'));
+await db.exec('SET ROLE anon');
+await assert.rejects(db.query('SELECT public.kits_customer_withdraw_reviewed($1)',[staff]),/permission denied/);
+await db.exec('RESET ROLE; SET ROLE service_role');
+await assert.rejects(db.query('SELECT public.kits_customer_withdraw_direct($1,ARRAY[$2]::uuid[])',[staff,operator]),/permission denied/);
+assert.equal((await db.query('SELECT public.kits_customer_withdraw_reviewed($1) AS result',[metadata])).rows[0].result,'retention_review_required');
+await db.exec('RESET ROLE');
 console.log('Retention candidate passed: required review, approval/expiry, protected-account rollback, shared data rollback, scope, access isolation, and expiry purge.');
 await db.close();
