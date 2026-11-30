@@ -22,6 +22,7 @@ CREATE TABLE kitsnode_retention_private.reviewed_record (
  record_id uuid NOT NULL,
  policy_id uuid NOT NULL,
  kind text NOT NULL,
+ source_kind text NOT NULL CHECK (source_kind='first_party'),
  anchor_day date NOT NULL,
  reviewed_expires_at timestamptz NOT NULL CHECK (isfinite(reviewed_expires_at) AND reviewed_expires_at > (anchor_day::timestamp AT TIME ZONE 'Asia/Seoul')),
  opaque_item_ref uuid,

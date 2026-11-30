@@ -45,12 +45,15 @@ assert.equal(await run(target),'retention_review_required');
 await approve(target,1,false);
 assert.equal(await run(target),'retention_review_required');
 await db.query('UPDATE kitsnode_retention_private.withdrawal_plan SET classification_complete=true WHERE subject_id=$1',[target]);
-const ad=(c,row,day)=>db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,reviewed_expires_at,opaque_item_ref,impressions,clicks,ad_spend_krw)
-VALUES($1,$2,$3,'ad_item_performance',(now() at time zone 'Asia/Seoul')::date-$4::int,((now() at time zone 'Asia/Seoul')::date-$4::int+2)::timestamp AT TIME ZONE 'Asia/Seoul',$5,100,5,1230)`,[c,id(row),adPolicy,day,id(330)]);
+const ad=(c,row,day)=>db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,source_kind,anchor_day,reviewed_expires_at,opaque_item_ref,impressions,clicks,ad_spend_krw)
+VALUES($1,$2,$3,'ad_item_performance','first_party',(now() at time zone 'Asia/Seoul')::date-$4::int,((now() at time zone 'Asia/Seoul')::date-$4::int+2)::timestamp AT TIME ZONE 'Asia/Seoul',$5,100,5,1230)`,[c,id(row),adPolicy,day,id(330)]);
 await ad(caseFor(1),401,0);
+await assert.rejects(db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,source_kind,anchor_day,reviewed_expires_at,opaque_item_ref,impressions,clicks,ad_spend_krw)
+VALUES($1,$2,$3,'ad_item_performance','naver_searchad',(now() at time zone 'Asia/Seoul')::date,now()+interval '2 days',$4,100,5,1230)`,[caseFor(1),id(999),adPolicy,id(330)]),/check constraint/);
+
 await ad(caseFor(1),402,5);
-await db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,anchor_day,reviewed_expires_at,diagnosis_score)
-VALUES($1,$2,$3,'diagnosis_summary',(now() at time zone 'Asia/Seoul')::date,now()+interval '2 days',50)`,[caseFor(1),id(405),diagnosisPolicy]);
+await db.query(`INSERT INTO kitsnode_retention_private.reviewed_record(case_id,record_id,policy_id,kind,source_kind,anchor_day,reviewed_expires_at,diagnosis_score)
+VALUES($1,$2,$3,'diagnosis_summary','first_party',(now() at time zone 'Asia/Seoul')::date,now()+interval '2 days',50)`,[caseFor(1),id(405),diagnosisPolicy]);
 await approve(staff,2);await ad(caseFor(2),403,0);
 await assert.rejects(run(staff),/protected_reference/);
 assert.equal(await count('SELECT count(*)::int n FROM kitsnode_retention_private.archive'),0);
