@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {AutobidAdminConsoleCandidate,MockControlButtons} from '../src/components/store/autobid-admin-console-candidate';
+import {AutobidAdminConsoleCandidate,MockControlButtons,MockLatestResult} from '../src/components/store/autobid-admin-console-candidate';
 
 test('admin mock console remains hidden until explicitly enabled',()=>{
  const previous=process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED;
@@ -10,6 +10,12 @@ test('admin mock console remains hidden until explicitly enabled',()=>{
   process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED='true';const html=renderToStaticMarkup(<AutobidAdminConsoleCandidate/>);
   assert.match(html,/모의 운영/);assert.match(html,/실제 입찰가를 변경하지/);assert.match(html,/먼저 관리자 상태를 확인/);assert.doesNotMatch(html,/시간표 불러오기/);assert.match(html,/상태 확인/);
  }finally{if(previous===undefined)delete process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED;else process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED=previous}
+});
+
+test('mock results display the recent value or a clear blocked outcome',()=>{
+ assert.match(renderToStaticMarkup(<MockLatestResult latest={null}/>),/아직 기록된 모의 판단이 없습니다/);
+ const html=renderToStaticMarkup(<MockLatestResult latest={{tickMs:1800000000000,currentBid:600,proposedBid:null,blockers:['source_unavailable']}}/>);
+ assert.match(html,/현재 입찰가: 600원/);assert.match(html,/모의 제안가: 없음/);assert.match(html,/광고 정보를 확인하지 못했습니다/);
 });
 
 test('mock controls allow only the next valid action after a verified status',()=>{
