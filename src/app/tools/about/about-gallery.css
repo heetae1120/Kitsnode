@@ -4,7 +4,7 @@
 .dw-landing {
   --dw-bg: #181b32;
   --dw-ink: #f4f5fa;
-  --dw-sub: #eee8df;
+  --dw-sub: #b9bdd6;
   isolation: isolate;
   position: relative;
   display: grid;
