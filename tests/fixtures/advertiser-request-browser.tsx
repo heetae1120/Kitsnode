@@ -1,0 +1,7 @@
+import React, {useState} from 'react';import {createRoot} from 'react-dom/client';import {AdvertiserRequestPanel} from '../../src/components/agency/advertiser-request-panel';
+const first='11111111-1111-4111-8111-111111111111',second='22222222-2222-4222-8222-222222222222',actor='33333333-3333-4333-8333-333333333333',session='44444444-4444-4444-8444-444444444444',nextSession='55555555-5555-4555-8555-555555555555',load='66666666-6666-4666-8666-666666666666';
+const saved: unknown[]=[];Object.assign(window,{requestCalls:saved});
+function App(){const [scope,setScope]=useState(first),[sid,setSid]=useState(session),[loading,setLoading]=useState(false);const view={status:'ready' as const,scopeId:scope,actorId:actor,sessionId:sid,loadId:load,revision:0,preferences:scope===first?{days:[0],startMinute:540,endMinute:1080,minBid:100,maxBid:500,dailyBudget:30000,notes:'기존 요청'}:null};
+ return <><button onClick={()=>setScope(scope===first?second:first)}>광고주 바꾸기</button><button onClick={()=>setSid(sid===session?nextSession:session)}>세션 바꾸기</button><button onClick={()=>setLoading(!loading)}>불러오기 전환</button><AdvertiserRequestPanel enabled scopeId={scope} actorId={actor} sessionId={sid} advertiserName={scope===first?'광고주 가':'광고주 나'} view={loading?{status:'loading'}:view} save={async request=>{saved.push(request);await new Promise(resolve=>setTimeout(resolve,200));return {status:'unavailable'}}}/></>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);
