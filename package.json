@@ -11,6 +11,9 @@
     "test:autobid:postgres": "node scripts/test-autobid-postgres.mjs",
     "autobid:admin:server": "node keyword-api/admin-server.mjs",
     "autobid:configure": "scripts\\configure-admin-windows.cmd",
+    "autobid:check-readiness": "scripts\\check-admin-readiness-windows.cmd",
+    "autobid:database-certificate": "scripts\\import-admin-db-certificate-windows.cmd",
+    "autobid:update-database": "scripts\\update-admin-database-windows.cmd",
     "test:autobid:package": "node scripts/verify-admin-package.mjs",
     "typecheck": "tsc --noEmit",
     "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"

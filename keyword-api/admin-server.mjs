@@ -6,6 +6,7 @@ import {createClient} from '@supabase/supabase-js';
 import {createAutobidPersistentAdminService} from './src/autobid-persistent-admin-service.mjs';
 import {createAutobidNodeServer} from './src/autobid-node-server.mjs';
 import {createAutobidRetentionMaintenance} from './src/autobid-retention-maintenance.mjs';
+import {createAdminDatabasePoolConfig} from './src/autobid-database-pool-config.mjs';
 
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 /** Explicit configuration only. No .env or credential file is auto-discovered.
@@ -16,7 +17,8 @@ export function readAdminServerConfig(env) {
     publicOrigin:env.KITS_ADMIN_PUBLIC_ORIGIN,trustedProjectRef:env.KITS_ADMIN_SUPABASE_REF,
     publishableKey:env.KITS_ADMIN_PUBLISHABLE_KEY,trustedAdminActorId:env.KITS_ADMIN_ACTOR_ID,
     port:env.KITS_ADMIN_SERVER_PORT===undefined?8790:Number(env.KITS_ADMIN_SERVER_PORT),retentionEnabled:env.KITS_ADMIN_RETENTION_ENABLED==='true',
-    certificatePath:env.KITS_ADMIN_TLS_CERTIFICATE_PATH,privateKeyPath:env.KITS_ADMIN_TLS_PRIVATE_KEY_PATH};
+    certificatePath:env.KITS_ADMIN_TLS_CERTIFICATE_PATH,privateKeyPath:env.KITS_ADMIN_TLS_PRIVATE_KEY_PATH,
+    databaseCertificatePath:env.KITS_ADMIN_DATABASE_CA_PATH,databaseCertificateSha256:env.KITS_ADMIN_DATABASE_CA_SHA256};
   if(typeof config.databaseUrl!=='string'||!/^postgres(?:ql)?:\/\//.test(config.databaseUrl)||!uuid(config.trustedAdminActorId)
     ||typeof config.trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(config.trustedProjectRef)
     ||typeof config.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(config.publishableKey)
@@ -30,11 +32,12 @@ export function readAdminServerConfig(env) {
   }
   for(const value of [config.origin,config.publicOrigin]){let u;try{u=new URL(value);}catch{throw Error('invalid_server_configuration');}if(u.protocol!=='https:'||u.origin!==value||u.username||u.password)throw Error('invalid_server_configuration');}
   if(config.certificatePath!==undefined||config.privateKeyPath!==undefined){const local=new URL(config.publicOrigin);if(![config.certificatePath,config.privateKeyPath].every(x=>typeof x==='string'&&path.isAbsolute(x))||!['localhost','127.0.0.1'].includes(local.hostname)||Number(local.port||443)!==config.port)throw Error('invalid_server_configuration');}
+  if(config.databaseCertificatePath!==undefined||config.databaseCertificateSha256!==undefined){if(typeof config.databaseCertificatePath!=='string'||!path.isAbsolute(config.databaseCertificatePath)||typeof config.databaseCertificateSha256!=='string'||!/^[a-f0-9]{64}$/i.test(config.databaseCertificateSha256))throw Error('invalid_server_configuration');}
   return Object.freeze(config);
 }
 export async function startAdminServer({env=process.env,transport=fetch}={}) {
   const config=readAdminServerConfig(env);if(!config)return null;
-  const pool=new pg.Pool({connectionString:config.databaseUrl,max:6,connectionTimeoutMillis:5000});
+  const pool=new pg.Pool(createAdminDatabasePoolConfig(config));
   try{
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
     const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,

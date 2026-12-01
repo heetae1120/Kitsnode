@@ -6,7 +6,7 @@ if ($Help) { Write-Host 'configure-admin-windows.cmd [-OutputDirectory <absolute
 function Initialize-KitsnodeSettingsDirectory([string]$Directory) {
   if (-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($Directory)) { throw 'Windows and an absolute settings directory are required.' }
   if (Test-Path -LiteralPath $Directory) {
-    $expectedFiles = @('admin-client.json','admin-server.json','server-secrets.clixml','localhost-certificate.pem','localhost-private-key.pem')
+    $expectedFiles = @('admin-client.json','admin-server.json','server-secrets.clixml','localhost-certificate.pem','localhost-private-key.pem','database-ca.pem')
     if (Get-ChildItem -LiteralPath $Directory -Force | Where-Object { $_.PSIsContainer -or $_.Name -notin $expectedFiles }) { throw 'Choose a dedicated empty administrator settings directory.' }
   }
   [IO.Directory]::CreateDirectory($Directory) | Out-Null
@@ -14,6 +14,14 @@ function Initialize-KitsnodeSettingsDirectory([string]$Directory) {
   $settingsAcl = [Security.AccessControl.DirectorySecurity]::new()
   $settingsAcl.SetAccessRuleProtection($true, $false)
   $settingsOwner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+  # Reuse an already restricted directory without requesting owner/audit
+  # privileges again. A normal user can rerun configuration on their folder.
+  $existingAcl = Get-Acl -LiteralPath $Directory
+  $allowedSids = @($settingsOwner.Value, 'S-1-5-18')
+  $existingSafe = $existingAcl.AreAccessRulesProtected -and $existingAcl.Owner -eq $settingsOwner.Translate([Security.Principal.NTAccount]).Value
+  foreach ($rule in $existingAcl.Access) { if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -notin $allowedSids) { $existingSafe = $false } }
+  $currentFull = @($existingAcl.Access | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq $settingsOwner.Value -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::FullControl) -eq [Security.AccessControl.FileSystemRights]::FullControl -and ($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ContainerInherit) -and ($_.InheritanceFlags -band [Security.AccessControl.InheritanceFlags]::ObjectInherit) })
+  if ($existingSafe -and $currentFull.Count -gt 0) { return }
   $settingsAcl.SetOwner($settingsOwner)
   foreach ($settingsSid in @($settingsOwner, [Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
     $settingsAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($settingsSid, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
@@ -58,9 +66,25 @@ function Write-KitsnodeAdminSettings {
   catch { throw 'Use a PostgreSQL connection URL, not the Supabase HTTP API URL.' }
   finally { $databaseText = $null }
   Initialize-KitsnodeSettingsDirectory $Directory
+  $databaseCaSettings = @{}
+  $previousServerPath = Join-Path $Directory 'admin-server.json'
+  if (Test-Path -LiteralPath $previousServerPath) {
+    $previousInfo = Get-Item -LiteralPath $previousServerPath -Force
+    if ($previousInfo.PSIsContainer -or ($previousInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $previousInfo.Length -gt 32768) { throw 'Invalid existing server settings.' }
+    $previousServer = [IO.File]::ReadAllText($previousServerPath) | ConvertFrom-Json
+    $hasCaPath = $null -ne $previousServer.databaseCertificatePath
+    $hasCaHash = $null -ne $previousServer.databaseCertificateSha256
+    if ($hasCaPath -ne $hasCaHash) { throw 'Invalid existing DB CA configuration.' }
+    if ($hasCaPath) {
+      if ($previousServer.databaseCertificatePath -isnot [string] -or $previousServer.databaseCertificatePath -cne (Join-Path $Directory 'database-ca.pem') -or $previousServer.databaseCertificateSha256 -isnot [string] -or $previousServer.databaseCertificateSha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid existing DB CA configuration.' }
+      $databaseCaSettings.databaseCertificatePath = $previousServer.databaseCertificatePath
+      $databaseCaSettings.databaseCertificateSha256 = $previousServer.databaseCertificateSha256
+    }
+  }
   $localCertificate = New-KitsnodeLocalCertificate $Directory
   $client = [ordered]@{ serverOrigin = "https://127.0.0.1:$Port"; requestOrigin = 'https://kitsnode-admin.local'; supabaseOrigin = "https://$ProjectRef.supabase.co"; trustedProjectRef = $ProjectRef; publishableKey = $PublishableKey; trustedAdminActorId = $AdministratorId; serverCertificatePath = $localCertificate.certificatePath; serverCertificateSha256 = $localCertificate.fingerprint }
   $server = [ordered]@{ port = $Port; publicOrigin = $client.serverOrigin; requestOrigin = $client.requestOrigin; projectRef = $ProjectRef; publishableKey = $PublishableKey; administratorId = $AdministratorId; certificatePath = $localCertificate.certificatePath; privateKeyPath = $localCertificate.privateKeyPath; retentionEnabled = $false }
+  foreach ($name in $databaseCaSettings.Keys) { $server[$name] = $databaseCaSettings[$name] }
   # Windows Export-Clixml protects SecureString values for this user+machine.
   # No password, DB URL or Naver credential is written into either JSON file.
   [pscustomobject]@{ databaseUrl = $DatabaseUrl; naverApiKey = $NaverApiKey; naverSecretKey = $NaverSecretKey; naverCustomerId = $NaverCustomerId } | Export-Clixml -LiteralPath (Join-Path $Directory 'server-secrets.clixml')
@@ -74,9 +98,10 @@ if ($MyInvocation.InvocationName -ne '.') {
   $publishableKey = Read-Host '프로젝트 publishable 키 (sb_publishable_...)'
   $administratorId = Read-Host 'kitsnode 관리자 Auth 사용자 UUID'
   $databaseUrl = Read-Host '서버 전용 PostgreSQL 연결 URL' -AsSecureString
-  $naverApiKey = Read-Host '운영 계정 API 라이선스 (나중에 준비하려면 Enter)' -AsSecureString
-  $naverSecretKey = Read-Host '운영 계정 API 비밀키 (나중에 준비하려면 Enter)' -AsSecureString
-  $naverCustomerId = Read-Host '운영 계정 검색광고 고객 ID (나중에 준비하려면 Enter)' -AsSecureString
+  Write-Host '네이버 검색광고(SA) API: 광고관리 권한을 위임받는 네이버 운영 계정의 정보를 입력합니다. 광고주별 대상 고객 ID는 별도 연결 단계에서 설정합니다.'
+  $naverApiKey = Read-Host '네이버 운영 계정의 검색광고 API 라이선스 (나중에 준비하려면 Enter)' -AsSecureString
+  $naverSecretKey = Read-Host '네이버 운영 계정의 검색광고 API 비밀키 (나중에 준비하려면 Enter)' -AsSecureString
+  $naverCustomerId = Read-Host '권한을 위임받는 네이버 운영 계정의 검색광고 고객 ID (나중에 준비하려면 Enter)' -AsSecureString
   Write-KitsnodeAdminSettings -Directory $OutputDirectory -ProjectRef $projectRef -PublishableKey $publishableKey -AdministratorId $administratorId -DatabaseUrl $databaseUrl -NaverApiKey $naverApiKey -NaverSecretKey $naverSecretKey -NaverCustomerId $naverCustomerId
   Write-Host "설정 저장 완료: $OutputDirectory"
   Write-Host '서버와 앱은 시작하지 않았습니다. 설정 파일이나 비밀값을 채팅에 붙여넣지 마세요.'

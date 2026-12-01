@@ -18,6 +18,14 @@ $processInfo.Environment['KITS_ADMIN_ACTOR_ID'] = $settings.administratorId
 $processInfo.Environment['KITS_ADMIN_SERVER_PORT'] = [string]$settings.port
 $processInfo.Environment['KITS_ADMIN_TLS_CERTIFICATE_PATH'] = $settings.certificatePath
 $processInfo.Environment['KITS_ADMIN_TLS_PRIVATE_KEY_PATH'] = $settings.privateKeyPath
+foreach ($name in @('KITS_ADMIN_DATABASE_CA_PATH','KITS_ADMIN_DATABASE_CA_SHA256')) { $processInfo.Environment.Remove($name) | Out-Null }
+$hasDatabaseCaPath = $null -ne $settings.databaseCertificatePath
+$hasDatabaseCaHash = $null -ne $settings.databaseCertificateSha256
+if ($hasDatabaseCaPath -ne $hasDatabaseCaHash) { throw 'Invalid DB CA configuration.' }
+if ($hasDatabaseCaPath) {
+  $processInfo.Environment['KITS_ADMIN_DATABASE_CA_PATH'] = [string]$settings.databaseCertificatePath
+  $processInfo.Environment['KITS_ADMIN_DATABASE_CA_SHA256'] = [string]$settings.databaseCertificateSha256
+}
 $processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = if ($settings.retentionEnabled -eq $true) { 'true' } else { 'false' }
 foreach ($field in @{ databaseUrl = 'KITS_AUTOBID_DATABASE_URL'; naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
   $secureValue = $secrets.($field.Key)

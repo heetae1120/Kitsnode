@@ -55,8 +55,13 @@ try {
     const sql=await readFile(target,'utf8');if(!sql.trim())throw Error(`Required source SQL empty: ${file}`);
     await pool.query(sql);
   }
+  // Mirror the existing member migrations' RLS flags as well as column shape.
+  // This synthetic bootstrap is not a production migration or deployment proof.
+  await pool.query(`ALTER TABLE kitsnode_member_private.protected_admin_subjects ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE kitsnode_member_private.protected_admin_registry_state ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE kitsnode_member_private.deletion_access_blocks ENABLE ROW LEVEL SECURITY;`);
   const testFiles=process.argv.slice(2);
-  const defaults=['keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
+  const defaults=['keyword-api/src/autobid-admin-readiness.postgres.test.mjs','keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
   const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...(testFiles.length?testFiles:defaults)],{
     cwd:root,env:{...process.env,KITS_AUTOBID_TEST_DB_URL:connectionString,KITS_AUTOBID_ISOLATED_TEST_MARKER:testMarker},stdio:'inherit',windowsHide:true,timeout:180000});
   if(result.error)throw result.error;
@@ -75,6 +80,9 @@ try {
   }
   // Check the resolved absolute target before a recursive Windows cleanup.
   const resolved=await realpath(directory);
-  if(safeToRemove&&path.dirname(resolved)===temporaryRoot&&path.basename(resolved).startsWith('kitsnode-autobid-pg-'))await rm(resolved,{recursive:true,force:true});
+  if(safeToRemove&&path.dirname(resolved)===temporaryRoot&&path.basename(resolved).startsWith('kitsnode-autobid-pg-')){
+    try{await rm(resolved,{recursive:true,force:true,maxRetries:5,retryDelay:200});}
+    catch{console.error('Preserved stopped isolated test files; Windows is still holding a file handle.');process.exitCode=1;}
+  }
   else console.error('Preserved isolated test files:',resolved);
 }
