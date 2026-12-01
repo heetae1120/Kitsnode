@@ -24,6 +24,10 @@ test('member consent, disconnect, retention and cross-owner failure are bound to
  assert.equal(JSON.parse(await sql(consent(owner,session,scope,op1))).replayed,true);
  assert.equal(await sql(`select allowed from kits_autobid_schedule_private.test_consent where scope_id='${scope}'`),'f');
  assert.equal(await sql(`select allowed from kits_autobid_schedule_private.test_consent where scope_id='${scope2}'`),'t');
+ await sql(`update kits_autobid_schedule_private.test_consent set owner_id='${owner}' where scope_id='${scope2}'`);
+ await assert.rejects(sql(withdraw(owner)));
+ assert.equal(await sql(`select count(*) from auth.users where id='${owner}'`),'1');
+ await sql(`update kits_autobid_schedule_private.test_consent set owner_id='${other}' where scope_id='${scope2}'`);
  // Fail closed on contradictory shared records; preceding DB cleanup rolls back.
  await sql(`insert into kits_autobid_schedule_private.test_consent_events values('${ambiguous}','${scope}','${other}','accept',1,'synthetic-shadow-v1','${digest}',clock_timestamp())`);
  await assert.rejects(sql(withdraw(owner)));
