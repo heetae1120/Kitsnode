@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import desktopReportSchema from '../../desktop-admin/performance-report-schema.cjs';
 import {createAutobidPerformanceReportService,renderAutobidPerformanceReportHtml} from './autobid-performance-report.mjs';
 const now=Date.parse('2026-12-02T03:00:00Z'),date='2026-12-01';
 const connectionId='11111111-1111-4111-8111-111111111111',ownerId='22222222-2222-4222-8222-222222222222',generation='33333333-3333-4333-8333-333333333333';
@@ -59,4 +60,55 @@ test('report identity includes the exact authority generation and final expiry/c
  const controller=new AbortController();let entered;const started=new Promise(resolve=>entered=resolve);
  const pending=service({readerForTarget:async()=>({readHourly:()=>{entered();return new Promise(()=>{})}})})({...input,signal:controller.signal});
  await started;controller.abort();assert.equal((await pending).reason,'cancelled');
+});
+
+test('historical reports use preserved observations without creating a live reader or fabricating absent history',async()=>{
+ const old='2026-06-01',original=Date.parse('2026-06-02T03:00:00Z');let reads=0,live=0;
+ const history={readDays:async value=>{reads++;assert.equal(value.since,old);assert.equal(value.until,'2026-06-02');assert.deepEqual(value.binding,binding);assert.equal(value.actor.id,ownerId);return {ok:true,days:[{...observed(old),observedAtMs:original}]}},saveDay:async()=>{throw Error('historical read must not save')}};
+ const result=await service({history,readerForTarget:async()=>{live++;throw Error('must not create live reader')}})({...input,since:old,until:'2026-06-02'});
+ assert.equal(result.ok,true);assert.equal(result.status,'partial');assert.equal(reads,1);assert.equal(live,0);assert.equal(result.report.metrics.slots[10].roas,300);assert.equal(result.report.metrics.slots[34].cost,null);
+ assert.equal(result.report.sources[0].observedAtMs,original);assert.equal(result.report.sources[0].storage,'history');assert.deepEqual(result.report.sources[1],{date:'2026-06-02',status:'unavailable',reason:'history_not_collected'});
+ assert.equal(result.report.warnings.at(-1),'history_available_since_collection_only');assert.equal(JSON.stringify(result).includes('customerId'),false);
+ assert.equal(desktopReportSchema.validatePerformanceReport(result.report,{connectionId,productId:'nad-one',since:old,until:'2026-06-02'},result.status),true);
+});
+
+test('history opt-in admits exactly 365 KST dates, still bounds one report to seven days, and never reaches old provider dates',async()=>{
+ let reads=0;const history={readDays:async()=>{reads++;return {ok:true,days:[]}},saveDay:async()=>({ok:true,stored:true})};
+ const generate=service({history,readerForTarget:async()=>{throw Error('must not create old reader')}});
+ assert.equal((await generate({...input,since:'2025-12-03',until:'2025-12-03'})).ok,true);assert.equal(reads,1);
+ for(const range of [{since:'2025-12-02',until:'2025-12-02'},{since:'2026-05-01',until:'2026-05-08'},{since:'2026-12-03',until:'2026-12-03'}])assert.equal((await generate({...input,...range})).reason,'unsupported_period');
+ assert.equal(reads,1);assert.equal((await service()({...input,since:'2026-06-01',until:'2026-06-01'})).reason,'unsupported_period');
+});
+
+test('fresh results are scoped and validated before persistence; failed reads cannot overwrite stored observations',async()=>{
+ const saves=[],history={readDays:async()=>{throw Error('recent range must not read old history')},saveDay:async value=>{saves.push(value);return {ok:true,stored:true}}};
+ const result=await service({history})(input);assert.equal(result.ok,true);assert.equal(saves.length,1);assert.deepEqual(saves[0].binding,binding);assert.equal(saves[0].result.observedAtMs,now);assert.equal(result.report.sources[0].storage,'live');
+ for(const value of [{...observed(),binding:{customerId:'999',targetId:'nad-one',date}},{status:'unavailable',reason:'rate_limited'}]){
+  const before=saves.length;await service({history,readerForTarget:async()=>({readHourly:async()=>value})})(input);assert.equal(saves.length,before);
+ }
+ let current={...binding};const revoked=await service({history,resolveTarget:async()=>current,readerForTarget:async()=>({readHourly:async()=>{current=null;return observed()}})})(input);assert.equal(revoked.reason,'access_denied');assert.equal(saves.length,1);
+});
+
+test('invalid or inaccessible persisted results fail closed and do not disguise DB failures as missing history',async()=>{
+ const old='2026-06-01',range={...input,since:old,until:old},stored={...observed(old),observedAtMs:Date.parse('2026-06-02T03:00:00Z')};
+ for(const reply of [null,{ok:false,days:[]},{ok:true,days:null}]){
+  const result=await service({history:{readDays:async()=>reply,saveDay:async()=>({ok:true,stored:true})}})(range);assert.equal(result.reason,'history_unavailable');assert.equal('report'in result,false);
+ }
+ for(const days of [[stored,stored],[{...stored,binding:{...stored.binding,date:'2026-05-31'}}],[{...stored,binding:{...stored.binding,customerId:'999'}}],[{...stored,observedAtMs:now+1}],[{...stored,observedAtMs:Date.parse(old+'T00:00:00Z')-32400001}],[{...stored,budgetEligible:true}]]){
+  const result=await service({history:{readDays:async()=>({ok:true,days}),saveDay:async()=>({ok:true,stored:true})}})(range);assert.equal(result.reason,'invalid_response');assert.equal('report'in result,false);
+ }
+});
+
+test('storage failures, revocation and stalled history operations cannot return a report',async()=>{
+ const old='2026-06-01',range={...input,since:old,until:old};
+ for(const reply of [null,{ok:false,stored:false},{ok:true,stored:'yes'}])assert.equal((await service({history:{readDays:async()=>({ok:true,days:[]}),saveDay:async()=>reply}})(input)).reason,'history_unavailable');
+ let current={...binding};const revoked=await service({resolveTarget:async()=>current,history:{readDays:async()=>{current=null;return {ok:true,days:[]}},saveDay:async()=>({ok:true,stored:true})}})(range);assert.equal(revoked.reason,'access_denied');
+ let signal;const stalled=await service({timeoutMs:20,history:{readDays:async value=>{signal=value.signal;return new Promise(()=>{})},saveDay:async()=>({ok:true,stored:true})}})(range);assert.equal(stalled.reason,'timeout');assert.equal(signal.aborted,true);
+ current={...binding};const changed=await service({resolveTarget:async()=>current,history:{readDays:async()=>({ok:true,days:[]}),saveDay:async()=>{current=null;return {ok:true,stored:true}}}})(input);assert.equal(changed.reason,'access_denied');
+});
+
+test('a mixed historical/live range only collects the recent portion and keeps each collection time',async()=>{
+ const old='2026-11-25',fresh='2026-11-26',calls=[];
+ const result=await service({history:{readDays:async value=>{assert.equal(value.until,old);return {ok:true,days:[{...observed(old),observedAtMs:now-5*86400000}]}},saveDay:async value=>{calls.push(['save',value.result.binding.date]);return {ok:true,stored:true}}},readerForTarget:async()=>({readHourly:async value=>{calls.push(['read',value.date]);return observed(value.date)}})})({...input,since:old,until:fresh});
+ assert.equal(result.ok,true);assert.deepEqual(calls,[['read',fresh],['save',fresh]]);assert.deepEqual(result.report.sources.map(row=>row.storage),['history','live']);assert.equal(result.report.sources[0].observedAtMs,now-5*86400000);
 });

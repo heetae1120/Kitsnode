@@ -48,3 +48,13 @@ test('export scope verification checks current authority without another statist
  assert.equal((await handler(request({...verify,bindingFingerprint:'b'.repeat(64)}))).status,403);
  assert.equal((await handler(request(body))).status,400);
 });
+
+test('history remains behind authenticated HTTP and final scope validation while old reports do not touch the provider',async()=>{
+ const old='2026-06-01',oldBody={...body,since:old,until:old},calls=[];
+ const history={readDays:async value=>{calls.push(value);return {ok:true,days:[]}},saveDay:async()=>{throw Error('must not save')}};
+ const handler=make({history,readerForTarget:async()=>{throw Error('must not create old reader')}});
+ const response=await handler(request(oldBody));assert.equal(response.status,200);const result=await response.json();assert.equal(result.status,'partial');assert.equal(result.report.sources[0].reason,'history_not_collected');assert.equal(calls.length,1);assert.equal(calls[0].actor.id,actorId);
+ const denied=make({history,verifySession:async()=>null});assert.equal((await denied(request(oldBody))).status,401);assert.equal(calls.length,1);
+ let verification=0;const revoked=make({history,verifySession:async()=>++verification===1?{id:actorId,sessionId:generation,expiresAtMs:now+60000}:null});assert.equal((await revoked(request(oldBody))).status,401);
+ const unavailable=make({history:{...history,readDays:async()=>null}});const failure=await unavailable(request(oldBody));assert.equal(failure.status,409);assert.equal('report'in await failure.json(),false);
+});

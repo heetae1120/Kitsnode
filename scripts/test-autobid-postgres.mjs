@@ -13,6 +13,8 @@ import {randomUUID} from 'node:crypto';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const standalone=process.argv.includes('--standalone');
 const provision=process.argv.includes('--provision');
+const performanceHistory=process.argv.includes('--performance-history');
+if(performanceHistory&&(!standalone||provision))throw Error('Performance history requires an isolated standalone fixture.');
 const bin=process.env.KITS_POSTGRES_BIN || (process.platform==='win32'
   ? 'C:\\Users\\Public\\kitsnode-autobid-test-tools\\pgsql\\bin' : '');
 const exe=name=>bin?path.join(bin,name+(process.platform==='win32'?'.exe':'')):name;
@@ -59,12 +61,13 @@ try {
     const sql=await readFile(target,'utf8');if(!sql.trim())throw Error(`Required source SQL empty: ${file}`);
     await pool.query(sql);
   }
+  if(performanceHistory)await pool.query(await readFile(path.join(root,'supabase/migrations/20261201155955_autobid_performance_history.sql'),'utf8'));
   // Mirror the existing member migrations' RLS flags as well as column shape.
   // This synthetic bootstrap is not a production migration or deployment proof.
   if(!standalone&&!provision)await pool.query(`ALTER TABLE kitsnode_member_private.protected_admin_subjects ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.protected_admin_registry_state ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.deletion_access_blocks ENABLE ROW LEVEL SECURITY;`);
-  const testFiles=process.argv.slice(2).filter(value=>!['--standalone','--provision'].includes(value));
+  const testFiles=process.argv.slice(2).filter(value=>!['--standalone','--provision','--performance-history'].includes(value));
   const defaults=provision?['keyword-api/src/autobid-standalone-provision.postgres.test.mjs']:standalone?['keyword-api/src/autobid-installation-verification.postgres.test.mjs','keyword-api/src/autobid-standalone.postgres.test.mjs']:['keyword-api/src/autobid-admin-inventory.postgres.test.mjs','keyword-api/src/autobid-admin-readiness.postgres.test.mjs','keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-config-role.postgres.test.mjs','keyword-api/src/autobid-config-server-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
   const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...(testFiles.length?testFiles:defaults)],{
     cwd:root,env:{...process.env,KITS_AUTOBID_TEST_DB_URL:connectionString,KITS_AUTOBID_ISOLATED_TEST_MARKER:testMarker},stdio:'inherit',windowsHide:true,timeout:180000});

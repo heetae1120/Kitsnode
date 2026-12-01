@@ -6,6 +6,7 @@ import {createAutobidProductDraftHttp} from './autobid-product-draft-http.mjs';
 import {readStrictRequestJson} from './advertiser-request-json.mjs';
 import {createAutobidPerformanceHttp} from './autobid-performance-http.mjs';
 import {createBoundPerformanceReaderFactory} from './autobid-performance-reader-factory.mjs';
+import {createAutobidPerformanceHistoryStore} from './autobid-performance-history-store.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 
@@ -14,9 +15,9 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
  * Every HTTP request owns its session context; concurrent calls cannot replace
  * the actor used to resolve a catalog binding. */
 export function createAutobidPersistentAdminService({enabled=false,pool,authClient,origin,
-  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false}={}) {
+  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false}={}) {
   if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
-  if(typeof performanceReportsEnabled!=='boolean'||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
+  if(typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
     ||![getOperatorCredentials,fetcher,now].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
   const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId});
   const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
@@ -36,8 +37,9 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const requests=createAdvertiserRequestHttp({...dependencies,store:store.preferences});
   const drafts=createAutobidProductDraftHttp({...dependencies,store:store.productDrafts});
   const resolveTarget=input=>store.resolveReportTarget(input);
+  const history=performanceHistoryEnabled?createAutobidPerformanceHistoryStore({enabled:true,pool,trustedAdminActorId}):undefined;
   const reportDependencies={...dependencies,enabled:performanceReportsEnabled,resolveTarget,
-    readerForTarget:createBoundPerformanceReaderFactory({enabled:performanceReportsEnabled,resolveTarget,getOperatorCredentials,fetcher,now}),now};
+    readerForTarget:createBoundPerformanceReaderFactory({enabled:performanceReportsEnabled,resolveTarget,getOperatorCredentials,fetcher,now}),now,...(history?{history}:{})};
   const reports=createAutobidPerformanceHttp(reportDependencies),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify'});
   // Validate all static service dependencies synchronously, before a listener.
   createAutobidAdminService({...dependencies,trustedAdminActorId,administratorState:store.administratorState,

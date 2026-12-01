@@ -23,6 +23,17 @@ test('main report validation checks scope, arithmetic, missing values, source me
  for(const mutate of mutations){let value=report();mutate(value);value=rehash(value);assert.equal(validatePerformanceReport(value,input,'partial'),false);const f=fixture({transport:async()=>response(value)});assert.deepEqual(await f.generate(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
  const malformed=report();malformed.id='b'.repeat(64);const f=fixture({transport:async()=>Response.json({ok:true,status:'partial',report:malformed,html:'DO-NOT-RENDER'})});assert.deepEqual(await f.generate(),{status:'unavailable'});f.dispose();
 });
+
+test('historical reports preserve the collection time and distinguish missing history within the fixed retention range',async()=>{
+ const oldInput={...input,since:'2026-01-01',until:'2026-01-01'},historical=report();
+ historical.metrics.since=oldInput.since;historical.metrics.until=oldInput.until;historical.metrics.slots.forEach(row=>row.date=oldInput.since);historical.sources[0].date=oldInput.since;historical.sources[0].storage='history';historical.sources[0].observedAtMs=Date.parse('2026-01-03T00:00:00Z');historical.warnings.push('history_available_since_collection_only');
+ const value=rehash(historical);assert.equal(validatePerformanceReport(value,oldInput,'partial'),true);assert.match(renderPerformanceReportHtml(value),/저장 자료/);
+ const f=fixture({transport:async()=>response(value)}),generated=await f.generate(oldInput);assert.equal(generated.status,'ready');assert.equal(generated.report.sources[0].observedAtMs,historical.sources[0].observedAtMs);f.dispose();
+ const missing=report({mode:'no_data'});missing.sources=[{date:input.since,status:'unavailable',reason:'history_not_collected'}];missing.warnings.push('history_available_since_collection_only');assert.equal(validatePerformanceReport(rehash(missing),input,'partial'),true);assert.match(renderPerformanceReportHtml(rehash(missing)),/저장된 자료 없음/);
+ const expired=structuredClone(historical);expired.metrics.since='2025-12-02';expired.metrics.until='2025-12-02';expired.metrics.slots.forEach(row=>row.date='2025-12-02');expired.sources[0].date='2025-12-02';assert.equal(validatePerformanceReport(rehash(expired),{...input,since:'2025-12-02',until:'2025-12-02'},'partial'),false);
+ const unmarked=structuredClone(historical);unmarked.warnings.pop();assert.equal(validatePerformanceReport(rehash(unmarked),oldInput,'partial'),false);
+ const forged=structuredClone(historical);forged.sources[0].storage='automatic_budget';assert.equal(validatePerformanceReport(rehash(forged),oldInput,'partial'),false);
+});
 test('HTML must equal the shared static renderer; oversized bodies and extra fields stay unavailable',async()=>{
  const value=report();for(const reply of [response(value,'partial',renderPerformanceReportHtml(value)+'<script>SECRET</script>'),Response.json({ok:true,status:'partial',report:value,html:renderPerformanceReportHtml(value),token:'SECRET'}),new Response('x'.repeat(262145)),new Response(new Uint8Array([255]))]){const f=fixture({transport:async()=>reply});assert.deepEqual(await f.generate(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
  assert.doesNotMatch(renderPerformanceReportHtml(value),/확인 불가원/);

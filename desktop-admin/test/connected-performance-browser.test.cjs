@@ -17,14 +17,14 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  const browser=await createRequire(__filename)(playwrightPath).chromium.launch({headless:true,executablePath:process.env.KITS_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1440,height:1100}});page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(value=>{Date.now=()=>value;},NOW);
- let loggedIn=false,currentSession=sessionId,holdGenerate=false,holdSave=false,pendingGenerate,pendingSave,enteredGenerate,enteredSave,saveResult='cancelled';
+ let loggedIn=false,currentSession=sessionId,holdGenerate=false,holdSave=false,historyMissing=false,pendingGenerate,pendingSave,enteredGenerate,enteredSave,saveResult='cancelled';
  const calls={generate:[],save:[],status:0};
  const ready=extra=>({status:'ready',actorId,sessionId,...extra});
  const reportFor=input=>{
-  const metrics=makeAdminHourlyReport({since:input.since,until:input.until,observations:[{date:input.since,hour:0,cost:110,revenue:null,conversionType:'unknown'}]});
+  const metrics=makeAdminHourlyReport({since:input.since,until:input.until,observations:historyMissing?[]:[{date:input.since,hour:0,cost:110,revenue:null,conversionType:'unknown'}]});
   const count=(Date.parse(input.until)-Date.parse(input.since))/DAY+1;
   const material={version:1,scope:{connectionId:input.connectionId,productId:input.productId,accountSuffix:input.connectionId===accountA?'0303':'0404',bindingFingerprint:'b'.repeat(64)},generatedAtMs:NOW,metrics,
-   sources:Array.from({length:count},(_,i)=>({date:new Date(Date.parse(input.since)+i*DAY).toISOString().slice(0,10),status:i?'no_data':'observed',observedAtMs:NOW,coverage:'unverified',currency:'KRW',vatIncluded:true,dataThroughMs:null,sourceTimes:{compTm:null,cycleBaseTm:null}})),budgetEligible:false,coverage:'unverified',delivery:'manual_review',warnings:['missing_values_are_unknown']};
+   sources:Array.from({length:count},(_,i)=>{const date=new Date(Date.parse(input.since)+i*DAY).toISOString().slice(0,10);return historyMissing?{date,status:'unavailable',reason:'history_not_collected'}:{date,status:i?'no_data':'observed',observedAtMs:input.since<'2026-11-26'?Date.parse(input.since)+2*DAY:NOW,storage:input.since<'2026-11-26'?'history':'live',coverage:'unverified',currency:'KRW',vatIncluded:true,dataThroughMs:null,sourceTimes:{compTm:null,cycleBaseTm:null}};}),budgetEligible:false,coverage:'unverified',delivery:'manual_review',warnings:['provider_data_may_change','missing_values_are_unknown','purchase_revenue_requires_explicit_purchase_fields','history_available_since_collection_only']};
   const report={...material,id:createHash('sha256').update(JSON.stringify(material)).digest('hex')};return ready({connectionId:input.connectionId,productId:input.productId,reportId:report.id,reportStatus:'partial',report});
  };
  await page.exposeFunction('fixtureCall',async(channel,input)=>{
@@ -48,11 +48,19 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  assert.equal(await preview.locator('tbody tr').count(),24);assert.equal(await preview.locator('tbody tr').nth(1).locator('td').nth(3).innerText(),'확인 불가');assert.equal(await preview.locator('.performance-report-summary dd').nth(1).innerText(),'확인 불가');assert.equal(await preview.locator('.performance-report-summary dd').nth(3).innerText(),'확인 불가');assert.equal(calls.save.length,0);
  await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).click();await page.getByText('저장을 취소했습니다.',{exact:true}).waitFor();assert.equal(calls.save.length,1);saveResult='saved';await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).click();await page.getByText('HTML 보고서를 저장했습니다.',{exact:true}).waitFor();assert.equal(calls.save.length,2);
  const screenshot=path.join(root,'dist','verified','performance-report.png');await fs.mkdir(path.dirname(screenshot),{recursive:true});await page.screenshot({path:screenshot,fullPage:true});
+ // Stored historical days can be selected, but each report remains a maximum of seven days.
+ assert.equal(await page.getByLabel('보고서 시작일').getAttribute('min'),'2025-12-03');
+ await page.getByLabel('보고서 시작일').fill('2026-01-01');await page.getByLabel('보고서 종료일').fill('2026-01-07');await generate();await preview.waitFor();assert.equal(await preview.locator('tbody tr').count(),168);
+ await preview.locator('details summary').click();await preview.getByText(/2026-01-01 · 응답 관측 · 저장 자료/).waitFor();assert.equal(calls.generate.at(-1).since,'2026-01-01');
+ await page.getByLabel('보고서 종료일').fill('2026-01-08');assert.equal(await page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).isDisabled(),true);assert.equal(await preview.count(),0);
+ await page.getByLabel('보고서 시작일').fill('2025-12-02');await page.getByLabel('보고서 종료일').fill('2025-12-02');assert.equal(await page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).isDisabled(),true);
+ await page.getByLabel('보고서 시작일').fill('2025-12-03');await page.getByLabel('보고서 종료일').fill('2025-12-03');historyMissing=true;await generate();await preview.waitFor();assert.equal(await preview.locator('tbody tr').first().locator('td').nth(3).innerText(),'확인 불가');await preview.locator('details summary').click();await preview.getByText('2025-12-03 · 저장된 자료 없음',{exact:true}).waitFor();historyMissing=false;
+ await page.getByLabel('보고서 시작일').fill('2026-12-01');await page.getByLabel('보고서 종료일').fill('2026-12-01');await generate();await preview.waitFor();
  await page.getByLabel('보고서 시작일').fill('2026-11-30');assert.equal(await preview.count(),0);assert.equal(await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).count(),0);
  // A changed date invalidates a generation that has not returned yet.
  holdGenerate=true;let entered=new Promise(resolve=>{enteredGenerate=resolve;});await generate();await entered;await page.getByLabel('보고서 시작일').fill('2026-11-29');pendingGenerate();assert.equal(await preview.count(),0);
  // Product switch while a previous response is still pending.
- entered=new Promise(resolve=>{enteredGenerate=resolve;});await generate();await entered;await page.getByLabel('쇼핑 상품').selectOption('nad-b');pendingGenerate();await page.getByText('합성 상품 B · 최근 7일 안의 시간별 성과를 확인합니다.',{exact:true}).waitFor();assert.equal(await preview.count(),0);
+ entered=new Promise(resolve=>{enteredGenerate=resolve;});await generate();await entered;await page.getByLabel('쇼핑 상품').selectOption('nad-b');pendingGenerate();await page.getByText('합성 상품 B · 최근 365일 안에서 최대 7일의 시간별 성과를 확인합니다.',{exact:true}).waitFor();assert.equal(await preview.count(),0);
  // Account switch also unmounts the old target proof immediately.
  entered=new Promise(resolve=>{enteredGenerate=resolve;});await generate();await entered;await page.getByLabel('설정 광고계정').selectOption(accountB);pendingGenerate();await selectProduct(accountB);assert.equal(await preview.count(),0);
  // Changed session identity after provider response cannot publish its report.
