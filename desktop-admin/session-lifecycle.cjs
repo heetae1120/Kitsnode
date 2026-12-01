@@ -29,7 +29,7 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
   const existing=getSession();
   if(existing||unknown||quarantined.length||clock()===null)return {status:'unavailable'};
   const ticket=++epoch;pending=true;current=null;notify();
-  try{const s=await provider.signIn();const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
+  try{const s=await provider.signIn();if(s&&s.status==='rejected'&&Object.keys(s).length===1)return ticket===epoch?{status:'rejected'}:{status:'unavailable'};const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
   catch{unknown=true;return {status:'unavailable'}}finally{pending=false}
  }
  async function refresh(){

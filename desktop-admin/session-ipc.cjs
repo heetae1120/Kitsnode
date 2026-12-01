@@ -15,6 +15,7 @@ function installSessionIpc({enabled=false,ipcMain,webContents,lifecycle}={}){
      const result=await lifecycle[action]();
      if(!active||event.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
      // Do not forward arbitrary properties from the provider or lifecycle.
+     if(action==='login'&&result?.status==='rejected'&&lifecycle.status().status==='signed_out')return {status:'rejected'};
      if(result?.status==='authenticated'&&typeof result.actorId==='string'&&typeof result.sessionId==='string'){const current=lifecycle.status();if(current.status!=='authenticated'||current.actorId!==result.actorId||current.sessionId!==result.sessionId)return {status:'unavailable'};return {status:'authenticated',actorId:result.actorId,sessionId:result.sessionId};}
      if(result?.status==='signed_out'){if(lifecycle.status().status!=='signed_out')return {status:'unavailable'};return action==='logout'&&['confirmed','unconfirmed','not_requested'].includes(result.revocation)?{status:'signed_out',revocation:result.revocation}:{status:'signed_out'};}
      return {status:'unavailable'};
