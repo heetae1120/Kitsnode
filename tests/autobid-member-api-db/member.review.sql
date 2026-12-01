@@ -25,11 +25,24 @@ REVOKE ALL ON FUNCTION kits_target_review.member_start(uuid,uuid,uuid[],uuid,uui
 CREATE FUNCTION kits_target_review.connection_changed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE x uuid;
 BEGIN
- IF ROW(NEW.user_id,NEW.status,NEW.revision,NEW.customer_id) IS NOT DISTINCT FROM ROW(OLD.user_id,OLD.status,OLD.revision,OLD.customer_id) THEN RETURN NEW;END IF;
+ IF TG_OP='UPDATE' AND ROW(NEW.user_id,NEW.status,NEW.revision,NEW.customer_id) IS NOT DISTINCT FROM ROW(OLD.user_id,OLD.status,OLD.revision,OLD.customer_id) THEN RETURN NEW;END IF;
  FOR x IN SELECT s.scope_id FROM kits_live_consent_candidate.core_state s JOIN kits_live_consent_candidate.rule r ON r.id=s.scope_id WHERE r.connection_id=OLD.id ORDER BY s.scope_id FOR UPDATE OF s NOWAIT LOOP
   UPDATE kits_live_consent_candidate.core_state SET running=false,control_version=control_version+1,confirmed_bid=NULL,single_writer_agreement=false WHERE scope_id=x;
  END LOOP;
- RETURN NEW;
+ IF TG_OP='DELETE' THEN RETURN OLD;END IF;RETURN NEW;
 END $$;
 CREATE TRIGGER target_review_connection_changed AFTER UPDATE OF user_id,status,revision,customer_id ON kitsnode_ads_private.connections FOR EACH ROW EXECUTE FUNCTION kits_target_review.connection_changed();
 REVOKE ALL ON FUNCTION kits_target_review.connection_changed() FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE TRIGGER target_review_connection_deleted BEFORE DELETE ON kitsnode_ads_private.connections FOR EACH ROW EXECUTE FUNCTION kits_target_review.connection_changed();
+-- Synthetic deletion reservation fixture; production deletion uses a broader
+-- lifecycle and needs independent lock-order and retention review.
+CREATE FUNCTION kits_target_review.deletion_reserved() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE x uuid;
+BEGIN
+ FOR x IN SELECT s.scope_id FROM kits_live_consent_candidate.core_state s JOIN kits_live_consent_candidate.rule r ON r.id=s.scope_id WHERE r.owner_id=NEW.subject_id ORDER BY s.scope_id FOR UPDATE OF s NOWAIT LOOP
+  UPDATE kits_live_consent_candidate.core_state SET running=false,control_version=control_version+1,confirmed_bid=NULL,single_writer_agreement=false WHERE scope_id=x;
+ END LOOP;RETURN NEW;
+END $$;
+CREATE TRIGGER target_review_deletion_reserved AFTER INSERT ON kitsnode_member_private.deletion_access_blocks FOR EACH ROW EXECUTE FUNCTION kits_target_review.deletion_reserved();
+REVOKE ALL ON FUNCTION kits_target_review.deletion_reserved() FROM PUBLIC,anon,authenticated,service_role;

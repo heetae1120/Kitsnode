@@ -46,6 +46,12 @@ test('HTTP saves and displays; isolated member-start harness uses unified DB, th
  const pv='autobid-live-draft-v2',ph='f652e2edc24bfdd5c3ade674e7a91a14cedf692a7e44a0049f48bffdaeb8450c';
  async function waitHold(name){for(let i=0;i<100;i++){if(await sql(`select count(*) from pg_stat_activity where application_name='${name}' and wait_event='PgSleep'`)==='1')return;await new Promise(r=>setTimeout(r,15))}throw Error('lock_not_acquired')}
  const current=async()=>Number(await sql(`select control_version from kits_live_consent_candidate.core_state where scope_id='${scope}'`));
+ // A core-state row lock makes disconnect fail atomically, leaving connection unchanged.
+ const held=sql(`set application_name='member_state_hold';begin;select scope_id from kits_live_consent_candidate.core_state where scope_id='${scope}' for update;select pg_sleep(0.6);commit`);await waitHold('member_state_hold');
+ const denied=await run('psql',['-X','-qAt','-h',socket,'-p','56591','-d','postgres','-v','ON_ERROR_STOP=1','-c',`select public.kits_ads_disconnect('${owner}','${conn}')`]).then(()=>false,()=>true);assert.equal(denied,true);await held;
+ assert.equal(await sql(`select status||':'||revision from kitsnode_ads_private.connections where id='${conn}'`),'read_connected:1');
+ // Unresolved ledger attempts fence the owner's start even with valid consent.
+ await sql(`update kits_exec_review.attempt set state='unconfirmed' where id='${attempt}'`);assert.equal(await isolatedStart('owner',scope,1,await current(),randomUUID()),null);await sql(`update kits_exec_review.attempt set state='unchanged' where id='${attempt}'`);
  const revoke=sql(`set application_name='member_revoke_hold';begin;select public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','revoke',gen_random_uuid(),null,'${pv}','${ph}');select pg_sleep(0.6);commit`);await waitHold('member_revoke_hold');
  const startWhileRevoking=isolatedStart('owner',scope,1,await current(),randomUUID());await revoke;assert.equal(await startWhileRevoking,null);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
  const freshTerms=await jq(`public.kits_autobid_live_consent_view_candidate('${owner}','${ownerSid}','${scope}')`);assert.equal((await jq(`public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','accept',gen_random_uuid(),'${JSON.stringify(freshTerms.terms)}'::jsonb,'${pv}','${ph}')`)).ok,true);
@@ -57,10 +63,17 @@ test('HTTP saves and displays; isolated member-start harness uses unified DB, th
  const reTerms=await jq(`public.kits_autobid_live_consent_view_candidate('${owner}','${ownerSid}','${scope}')`);assert.equal((await jq(`public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','accept',gen_random_uuid(),'${JSON.stringify(reTerms.terms)}'::jsonb,'${pv}','${ph}')`)).ok,true);
  assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
  const restartControl=await current();assert.equal((await isolatedStart('owner',scope,1,restartControl,randomUUID())).ok,true);
+ // Real DELETE and deletion reservation are tested in rolled-back transactions
+ // so their intermediate fences are observable without destroying this fixture.
+ assert.equal(await sql(`begin;delete from kitsnode_ads_private.connections where id='${conn}';select not running and confirmed_bid is null and not single_writer_agreement from kits_live_consent_candidate.core_state where scope_id='${scope}';rollback`),'t');
+ assert.equal(await sql(`begin;select public.kits_member_deletion_step('reserve','${owner}',gen_random_uuid());select not running and confirmed_bid is null and not single_writer_agreement from kits_live_consent_candidate.core_state where scope_id='${scope}';rollback`),'reserved\nt');
  const disconnect=sql(`set application_name='member_disconnect_hold';begin;select public.kits_ads_disconnect('${owner}','${conn}');select pg_sleep(0.6);commit`);await waitHold('member_disconnect_hold');
  const startWhileDisconnecting=isolatedStart('owner',scope,1,await current(),randomUUID());await disconnect;assert.equal(await startWhileDisconnecting,null);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
  assert.ok(await current()>restartControl);assert.equal(await sql(`select confirmed_bid is null and not single_writer_agreement from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'t');
  // Restoring a connection cannot resurrect a previously running control.
  await sql(`update kitsnode_ads_private.connections set status='read_connected',revision=revision+1 where id='${conn}'`);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+ assert.equal(await isolatedStart('owner',scope,1,await current(),randomUUID()),null);
+ assert.equal(await jq(`public.kits_exec_claim_review('${scope}','${randomUUID()}',1,'${randomUUID()}',${slot})`),null);
+ await sql(`select public.kits_member_deletion_step('reserve','${owner}',gen_random_uuid())`);assert.equal(await isolatedStart('owner',scope,1,await current(),randomUUID()),null);assert.equal(await jq(`public.kits_exec_claim_review('${scope}','${randomUUID()}',1,'${randomUUID()}',${slot})`),null);
 
 });
