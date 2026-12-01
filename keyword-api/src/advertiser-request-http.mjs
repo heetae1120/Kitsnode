@@ -10,8 +10,9 @@ export function validAdvertiserPreferences(p){
 /**
  * Unmounted review-only HTTP handler. Must use a real server-verified active
  * session and trusted operator source. Each store operation MUST independently
- * lock/revalidate the server actor, session and scope assignment in its same DB
- * transaction. Browser IDs identify a target only; they never authorize it.
+ * lock/revalidate the server actor, session and scope connection/delegation in
+ * its same DB transaction. The application policy permits every KITSNODE admin
+ * to access every delegated advertiser; individual assignment is not required. Browser IDs identify a target only; they never authorize it.
  * No direct DB clients, network listener, provider requests or credentials.
  */
 export function createAdvertiserRequestHttp({enabled=false,origin,verifySession,verifyOperator,allowRequest,store}={}){

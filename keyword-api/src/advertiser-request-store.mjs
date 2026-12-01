@@ -1,5 +1,5 @@
 // Unmounted adapter. Its two functions MUST each execute authorization, session,
-// assignment, validation, idempotency and the data operation within one DB
+// connection/delegation, validation, idempotency and the data operation within one DB
 // transaction. No caller identity supplied by HTTP JSON is accepted here.
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 export function createAdvertiserRequestStore({enabled=false,readTransaction,saveTransaction}={}){
