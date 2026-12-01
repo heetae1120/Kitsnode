@@ -9,6 +9,7 @@ const {createCredentialBroker}=require('./credential-broker.cjs');
 const assets = Object.freeze({
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/autobid-product-settings-panel.css': ['autobid-product-settings-panel.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/request.bundle.js': ['request.bundle.js', 'text/javascript; charset=utf-8'],
 });

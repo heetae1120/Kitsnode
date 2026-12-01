@@ -17,7 +17,7 @@ test('packaging stage includes only executable assets and excludes local secrets
   await fs.writeFile(path.join(src,'ui','.env'),'SECRET_SHOULD_NOT_SHIP');
   await stage(src,out);
   assert.deepEqual((await fs.readdir(out)).sort(),['advertiser-bridge.cjs','advertiser-preload.cjs','credential-broker.cjs','main.cjs','package.json','runtime.cjs','session-ipc.cjs','session-lifecycle.cjs','session-preload.cjs','ui']);
-  assert.deepEqual((await fs.readdir(path.join(out,'ui'))).sort(),['app.js','index.html','request.bundle.js','style.css']);
+  assert.deepEqual((await fs.readdir(path.join(out,'ui'))).sort(),['app.js','autobid-product-settings-panel.css','index.html','request.bundle.js','style.css']);
   assert.doesNotMatch(await fs.readFile(path.join(out,'package.json'),'utf8'),/SECRET_SHOULD_NOT_SHIP/);
 });
 

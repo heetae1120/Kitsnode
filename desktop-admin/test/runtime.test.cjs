@@ -9,11 +9,13 @@ test('serves only the explicit local asset allowlist and sets restrictive CSP', 
   const good = await handler({url:indexUrl, method:'GET'});
   assert.equal(good.status,200);
   assert.match(good.headers.get('content-security-policy'), /connect-src 'none'/);
+  const css=await handler({url:'kitsadmin://ui/autobid-product-settings-panel.css',method:'GET'});
+  assert.equal(css.status,200);assert.match(css.headers.get('content-type'),/^text\/css/);assert.match(css.headers.get('content-security-policy'),/connect-src 'none'/);
   for (const url of ['https://ui/index.html','kitsadmin://evil/index.html','kitsadmin://ui/secret','kitsadmin://ui/index.html?x=1','kitsadmin://user@ui/index.html']) {
     assert.equal((await handler({url,method:'GET'})).status,404);
   }
   assert.equal((await handler({url:indexUrl,method:'POST'})).status,404);
-  assert.equal(reads.length,1);
+  assert.equal(reads.length,2);
 });
 
 test('opens one sandboxed local window and denies navigation, webviews and requests', async () => {
@@ -40,7 +42,7 @@ test('opens one sandboxed local window and denies navigation, webviews and reque
   assert.equal(recorded.url,indexUrl); assert.deepEqual(recorded.open(),{action:'deny'});
   let prevented=0; recorded.contentEvents['will-navigate']({preventDefault:()=>prevented++}); recorded.contentEvents['will-attach-webview']({preventDefault:()=>prevented++}); assert.equal(prevented,2);
   let allowed; recorded.session.permission(null,'notifications',result=>{allowed=result;}); assert.equal(allowed,false); assert.equal(recorded.session.check(),false);
-  for(const [url,cancel] of [[indexUrl,false],['https://example.com',true],['file:///etc/passwd',true],['kitsadmin://ui/secret',true]]){let result;recorded.session.request({url},x=>result=x);assert.equal(result.cancel,cancel)}
+  for(const [url,cancel] of [[indexUrl,false],['kitsadmin://ui/autobid-product-settings-panel.css',false],['kitsadmin://ui/autobid-product-settings-panel.css?x=1',true],['https://example.com',true],['file:///etc/passwd',true],['kitsadmin://ui/secret',true]]){let result;recorded.session.request({url},x=>result=x);assert.equal(result.cancel,cancel)}
   callbacks['ready-to-show'](); assert.equal(recorded.shown,true);
   recorded.appEvents['window-all-closed'](); assert.equal(recorded.quit,true);
 });
