@@ -25,14 +25,14 @@ const chapters=[
  * the day, six chapters of copy. The diagnosis itself is unchanged and starts from onStart.
  */
 export function PlayerStory({onStart}:{onStart:()=>void}){
-  const {section,stage,chapter,key,value,quiet,upcoming,webgl,step}=usePlayerStory();
+  const {section,stage,chapter,key,value,quiet,upcoming,webgl,moving,wordQuiet,step}=usePlayerStory();
   useEffect(()=>{document.getElementById('kn-ps-title-0')?.focus({preventScroll:true});},[]);
   const shown=quiet?-1:chapter;
   const position=(index:number)=>index===shown?'active':index<chapter||(index===chapter&&!upcoming)?'before':'after';
-  const valuePos=(index:number)=>shown!==4?(chapter<4?'after':'before'):index===value?'active':index<value?'before':'after';
+  const valuePos=(index:number)=>shown!==4?(chapter<4?'after':'before'):index===value?(wordQuiet?(upcoming?'after':'before'):'active'):index<value?'before':'after';
   return <main className="kn-ps" aria-label="플레이어: 시간의 가치" style={{'--ps-height':STORY_SVH+'svh'} as React.CSSProperties}>
     <section className="kn-ps-story" ref={section}>
-      <div className="kn-ps-stage" ref={stage} data-chapter={chapter} data-webgl={webgl?'':undefined}>
+      <div className="kn-ps-stage" ref={stage} data-chapter={chapter} data-moving={moving?'':undefined} data-webgl={webgl?'':undefined}>
         <canvas className="kn-ps-canvas" aria-hidden="true"/>
         {!webgl&&<i className="kn-ps-fallback" aria-hidden="true"/>}
         <i className="kn-ps-grain" aria-hidden="true"/>

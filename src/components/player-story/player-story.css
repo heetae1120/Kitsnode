@@ -15,7 +15,7 @@ html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b){
 }
 /* The tools layout animates every child of main on arrival; the story keeps still. */
 html body .profit-tool .tools-route-content .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b)>*{animation:none!important;transform:none!important}
-html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-story{position:relative;height:var(--ps-height,760svh);margin:0;padding:0;border:0!important;background:none!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-story{position:relative;height:var(--ps-height,760svh);margin:calc(var(--ps-header,76px) * -1) 0 0;padding:0;border:0!important;background:none!important}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-stage{
   position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;
   background:linear-gradient(180deg,var(--ps-bg) 30%,var(--ps-bg2) 100%)!important;color:var(--ps-ink);
@@ -41,7 +41,7 @@ html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word[data-pos=be
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word[data-pos=active]{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1) .18s}
 
 /* Copy: the hero's layout and reveal, scene by scene. */
-html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{position:absolute;z-index:4;left:var(--ps-gutter);right:var(--ps-gutter);top:calc(76px + 24px);bottom:calc(104px + 6vh);pointer-events:none}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{position:absolute;z-index:4;left:var(--ps-gutter);right:var(--ps-gutter);top:calc(var(--ps-header,76px) + 24px);bottom:calc(104px + 6vh);pointer-events:none}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene{position:absolute;left:0;bottom:0;width:min(720px,46vw);margin:0;padding:0;border:0!important;background:none!important;pointer-events:none}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true]{pointer-events:auto}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=density]{width:min(560px,36vw)}
@@ -53,6 +53,10 @@ html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-mask{display:blo
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-line{display:inline-block;color:inherit!important;transform:translateY(105%);transition:transform .42s cubic-bezier(.55,0,.75,.2)}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-pos=before] .kn-ps-line{transform:translateY(-105%)}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-pos=active] .kn-ps-line{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1);transition-delay:calc(300ms + var(--line) * 70ms)}
+/* In a scene change the outgoing copy has already left, so the next copy needs no wait of its own. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-stage[data-moving] .kn-ps-scene[data-pos=active] .kn-ps-line{transition-delay:calc(60ms + var(--line) * 70ms)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-stage[data-moving] .kn-ps-scene[data-active=true] .kn-ps-note{transition-delay:.3s}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-stage[data-moving] .kn-ps-word[data-pos=active]{transition-delay:.04s}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-note{margin:clamp(20px,3vh,32px) 0 0 .15em;max-width:36ch;font-size:clamp(16px,1.3vw,20px);line-height:1.6;font-weight:500;letter-spacing:-.015em;color:var(--ps-sub)!important;opacity:0;transition:opacity .25s ease}
 html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true] .kn-ps-note{opacity:1;transition:opacity .5s ease .55s}
 
@@ -106,7 +110,7 @@ html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-sh
 html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header :is(a,button):focus-visible{outline-color:var(--menu-ink)!important}
 
 @media (max-width:760px){
-  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{top:calc(64px + 16px);bottom:calc(84px + 3vh)}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{top:calc(var(--ps-header,64px) + 16px);bottom:calc(84px + 3vh)}
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=density],html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=value]{width:100%}
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=limit] .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene:is([data-chapter=density],[data-chapter=value]) .kn-ps-title{font-size:clamp(28px,8vw,42px);line-height:1.18;letter-spacing:-.05em}
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-note{font-size:15px;margin-top:16px}
@@ -121,6 +125,22 @@ html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-sh
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta{font-size:16px;padding:0 22px 0 24px}
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls{bottom:20px}
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button{width:40px;height:40px}
+}
+/* Short screens (a phone turned sideways, a small laptop window): the same layout, set
+   tighter so every line, the four values and the actions stay on screen. */
+@media (max-height:560px) and (min-width:761px){
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{top:calc(var(--ps-header,76px) + 12px);bottom:calc(60px + 2vh)}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=limit] .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene:is([data-chapter=density],[data-chapter=value]) .kn-ps-title{font-size:clamp(22px,6.6vh,36px);line-height:1.16}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-note{font-size:14px;line-height:1.5;margin-top:10px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values{position:relative;grid-template-columns:repeat(4,auto);justify-content:start;column-gap:22px;margin-top:12px;padding-bottom:2.2em}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li{grid-template-columns:1fr;padding:8px 0 0;border-bottom:0}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li span{display:none}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li[data-current] span{display:block;position:absolute;left:0;right:0;bottom:0;font-size:13px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values b{font-size:15px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-actions{margin-top:14px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-start{min-height:44px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls{bottom:14px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button{width:38px;height:38px}
 }
 @media (prefers-reduced-motion:reduce){
   html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) :is(.kn-ps-line,.kn-ps-note,.kn-ps-values,.kn-ps-actions,.kn-ps-word,.kn-ps-cta svg){transition:none!important;transition-delay:0s!important}
