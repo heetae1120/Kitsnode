@@ -6,7 +6,7 @@ import {AutobidCoreConsole,coreBoundRequest,coreMutationRequest,parseCoreDashboa
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const product={id,account:'계정 A',campaign:'캠페인',group:'광고그룹',product:'상품 A'};
 const rule={revision:1,minBid:50,maxBid:1000,maxChange:100,windows:[{day:0,startMinute:0,endMinute:1440,pcRank:2,mobileRank:3,maxBid:800}]};
-const value={ok:true,mode:'review',execution:'disabled',product,rule,controlVersion:8,status:'stopped',running:false,inFlight:false,canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'',afterStop:false,attemptRuleRevision:1,attemptControlVersion:8,attemptProduct:'상품 A',matchesCurrentRule:true}};
+const value={ok:true,mode:'review',execution:'disabled',product,rule,controlVersion:8,status:'stopped',running:false,inFlight:false,testControls:false,canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'',afterStop:false,attemptRuleRevision:1,attemptControlVersion:8,attemptProduct:'상품 A',matchesCurrentRule:true}};
 test('review console is hidden unless explicitly enabled',()=>{
  const client={getSession:async()=>null,request:async()=>null};
  assert.equal(renderToStaticMarkup(<AutobidCoreConsole userId="member" products={[product]} client={client}/>),'');
@@ -15,7 +15,7 @@ test('review console is hidden unless explicitly enabled',()=>{
 });
 test('dashboard is bound to selected product and accepts only explicitly disabled review results',()=>{
  assert.deepEqual(parseCoreDashboard(value,id)?.rule,rule);
- for(const v of [{...value,execution:'enabled'},{...value,mode:'live'},{...value,controlVersion:undefined},{...value,controlVersion:-1},{...value,product:{...product,id:other}},{...value,rule:{...rule,maxBid:805}},{...value,result:{...value.result,at:Infinity}},{...value,result:{...value.result,outcome:'unknown'}}])assert.equal(parseCoreDashboard(v,id),null);
+ for(const v of [{...value,canStart:true},{...value,testControls:undefined},{...value,execution:'enabled'},{...value,mode:'live'},{...value,controlVersion:undefined},{...value,controlVersion:-1},{...value,product:{...product,id:other}},{...value,rule:{...rule,maxBid:805}},{...value,result:{...value.result,at:Infinity}},{...value,result:{...value.result,outcome:'unknown'}}])assert.equal(parseCoreDashboard(v,id),null);
 });
 test('start binds both revisions while stop does not depend on control version',()=>{
  const dashboard=parseCoreDashboard(value,id);assert.ok(dashboard);
@@ -37,3 +37,5 @@ test('requests discard changed user or token and refuse stale loaded sessions',a
  reads=0;const changedToken={getSession:async()=>++reads===1?old:{...old,accessToken:'new'},request:async()=>({})};
  await assert.rejects(coreBoundRequest(changedToken,'member',{}),/session_changed/);
 });
+
+test('only explicit isolated control enables the review start button contract',()=>{assert.equal(parseCoreDashboard({...value,testControls:true,canStart:true},id)?.canStart,true);assert.equal(parseCoreDashboard({...value,testControls:true,canStart:true,inFlight:true},id),null)});
