@@ -8,11 +8,12 @@ const descriptions = Object.freeze({
 });
 const title = document.getElementById('section-title');
 const description = document.getElementById('section-description');
+const requests = document.getElementById('advertiser-requests');
 for (const button of document.querySelectorAll('[data-section]')) {
   button.addEventListener('click', () => {
     const item = descriptions[button.dataset.section];
     if (!item) return;
-    title.textContent = item[0]; description.textContent = item[1];
+    title.textContent = item[0]; description.textContent = item[1]; requests.hidden = button.dataset.section !== 'advertisers';
     for (const other of document.querySelectorAll('[data-section]')) other.removeAttribute('aria-current');
     button.setAttribute('aria-current', 'page');
   });

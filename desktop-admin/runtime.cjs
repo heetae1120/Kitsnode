@@ -6,6 +6,7 @@ const assets = Object.freeze({
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  '/request.bundle.js': ['request.bundle.js', 'text/javascript; charset=utf-8'],
 });
 const indexUrl = 'kitsadmin://ui/index.html';
 const csp = "default-src 'none'; script-src kitsadmin:; style-src kitsadmin:; img-src kitsadmin:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'";

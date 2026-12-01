@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const manifest = require('./package.json');
-const files = Object.freeze(['main.cjs','runtime.cjs','ui/index.html','ui/style.css','ui/app.js']);
+const files = Object.freeze(['main.cjs','runtime.cjs','ui/index.html','ui/style.css','ui/app.js','ui/request.bundle.js']);
 async function stage(source, destination) {
   const ui = await fs.lstat(path.join(source, 'ui'));
   if (!ui.isDirectory() || ui.isSymbolicLink()) throw new Error('invalid_source');

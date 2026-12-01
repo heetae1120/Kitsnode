@@ -8,10 +8,17 @@
     "start": "electron .",
     "test": "node --test test/*.test.cjs",
     "build:win": "node build.cjs",
-    "smoke:win": "powershell.exe -NoProfile -File test/windows-packaged-smoke.ps1"
+    "smoke:win": "powershell.exe -NoProfile -File test/windows-packaged-smoke.ps1",
+    "build:ui": "node build-ui.cjs",
+    "prestart": "npm run build:ui",
+    "prebuild:win": "npm run build:ui",
+    "pretest": "npm run build:ui"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",
-    "electron": "45.5.0"
+    "electron": "45.5.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
