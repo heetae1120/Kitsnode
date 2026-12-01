@@ -37,10 +37,14 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,publ
   }catch{if(opaque(access))quarantine.add(access);else unknown=true;await revokeToken(access);throw Error('auth_unavailable')}
  }
  return Object.freeze({
-  async signIn(){
+  async signIn({signal}={}){
+   if(signal?.aborted)return {status:'rejected'};
    if(busy||state||confirming||unknown||quarantine.size)throw Error('auth_unavailable');busy=true;const ticket=epoch;
-   try{let c;try{c=await getCredentials()}catch{return {status:'rejected'}}if(!c||typeof c.email!=='string'||!/^\S+@\S+\.\S+$/.test(c.email)||c.email.length>254||typeof c.password!=='string'||c.password.length<1||c.password.length>72)return {status:'rejected'};const email=c.email.trim().toLowerCase();
-    let response;try{response=await call('/auth/v1/token?grant_type=password',{body:{email,password:c.password}})}catch{unknown=true;throw Error('auth_unavailable')}
+   try{let emailValue,password;try{const c=await getCredentials({signal});emailValue=c?.email;password=c?.password}catch{return {status:'rejected'}}if(signal?.aborted)return {status:'rejected'};if(typeof emailValue!=='string'||!/^\S+@\S+\.\S+$/.test(emailValue)||emailValue.length>254||typeof password!=='string'||password.length<1||password.length>72)return {status:'rejected'};const email=emailValue.trim().toLowerCase();
+    // No await between this check and dispatch; an earlier logout cannot send
+    // a password after its asynchronous prompt eventually resolves.
+    if(signal?.aborted)return {status:'rejected'};
+    let response;try{response=await call('/auth/v1/token?grant_type=password',{body:{email,password}})}catch{unknown=true;throw Error('auth_unavailable')}
     if(response?.status===400){let denial;try{denial=await boundedJson(response)}catch{unknown=true;throw Error('auth_unavailable')}const keys=Object.keys(denial||{});const allowed=['code','error_code','message','msg','error_id'];if(denial&&typeof denial==='object'&&!Array.isArray(denial)&&keys.every(k=>allowed.includes(k)&&['string','number'].includes(typeof denial[k]))&&(denial.code===undefined||denial.code===400||denial.code==='invalid_credentials')&&(denial.error_code===undefined||denial.error_code==='invalid_credentials')&&(denial.code==='invalid_credentials'||denial.error_code==='invalid_credentials'))return {status:'rejected'};unknown=true;throw Error('auth_unavailable')}
     if(response?.status!==200){unknown=true;throw Error('auth_unavailable')}
     const next=await validate(response,null,email);

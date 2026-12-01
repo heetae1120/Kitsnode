@@ -7,7 +7,7 @@ const valid=(s,now)=>s&&uuid(s.actorId)&&uuid(s.sessionId)&&tokenOK(s.token)&&Nu
 function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
  if(enabled!==true)return Object.freeze({getSession:()=>null,status:()=>({status:'disabled'}),login:async()=>({status:'disabled'}),refresh:async()=>({status:'disabled'}),logout:async()=>({status:'disabled'}),resolveRevocation:async()=>({status:'disabled'}),subscribe:()=>()=>{}});
  if(!provider||!['signIn','renew','revoke'].every(k=>typeof provider[k]==='function')||typeof now!=='function')throw Error('invalid_configuration');
- let current=null,inflightSession=null,epoch=0,pending=false,lastNow=-1,logoutTask=null,logoutEpoch=-1,resolving=false,unknown=false;
+ let current=null,inflightSession=null,epoch=0,pending=false,lastNow=-1,logoutTask=null,logoutEpoch=-1,resolving=false,unknown=false,signInAbort=null;
  const quarantined=[],listeners=new Set();
  const notify=()=>{for(const fn of listeners)try{fn()}catch{}};
  const subscribe=fn=>{if(typeof fn!=='function')throw Error('invalid_listener');listeners.add(fn);return ()=>listeners.delete(fn)};
@@ -28,9 +28,9 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
   // that state only after evaluating it, even if the next clock read recovers.
   const existing=getSession();
   if(existing||unknown||quarantined.length||clock()===null)return {status:'unavailable'};
-  const ticket=++epoch;pending=true;current=null;notify();
-  try{const s=await provider.signIn();if(s&&s.status==='rejected'&&Object.keys(s).length===1)return ticket===epoch?{status:'rejected'}:{status:'unavailable'};const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
-  catch{unknown=true;return {status:'unavailable'}}finally{pending=false}
+  const ticket=++epoch;pending=true;current=null;const controller=new AbortController();signInAbort=controller;notify();
+  try{if(ticket!==epoch||controller.signal.aborted)return {status:'unavailable'};const s=await provider.signIn({signal:controller.signal});if(s&&s.status==='rejected'&&Object.keys(s).length===1)return ticket===epoch?{status:'rejected'}:{status:'unavailable'};const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
+  catch{unknown=true;return {status:'unavailable'}}finally{if(signInAbort===controller)signInAbort=null;pending=false}
  }
  async function refresh(){
   const before=getSession();if(!before||pending||logoutTask||resolving||unknown||quarantined.length)return {status:'unavailable'};
@@ -40,7 +40,7 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
  }
  function logout(){
   if(logoutTask&&logoutEpoch===epoch)return logoutTask;
-  const before=getSession()||inflightSession;const wasPending=pending;const ticket=++epoch;current=null;inflightSession=null;logoutEpoch=ticket;notify();
+  const before=getSession()||inflightSession;const wasPending=pending;const ticket=++epoch;current=null;inflightSession=null;logoutEpoch=ticket;signInAbort?.abort();notify();
   let task;
   task=(async()=>{
    let revocation='not_requested';
