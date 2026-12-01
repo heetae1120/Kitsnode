@@ -24,6 +24,10 @@ async function readSources(){
   return {source,sql:await readFile(file,'utf8')};
  }));
 }
+/** Shared immutable source manifest for post-installation verification. */
+export async function readStandaloneSourceManifest(){
+ return (await readSources()).map(({source,sql})=>({source,sha256:createHash('sha256').update(sql).digest('hex')}));
+}
 async function inspect(client,administrator,{lock=false}={}){
  const empty=(await client.query(`SELECT
   NOT EXISTS(SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname=ANY($1::text[]) OR nspname LIKE 'kits_autobid_%')

@@ -6,11 +6,12 @@ const columns='id owner_id customer_id ad_account_id revision connection_generat
 const column_types={...Object.fromEntries('id owner_id connection_generation delegation_generation connection_id rule_id operation_id attempt_id subject_id user_id'.split(' ').map(key=>[key,'uuid'])),...Object.fromEntries('active read_allowed configure_allowed write_allowed singleton enabled ready is_anonymous'.split(' ').map(key=>[key,'boolean'])),...Object.fromEntries('revision attempt_version version'.split(' ').map(key=>[key,'bigint'])),...Object.fromEntries('delegation_expires_at deleted_at banned_until not_after'.split(' ').map(key=>[key,'timestamp with time zone'])),...Object.fromEntries('customer_id ad_account_id state original_outcome aud'.split(' ').map(key=>[key,'text'])),binding:'jsonb'};
 const runtime={connections:['select'],product_targets:['select','insert','update'],preferences:['select','insert','update'],product_drafts:['select','insert','update'],operations:['select','insert'],request_limits:['select','insert','update'],gate:['select']};
 const functions=[['valid_preferences','jsonb'],['valid_settings','jsonb'],['valid_windows','jsonb, integer, integer'],['retain_connection','uuid, text'],['prepare_member_retention','uuid'],['purge_expired_retention',''],['registry_snapshot',''],['subject_health','uuid'],['session_active','uuid, uuid, bigint'],['lock_registry',''],['lock_subject','uuid'],['lock_session','uuid, uuid, bigint'],['lock_lifecycle','uuid'],['lifecycle_blocked','uuid'],['lock_connection','uuid'],['disconnect_connection','uuid, bigint']];
-function fixture({missing=false,privilege=true,isolated=true,active=true,gateOff=true,rls=true,wrongType=false,badPolicy=false,extraAuthority=false,fail,rollbackFail=false}={}){
+function fixture({missing=false,privilege=true,isolated=true,bound=true,active=true,gateOff=true,rls=true,wrongType=false,badPolicy=false,extraAuthority=false,fail,rollbackFail=false}={}){
  const log=[];let released=0;
  const client={async query(sql,args){log.push({sql,args});if(fail?.(sql))throw Error('SECRET postgres://credential@private-host');
   if(sql==='ROLLBACK'&&rollbackFail)throw Error('SECRET rollback');
   if(sql.startsWith('SELECT current_setting'))return {rows:[{ok:true}]};
+  if(sql.includes('shobj_description'))return {rows:[{ok:bound}]};
   if(sql.includes('FROM pg_catalog.pg_roles')&&!sql.includes('FROM pg_catalog.pg_policy'))return {rows:[{ok:isolated}]};
   if(sql.includes('FROM pg_catalog.pg_class'))return {rows:args[0].filter((_,i)=>!missing||i>0).map(name=>{const caps=runtime[name.split('.')[1]]||[];return {name,columns,column_types:{...column_types,...(wrongType?{revision:'text'}:{})},rls:!name.startsWith('auth.')&&rls,owner:false,schema_usage:true,schema_create:false,...Object.fromEntries(['select','insert','update','delete'].map(cap=>[`can_${cap}`,privilege&&caps.includes(cap)||extraAuthority])),...Object.fromEntries(['select','insert','update'].map(cap=>[`column_${cap}`,caps.includes(cap)||extraAuthority]))};})};
   if(sql.includes('p.proname AS name'))return {rows:functions.map(([name,args],i)=>({name,args,can_execute:i<3||i>=6,definer:true,settings:['search_path=pg_catalog'],owner:false}))};
@@ -58,4 +59,13 @@ test('connection errors expose only stable authentication, DNS and TLS categorie
  for(const [code,expected] of [['28P01','database_authentication_failed'],['ENOTFOUND','database_dns_failed'],['ERR_TLS_CERT_ALTNAME_INVALID','database_tls_failed'],['ECONNREFUSED','database_connection_failed']]){
   const value=await inspectAdminReadiness({pool:{connect:async()=>{throw Object.assign(Error('SECRET private-host'),{code});}},trustedAdminActorId:actor});assert.equal(value.code,expected);assert.equal(value.ready,false);assert.doesNotMatch(JSON.stringify(value),/SECRET|private-host/);
  }
+});
+
+test('runtime vault operation must match the database role marker inside the read-only check',async()=>{
+ for(const bound of [true,false]){
+  const f=fixture({bound}),result=await inspectAdminReadiness({pool:f.pool,trustedAdminActorId:actor,runtimeOperationId:actor});
+  assert.equal(result.ready,bound);assert.equal(result.checks.find(check=>check.id==='server_role_isolated').ok,bound);
+  assert.match(f.log.find(entry=>entry.sql.includes('shobj_description')).args[0],/11111111-1111-4111-8111-111111111111/);
+ }
+ const f=fixture();assert.equal((await inspectAdminReadiness({pool:f.pool,trustedAdminActorId:actor,runtimeOperationId:'invalid'})).code,'invalid_configuration');assert.equal(f.log.length,0);
 });

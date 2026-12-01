@@ -31,7 +31,7 @@ DB는 관측·요청 확정 증빙, 대상 결속, 최신 시도/규칙/연결 �
 
 ## 검증과 남은 연결
 
-Windows Node.js 24.14.1에서 합성 시계·저장소·전송기로 호스트부터 결과 기록까지 검증했다. 이어 `supabase/migrations/20261201125651_autobid_persistent_execution_ledger.sql`과 `autobid-execution-postgres-store.mjs`를 작성하고 Windows PostgreSQL 17.12의 일회용 로컬 DB에 동일한 소스를 적용해 실제 트랜잭션을 검증했다. 소스 적용만으로 실행되지 않으며 gate는 기본 비활성이다. 운영 DB에는 적용하지 않았다.
+Windows Node.js 24.14.1에서 합성 시계·저장소·전송기로 호스트부터 결과 기록까지 검증했다. 이어 `supabase/migrations/20261201125651_autobid_persistent_execution_ledger.sql`과 `autobid-execution-postgres-store.mjs`를 작성하고 Windows PostgreSQL 17.12의 일회용 로컬 DB에 동일한 소스를 적용해 실제 트랜잭션을 검증했다. 소스 적용만으로 실행되지 않으며 gate는 기본 비활성이다. 사용자 승인 후 새 프로젝트에 실행 원장 스키마를 적용했으며 gate는 계속 OFF다. 실제 실행 호스트나 네이버 전송은 활성화하지 않았다.
 
 영속 저장소는 관리자 계정·서버 세션·보호된 관리자 원장, 광고주 회원의 탈퇴 예약·삭제 상태, 광고계정 연결과 위임 세대, 유효한 상품 증명, DB 시간과 규칙을 확인한다. 관리자→광고주 회원 행·동일한 탈퇴 예약 advisory 잠금→연결→규칙→시도 순서로 예산 확인과 sending 기록, 단일 consume을 처리한다. 대상별 예산 도달 시 중지와 경고를 같은 트랜잭션에 저장하고, 같은 대상·계정·위임 세대의 당일 마지막 확인액이 없으면 보류한다. 미확정·중단된 시도는 DB의 부분 고유 인덱스로 다음 슬롯과 프로세스 재시작 후에도 차단한다. 예산 중지는 다음 날이 되어도 자동으로 해제되지 않으며 관리자가 현재 사용액을 확인하고 명시적으로 재시작해야 한다.
 

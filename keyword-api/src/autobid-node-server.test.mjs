@@ -34,3 +34,12 @@ test('server refuses an unready role or configuration-role maintenance before li
   assert.equal(ended,1);assert.equal(probed,1);
  }
 });
+
+test('server rejects a vault operation that is not bound to the database role before listening',async()=>{
+ const env={KITS_ADMIN_SERVER_ENABLED:'configuration_only',KITS_AUTOBID_DATABASE_URL:'postgresql://fixture@127.0.0.1/fixture',KITS_ADMIN_REQUEST_ORIGIN:'https://desktop.invalid',KITS_ADMIN_PUBLIC_ORIGIN:'https://127.0.0.1:8790',KITS_ADMIN_SUPABASE_REF:'example',KITS_ADMIN_PUBLISHABLE_KEY:'sb_publishable_abcdefghij',KITS_ADMIN_ACTOR_ID:'11111111-1111-4111-8111-111111111111',KITS_ADMIN_RUNTIME_OPERATION_ID:'22222222-2222-4222-8222-222222222222'};
+ let ended=0,checked=false;
+ const pool={connect(){throw Error('unexpected connection')},async query(sql,args){assert.match(sql,/shobj_description/);assert.match(args[0],/22222222-2222-4222-8222-222222222222/);checked=true;return {rows:[{ok:false}]};},async end(){ended++}};
+ await assert.rejects(startAdminServer({env,createPool:()=>pool,inspectReadiness:async()=>({ready:true}),transport:()=>{throw Error('unexpected provider request')}}),/runtime_credential_binding_failed/);
+ assert.equal(checked,true);assert.equal(ended,1);
+ assert.throws(()=>readAdminServerConfig({...env,KITS_ADMIN_RUNTIME_OPERATION_ID:'invalid'}),/invalid_server_configuration/);
+});

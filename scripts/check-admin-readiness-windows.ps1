@@ -1,7 +1,7 @@
 #requires -Version 7.0
-param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [switch]$Inventory, [Alias('?')][switch]$Help)
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [switch]$Inventory, [switch]$Runtime, [Alias('?')][switch]$Help)
 $ErrorActionPreference = 'Stop'
-if ($Help) { Write-Host 'check-admin-readiness-windows.cmd [-SettingsDirectory <absolute directory>] [-Inventory]'; Write-Host 'Read-only DB checks only. No login, provider request, server startup or migration.'; exit 0 }
+if ($Help) { Write-Host 'check-admin-readiness-windows.cmd [-SettingsDirectory <absolute directory>] [-Inventory] [-Runtime]'; Write-Host 'Read-only DB checks only. No login, provider request, server startup or migration.'; exit 0 }
 
 function ConvertTo-KitsnodeAdminInventory($Value) {
   # Mirror the Node contract rather than print arbitrary child-supplied names.
@@ -28,7 +28,10 @@ $checkProcess = $null
 try {
   if (-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($SettingsDirectory)) { throw 'invalid' }
   $settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
-  $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
+  if ($Runtime) {
+    . (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
+    $secrets = Get-KitsnodeRuntimeCredential -SettingsDirectory $SettingsDirectory -ProjectRef $settings.projectRef
+  } else { $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml') }
   if ($secrets.databaseUrl -isnot [Security.SecureString] -or $secrets.databaseUrl.Length -eq 0) { throw 'invalid' }
   $nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
   if (-not (Test-Path -LiteralPath $nodeExecutable)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
@@ -41,6 +44,8 @@ try {
   # credentials are never decrypted or forwarded by this command.
   foreach ($name in @('KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID','NODE_OPTIONS','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED')) { $processInfo.Environment.Remove($name) | Out-Null }
   $processInfo.Environment['KITS_ADMIN_READINESS_ENABLED'] = 'read_only'
+  $processInfo.Environment.Remove('KITS_ADMIN_RUNTIME_OPERATION_ID') | Out-Null
+  if ($Runtime) { $processInfo.Environment['KITS_ADMIN_RUNTIME_OPERATION_ID'] = $secrets.operationId }
   $processInfo.Environment.Remove('KITS_ADMIN_READINESS_INVENTORY') | Out-Null
   if ($Inventory) { $processInfo.Environment['KITS_ADMIN_READINESS_INVENTORY'] = 'metadata' }
   $processInfo.Environment['KITS_ADMIN_REQUEST_ORIGIN'] = $settings.requestOrigin

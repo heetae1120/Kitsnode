@@ -1,14 +1,20 @@
 #requires -Version 7.0
 param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
 $ErrorActionPreference = 'Stop'
+$serverProcess = $null
+try {
 $settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
 $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
+. (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
+$runtimeCredential = Get-KitsnodeRuntimeCredential -SettingsDirectory $SettingsDirectory -ProjectRef $settings.projectRef
+if ($settings.retentionEnabled -eq $true) { throw 'Separate maintenance role required.' }
 $nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
 if (-not (Test-Path -LiteralPath $nodeExecutable)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
 $serverEntry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\keyword-api\admin-server.mjs'))
 $processInfo = [Diagnostics.ProcessStartInfo]::new($nodeExecutable)
 $processInfo.UseShellExecute = $false; $processInfo.CreateNoWindow = $true
 $processInfo.ArgumentList.Add($serverEntry)
+foreach ($name in @('NODE_OPTIONS','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED','PGOPTIONS')) { $processInfo.Environment.Remove($name) | Out-Null }
 $processInfo.Environment['KITS_ADMIN_SERVER_ENABLED'] = 'configuration_only'
 $processInfo.Environment['KITS_ADMIN_REQUEST_ORIGIN'] = $settings.requestOrigin
 $processInfo.Environment['KITS_ADMIN_PUBLIC_ORIGIN'] = $settings.publicOrigin
@@ -26,12 +32,20 @@ if ($hasDatabaseCaPath) {
   $processInfo.Environment['KITS_ADMIN_DATABASE_CA_PATH'] = [string]$settings.databaseCertificatePath
   $processInfo.Environment['KITS_ADMIN_DATABASE_CA_SHA256'] = [string]$settings.databaseCertificateSha256
 }
-$processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = if ($settings.retentionEnabled -eq $true) { 'true' } else { 'false' }
-foreach ($field in @{ databaseUrl = 'KITS_AUTOBID_DATABASE_URL'; naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
+$processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = 'false'
+$processInfo.Environment['KITS_ADMIN_RUNTIME_OPERATION_ID'] = $runtimeCredential.operationId
+$processInfo.Environment['KITS_AUTOBID_DATABASE_URL'] = [Net.NetworkCredential]::new('', $runtimeCredential.databaseUrl).Password
+foreach ($field in @{ naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
   $secureValue = $secrets.($field.Key)
   if ($secureValue -isnot [Security.SecureString]) { throw 'Invalid encrypted server configuration.' }
   $processInfo.Environment[$field.Value] = [Net.NetworkCredential]::new('', $secureValue).Password
 }
 $serverProcess = [Diagnostics.Process]::Start($processInfo)
-try { $serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed. Review the configured project and schema readiness.' } }
-finally { if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }; $serverProcess.Dispose() }
+$processInfo.Environment.Remove('KITS_AUTOBID_DATABASE_URL') | Out-Null
+$serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed.' }
+} catch {
+  Write-Host 'Administrator server did not start. A verified active runtime credential and ready configuration are required. No secret values are displayed.'
+  exit 1
+} finally {
+  if ($null -ne $serverProcess) { if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }; $serverProcess.Dispose() }
+}

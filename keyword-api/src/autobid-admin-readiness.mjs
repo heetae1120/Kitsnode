@@ -62,10 +62,10 @@ function connectionFailure(error){
 /** Explicit server-side diagnostic only. No login, advertiser reads, migrations,
  * grants, scheduler, or retention work. Success is a point-in-time minimum
  * prerequisite check, never authority to start real-account tests. */
-export async function inspectAdminReadiness({pool,trustedAdminActorId}={}){
+export async function inspectAdminReadiness({pool,trustedAdminActorId,runtimeOperationId}={}){
  const status=Object.fromEntries(ids.map(id=>[id,false]));
  const report=code=>({ready:!code&&Object.values(status).every(Boolean),checks:ids.map(id=>({id,ok:status[id]})),...(code?{code}:{})});
- if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId))return report('invalid_configuration');
+ if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||runtimeOperationId!==undefined&&(!uuid(runtimeOperationId)||runtimeOperationId!==runtimeOperationId.toLowerCase()))return report('invalid_configuration');
  let client,begun=false;
  try{
   client=await pool.connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');begun=true;
@@ -76,6 +76,10 @@ export async function inspectAdminReadiness({pool,trustedAdminActorId}={}){
     OR r.rolname IN('postgres','supabase_admin','service_role','anon','authenticated','pg_read_all_data','pg_write_all_data'))
     AND pg_catalog.pg_has_role(current_user,r.oid,'MEMBER')) AS ok`)).rows[0];
   status.server_role_isolated=role?.ok===true;
+  if(runtimeOperationId){
+   const binding=(await client.query("SELECT current_user='kitsnode_autobid_runtime' AND EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND pg_catalog.shobj_description(r.oid,'pg_authid') ~ $1) AS ok",[`^kitsnode_runtime_v1:${runtimeOperationId}:[a-f0-9]{64}$`])).rows[0]?.ok===true;
+   status.server_role_isolated=status.server_role_isolated&&binding;
+  }
   const names=Object.keys(tables);
   const rows=(await client.query(`SELECT n.nspname||'.'||c.relname AS name,c.relrowsecurity AS rls,c.relforcerowsecurity AS forced_rls,
     pg_catalog.pg_has_role(current_user,c.relowner,'USAGE') AS owner,

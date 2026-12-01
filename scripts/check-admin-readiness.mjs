@@ -26,7 +26,7 @@ export async function checkAdminReadiness({env=process.env,createPool=options=>n
     // parameters from overriding chain and hostname verification.
     pool=createPool({...createAdminDatabasePoolConfig(config,{readOnly:true}),idleTimeoutMillis:1000});
     const probe=inspect??(await import('../keyword-api/src/autobid-admin-readiness.mjs')).inspectAdminReadiness;
-    const result=await probe({pool,trustedAdminActorId:config.trustedAdminActorId});
+    const result=await probe({pool,trustedAdminActorId:config.trustedAdminActorId,...(config.runtimeOperationId?{runtimeOperationId:config.runtimeOperationId}:{})});
     const checks=checkIds.map(id=>({id,ok:result?.checks?.find(check=>check?.id===id)?.ok===true}));
     report={ready:result?.ready===true&&checks.every(check=>check.ok),checks};
     if(!report.ready)report.code=probeFailureCodes.includes(result?.code)?result.code:'readiness_not_ready';

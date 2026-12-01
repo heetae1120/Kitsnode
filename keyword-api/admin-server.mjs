@@ -19,7 +19,8 @@ export function readAdminServerConfig(env) {
     publishableKey:env.KITS_ADMIN_PUBLISHABLE_KEY,trustedAdminActorId:env.KITS_ADMIN_ACTOR_ID,
     port:env.KITS_ADMIN_SERVER_PORT===undefined?8790:Number(env.KITS_ADMIN_SERVER_PORT),retentionEnabled:env.KITS_ADMIN_RETENTION_ENABLED==='true',
     certificatePath:env.KITS_ADMIN_TLS_CERTIFICATE_PATH,privateKeyPath:env.KITS_ADMIN_TLS_PRIVATE_KEY_PATH,
-    databaseCertificatePath:env.KITS_ADMIN_DATABASE_CA_PATH,databaseCertificateSha256:env.KITS_ADMIN_DATABASE_CA_SHA256};
+    databaseCertificatePath:env.KITS_ADMIN_DATABASE_CA_PATH,databaseCertificateSha256:env.KITS_ADMIN_DATABASE_CA_SHA256,
+    runtimeOperationId:env.KITS_ADMIN_RUNTIME_OPERATION_ID};
   if(typeof config.databaseUrl!=='string'||!/^postgres(?:ql)?:\/\//.test(config.databaseUrl)||!uuid(config.trustedAdminActorId)
     ||typeof config.trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(config.trustedProjectRef)
     ||typeof config.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(config.publishableKey)
@@ -34,6 +35,7 @@ export function readAdminServerConfig(env) {
   for(const value of [config.origin,config.publicOrigin]){let u;try{u=new URL(value);}catch{throw Error('invalid_server_configuration');}if(u.protocol!=='https:'||u.origin!==value||u.username||u.password)throw Error('invalid_server_configuration');}
   if(config.certificatePath!==undefined||config.privateKeyPath!==undefined){const local=new URL(config.publicOrigin);if(![config.certificatePath,config.privateKeyPath].every(x=>typeof x==='string'&&path.isAbsolute(x))||!['localhost','127.0.0.1'].includes(local.hostname)||Number(local.port||443)!==config.port)throw Error('invalid_server_configuration');}
   if(config.databaseCertificatePath!==undefined||config.databaseCertificateSha256!==undefined){if(typeof config.databaseCertificatePath!=='string'||!path.isAbsolute(config.databaseCertificatePath)||typeof config.databaseCertificateSha256!=='string'||!/^[a-f0-9]{64}$/i.test(config.databaseCertificateSha256))throw Error('invalid_server_configuration');}
+  if(config.runtimeOperationId!==undefined&&(!uuid(config.runtimeOperationId)||config.runtimeOperationId!==config.runtimeOperationId.toLowerCase()))throw Error('invalid_server_configuration');
   return Object.freeze(config);
 }
 export async function startAdminServer({env=process.env,transport=fetch,createPool=options=>new pg.Pool(options),inspectReadiness=inspectAdminReadiness}={}) {
@@ -54,6 +56,10 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
     const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId});
     if(readiness?.ready!==true)throw Error('server_readiness_failed');
     if(config.retentionEnabled)throw Error('separate_maintenance_role_required');
+    if(config.runtimeOperationId){
+      const marker=await pool.query("SELECT current_user='kitsnode_autobid_runtime' AND EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND pg_catalog.shobj_description(r.oid,'pg_authid') ~ $1) AS ok",[`^kitsnode_runtime_v1:${config.runtimeOperationId}:[a-f0-9]{64}$`]);
+      if(marker.rows[0]?.ok!==true)throw Error('runtime_credential_binding_failed');
+    }
     const port=await server.listen(config.port);
     const maintenance=createAutobidRetentionMaintenance({enabled:config.retentionEnabled,pool});maintenance.start();
     return {port,close:async()=>{await maintenance.stop();await server.close();await pool.end();}};

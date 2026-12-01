@@ -34,6 +34,8 @@
 
 이번 사용자는 자동입찰용 새 Supabase 프로젝트를 선택했다. [새 프로젝트 초기 설치](autobid-standalone-install.md)에 따라 먼저 기본 dry-run으로 확인한다. 기존 웹사이트용 스키마가 없다고 전체 마이그레이션을 일괄 적용하지 않는다. 현재 DB 연결에는 설치용 권한이 있으므로 프로그램 서버 자격증명으로 재사용하지 않는다.
 
+승인된 초기 설치와 제한된 DB 로그인 역할 발급·DPAPI 저장은 완료했다. 서버 시작은 [활성 런타임 금고](autobid-runtime-credentials.md)를 필수로 사용하며, 설치용 DB 비밀번호로 대체 접속하지 않는다. 현재 관리자 원장은 OFF이므로 실제 서버·관리자 로그인·유니킴 시험을 시작하는 단계는 아니다.
+
 설정 생성은 아래 명령을 자동 실행하지 않는다. 운영 스키마·권한·철회 복구를 검토한 후 별도 단계에서 사용한다.
 
 ```powershell
@@ -52,4 +54,4 @@ pwsh -NoProfile -File "$env:USERPROFILE\kitsnode-autobid\scripts\start-admin-des
 
 `npm.cmd run test:autobid:postgres`는 별도의 임시 클러스터만 사용한다. 이 PC에는 공식 EDB PostgreSQL17.12 바이너리의 SHA256을 검증해 준비했다. 기본 실행 경로는 `C:\Users\Public\kitsnode-autobid-test-tools\pgsql\bin`이며 다른 환경에서는 `KITS_POSTGRES_BIN`으로 명시한다. Windows 네이티브 initdb의 한글 경로 문제 때문에 테스트 바이너리와 데이터는 ASCII 경로를 사용한다. 시스템 서비스·전역 PATH를 등록하지 않는다.
 
-운영 DB의 기존 상태를 보지 않고 전체 마이그레이션을 일괄 적용하지 않는다. 이번4개 신규 마이그레이션은 로컬 격리 DB에만 적용했다.
+운영 DB의 기존 상태를 보지 않고 전체 마이그레이션을 일괄 적용하지 않는다. 선택한 5개 신규 마이그레이션과 독립 bootstrap은 격리 검증 후 승인된 새 프로젝트에만 적용했다. 기존 웹사이트 DB를 변경한 것은 아니다.
