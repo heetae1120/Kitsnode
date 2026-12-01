@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createAutobidTargetProof } from './autobid-target-proof.mjs';
+
+const actor='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', sid='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', owner='cccccccc-cccc-cccc-cccc-cccccccccccc', conn='dddddddd-dddd-dddd-dddd-dddddddddddd', ticket='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', proof='ffffffff-ffff-ffff-ffff-ffffffffffff';
+const input={connectionId:conn,campaignId:'cmp-1',groupId:'grp-1',productId:'nad-1'};
+function fixture() {
+ const state={active:true,assigned:true,connected:true,revision:1,issued:[], used:false, time:0};
+ const binding={ownerId:owner,connectionId:conn,customerId:'123',revision:1,ticketId:ticket};
+ const store={async begin(a){return state.active&&state.assigned&&state.connected&&a.actorId===actor&&a.sessionId===sid?{...binding}:null},async issue(a){if(!state.active||!state.assigned||!state.connected||state.revision!==a.revision||a.ticketId!==ticket||state.time>60000)return null;state.issued.push(a);return {ok:true,id:proof}}};
+ const reader={async campaigns(){return {ok:true,data:[{nccCampaignId:'cmp-1',customerId:123,campaignTp:'SHOPPING'}]}},async adgroups(){return {ok:true,data:[{nccAdgroupId:'grp-1',nccCampaignId:'cmp-1',customerId:123,adgroupType:'SHOPPING'}]}},async shoppingAds(){return {ok:true,data:[{nccAdId:'nad-1',nccAdgroupId:'grp-1',customerId:123,type:'SHOPPING_PRODUCT_AD'}]}}};
+ const deps={enabled:true,verifySession:async()=>state.active?{id:actor,sessionId:sid}:null,store,readerForBinding:()=>reader,monotonicNow:()=>state.time};
+ return {state,reader,deps};
+}
+test('default OFF does not invoke dependencies',async()=>{assert.deepEqual(await createAutobidTargetProof()('token',input),{ok:false,reason:'disabled'})});
+test('valid hierarchy issues server-bound attestation without returning account data',async()=>{const f=fixture();assert.deepEqual(await createAutobidTargetProof(f.deps)('secret',input),{ok:true,attestationId:proof});assert.equal(f.state.issued[0].ownerId,owner);assert.equal(f.state.issued[0].revision,1)});
+test('untrusted extra authority, invalid IDs and unrelated hierarchy fail closed',async()=>{for (const bad of [{...input,ownerId:owner},{...input,productId:'bad'}]){const f=fixture();assert.equal((await createAutobidTargetProof(f.deps)('secret',bad)).ok,false);assert.equal(f.state.issued.length,0)} const f=fixture(); f.reader.shoppingAds=async()=>({ok:true,data:[{nccAdId:'nad-1',customerId:123,nccAdgroupId:'grp-other',type:'SHOPPING_PRODUCT_AD'}]});assert.equal((await createAutobidTargetProof(f.deps)('secret',input)).reason,'target_unverified');assert.equal(f.state.issued.length,0)});
+test('session, assignment, disconnect and revision changes during provider read prevent issuance',async()=>{for(const mutate of [s=>s.active=false,s=>s.assigned=false,s=>s.connected=false,s=>s.revision++]){const f=fixture();const orig=f.reader.shoppingAds;f.reader.shoppingAds=async()=>{const r=await orig();mutate(f.state);return r};assert.equal((await createAutobidTargetProof(f.deps)('secret',input)).ok,false);assert.equal(f.state.issued.length,0)}});
+test('timeout, duplicate IDs, provider failures and thrown secrets never escape',async()=>{const f=fixture();f.reader.shoppingAds=async()=>{f.state.time=60001;return {ok:true,data:[{nccAdId:'nad-1',nccAdgroupId:'grp-1',customerId:123,type:'SHOPPING_PRODUCT_AD'}]}};assert.equal((await createAutobidTargetProof(f.deps)('secret',input)).reason,'target_expired');const g=fixture();g.reader.campaigns=async()=>{throw Error('secret')};assert.deepEqual(await createAutobidTargetProof(g.deps)('secret',input),{ok:false,reason:'unavailable'});const h=fixture();h.reader.campaigns=async()=>({ok:true,data:Array(2).fill({nccCampaignId:'cmp-1',customerId:123,campaignTp:'SHOPPING'})});assert.equal((await createAutobidTargetProof(h.deps)('secret',input)).reason,'target_unverified')});
