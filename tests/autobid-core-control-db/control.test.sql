@@ -1,0 +1,36 @@
+DO $$
+DECLARE admin uuid:='11111111-1111-4111-8111-111111111111'; owner uuid:='22222222-2222-4222-8222-222222222222'; stranger uuid:='33333333-3333-4333-8333-333333333333'; sid uuid:='44444444-4444-4444-8444-444444444444'; owner_sid uuid:='55555555-5555-4555-8555-555555555555'; conn uuid:='66666666-6666-4666-8666-666666666666'; scope uuid:='77777777-7777-4777-8777-777777777777'; proof uuid:='88888888-8888-4888-8888-888888888888'; proof2 uuid:='99999999-9999-4999-8999-999999999999'; start_op uuid:=gen_random_uuid(); stop_op uuid:=gen_random_uuid(); attempt uuid:=gen_random_uuid(); opts uuid[]:=ARRAY[admin]; w jsonb:='[{"day":0,"startMinute":0,"endMinute":1440,"pcRank":1,"mobileRank":2,"maxBid":900}]'; settings jsonb; terms jsonb; res jsonb;
+BEGIN
+ IF has_function_privilege('authenticated','public.kits_autobid_core_control_candidate(uuid,uuid,uuid[],uuid,text,uuid,bigint,bigint)','execute') OR has_function_privilege('service_role','public.kits_autobid_core_claim_candidate(uuid,uuid,bigint,bigint)','execute') THEN RAISE EXCEPTION 'bad_grant'; END IF;
+ INSERT INTO auth.users(id,aud) VALUES(admin,'authenticated'),(owner,'authenticated'),(stranger,'authenticated');INSERT INTO auth.sessions(id,user_id) VALUES(sid,admin),(owner_sid,owner);
+ INSERT INTO kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) VALUES(conn,owner,'read_connected',1,'123');
+ INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES(admin);UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true;
+ UPDATE kits_live_consent_candidate.management_gate SET enabled=true;
+ INSERT INTO kits_live_consent_candidate.target_attestation VALUES(proof,admin,owner,conn,1,'123','cmp-test','grp-test','nad-test',clock_timestamp()+interval '5 minutes',NULL);
+ settings:=jsonb_build_object('minBid',50,'maxBid',1000,'maxChange',10,'windows',w,'allowConsent',true);
+ res:=public.kits_autobid_live_rule_save_candidate(admin,sid,opts,owner,conn,scope,proof,gen_random_uuid(),-1,settings);IF res->>'revision'<>'0' THEN RAISE EXCEPTION 'rule_save'; END IF;
+ UPDATE kits_live_consent_candidate.control SET enabled=true;
+ terms:=public.kits_autobid_live_consent_view_candidate(owner,owner_sid,scope)->'terms';
+ IF (public.kits_autobid_live_consent_change_candidate(owner,owner_sid,scope,'accept',gen_random_uuid(),terms,'autobid-live-draft-v2','f652e2edc24bfdd5c3ade674e7a91a14cedf692a7e44a0049f48bffdaeb8450c')->>'ok')<>'true' THEN RAISE EXCEPTION 'consent'; END IF;
+ IF public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',start_op,0,0) IS NOT NULL THEN RAISE EXCEPTION 'gate_not_off'; END IF;
+ UPDATE kits_live_consent_candidate.core_gate SET enabled=true;
+ IF public.kits_autobid_core_control_candidate(stranger,sid,opts,scope,'stop',gen_random_uuid(),NULL,NULL) IS NOT NULL THEN RAISE EXCEPTION 'stranger'; END IF;
+ IF public.kits_autobid_core_control_candidate(owner,owner_sid,opts,scope,'start',gen_random_uuid(),0,0) IS NOT NULL THEN RAISE EXCEPTION 'owner_start_forbidden'; END IF;
+ res:=public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',start_op,0,0);IF res->>'ok'<>'true' THEN RAISE EXCEPTION 'start: %',res; END IF;
+ IF NOT public.kits_autobid_core_claim_candidate(scope,attempt,0,1) OR public.kits_autobid_core_claim_candidate(scope,gen_random_uuid(),0,1) THEN RAISE EXCEPTION 'claim_duplicate'; END IF;
+ res:=public.kits_autobid_core_status_candidate(owner,owner_sid,opts,scope);IF res->>'inFlight'<>'true' OR res->'latest'->>'state'<>'in_flight' OR res->>'running'<>'true' THEN RAISE EXCEPTION 'inflight_status: %',res;END IF;
+ res:=public.kits_autobid_core_control_candidate(owner,owner_sid,opts,scope,'stop',stop_op,NULL,NULL);IF res->>'inFlight'<>'true' THEN RAISE EXCEPTION 'stop_inflight: %',res;END IF;
+ IF public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',gen_random_uuid(),0,1) IS NOT NULL THEN RAISE EXCEPTION 'late_start';END IF;
+ IF (public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',start_op,0,0)->>'replayed')<>'true' THEN RAISE EXCEPTION 'old_replay';END IF;
+ IF (SELECT running FROM kits_live_consent_candidate.core_state WHERE scope_id=scope) THEN RAISE EXCEPTION 'replay_restarted';END IF;
+ IF public.kits_autobid_core_finish_candidate(scope,attempt,'completed',600,900) THEN RAISE EXCEPTION 'invalid_change';END IF;
+ IF NOT public.kits_autobid_core_finish_candidate(scope,attempt,'completed',600,610) OR public.kits_autobid_core_finish_candidate(scope,attempt,'completed',600,610) THEN RAISE EXCEPTION 'finish';END IF;
+ res:=public.kits_autobid_core_status_candidate(owner,owner_sid,opts,scope);IF res->>'running'<>'false' OR res->>'inFlight'<>'false' OR res->'latest'->>'afterStop'<>'true' OR res->'latest'->>'proposedBid'<>'610' THEN RAISE EXCEPTION 'finish_status: %',res;END IF;
+ IF (public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',gen_random_uuid(),0,2)->>'ok')<>'true' THEN RAISE EXCEPTION 'restart';END IF;
+ IF public.kits_autobid_core_claim_candidate(scope,gen_random_uuid(),0,3) THEN RAISE EXCEPTION 'same_slot_duplicate';END IF;
+ IF (public.kits_autobid_core_control_candidate(owner,owner_sid,opts,scope,'stop',gen_random_uuid(),NULL,NULL)->>'ok')<>'true' THEN RAISE EXCEPTION 'second_stop';END IF;
+ INSERT INTO kits_live_consent_candidate.target_attestation VALUES(proof2,admin,owner,conn,1,'123','cmp-test','grp-test','nad-test',clock_timestamp()+interval '5 minutes',NULL);
+ res:=public.kits_autobid_live_rule_save_candidate(admin,sid,opts,owner,conn,scope,proof2,gen_random_uuid(),0,jsonb_set(settings,'{maxChange}','20'));
+ IF res->>'revision'<>'1' OR (SELECT control_version FROM kits_live_consent_candidate.core_state WHERE scope_id=scope)<>5 THEN RAISE EXCEPTION 'settings_invalidation';END IF;
+ IF public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',gen_random_uuid(),0,4) IS NOT NULL OR public.kits_autobid_core_control_candidate(admin,sid,opts,scope,'start',gen_random_uuid(),1,5) IS NOT NULL THEN RAISE EXCEPTION 'stale_or_unconsented_start';END IF;
+END $$;
