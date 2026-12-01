@@ -37,8 +37,8 @@ export function createLiveConsentCandidate({enabled=false,origin,authClient,serv
   let b;try{b=await readLimitedJson(req,16384)}catch{return reply(400,{ok:false})}
   const view=exact(b,['action','scopeId'])&&b.action==='view';
   const accept=exact(b,['action','scopeId','operationId','accepted','terms','version','hash'])&&b.action==='accept'&&b.accepted===true&&validTerms(b.terms,b.scopeId);
-  const revoke=exact(b,['action','scopeId','operationId','accepted','version','hash'])&&b.action==='revoke'&&b.accepted===false;
-  if((!view&&!accept&&!revoke)||!uuid(b.scopeId)||(!view&&(!uuid(b.operationId)||b.version!==LIVE_CONSENT_DRAFT.version||b.hash!==LIVE_CONSENT_DRAFT.hash)))return reply(400,{ok:false});
+  const revoke=exact(b,['action','scopeId','operationId','accepted'])&&b.action==='revoke'&&b.accepted===false;
+  if((!view&&!accept&&!revoke)||!uuid(b.scopeId)||(!view&&!uuid(b.operationId))||(accept&&(b.version!==LIVE_CONSENT_DRAFT.version||b.hash!==LIVE_CONSENT_DRAFT.hash)))return reply(400,{ok:false});
   try{
    const actor=await verifySession(token);if(!actor)return reply(401,{ok:false});
    if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
