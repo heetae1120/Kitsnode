@@ -38,8 +38,36 @@ const between=(a:Tone,b:Tone,t:number):Tone=>{
   const m=(x:readonly number[],y:readonly number[])=>x.map((v,i)=>v+(y[i]-v)*t) as unknown as RGB;
   return {bg:m(a.bg,b.bg),bg2:m(a.bg2,b.bg2),ink:a.ink,sub:a.sub,line:m(a.line,b.line),tone1:m(a.tone1,b.tone1),tone2:m(a.tone2,b.tone2),dim:m(a.dim,b.dim),lineC:m(a.lineC,b.lineC),core:m(a.core,b.core),edge:m(a.edge,b.edge),sweep:m(a.sweep,b.sweep),halo:m(a.halo,b.halo),haloAmount:a.haloAmount+(b.haloAmount-a.haloAmount)*t,room:m(a.room,b.room),roomAmount:a.roomAmount+(b.roomAmount-a.roomAmount)*t};
 };
-/* Evening as work ends uses the first-light colours: dusk and dawn share the sky. */
-const tones:readonly Tone[]=[morning,morning,firstLight,night,deepDawn,firstLight,between(firstLight,morning,.34),between(firstLight,morning,.67),morning,morning];
+/* The opening runs on from the hero's morning through the day: afternoon, then evening as work ends. */
+const afternoon:Tone={bg:[240,228,204],bg2:[236,220,192],ink:[23,23,23],sub:[94,90,81],line:[216,206,186],
+  tone1:[232,212,178],tone2:[214,196,165],dim:[232,212,178],lineC:[200,190,170],core:[250,228,184],edge:[221,169,79],sweep:[243,196,111],
+  halo:[221,169,79],haloAmount:.26,room:[233,190,120],roomAmount:.26};
+const evening:Tone={bg:[200,185,192],bg2:[166,156,172],ink:[37,37,53],sub:[58,54,70],line:[176,164,174],
+  tone1:[182,170,184],tone2:[160,150,166],dim:[182,170,184],lineC:[150,140,156],core:[230,205,190],edge:[205,160,140],sweep:[243,196,111],
+  halo:[214,190,190],haloAmount:.08,room:[214,180,170],roomAmount:.12};
+const tones:readonly Tone[]=[morning,afternoon,evening,night,deepDawn,firstLight,between(firstLight,morning,.34),between(firstLight,morning,.67),morning,morning];
+
+/* The clock of the opening: 24 markers, a hand and a gold point. It fades as the night ring forms. */
+type Clock={clock:number;handAmount:number;pointAmount:number;focusAmount:number;shadeAmount:number;shadeDir:readonly [number,number];
+  mark:RGB;markGold:RGB;hand:RGB;shade:RGB;point:RGB};
+const dayClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:0,shadeAmount:0,shadeDir:[-.55,.55],mark:[178,168,150],markGold:[236,178,82],hand:[70,60,46],shade:[214,190,150],point:[243,196,111]};
+const afternoonClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:1,shadeAmount:.14,shadeDir:[.6,.7],mark:[176,165,146],markGold:[221,169,79],hand:[74,62,44],shade:[208,176,128],point:[221,169,79]};
+const eveningClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:.12,shadeAmount:.62,shadeDir:[-.75,-.5],mark:[119,117,138],markGold:[243,196,111],hand:[37,37,53],shade:[119,117,138],point:[243,196,111]};
+// From the third chapter on there is no clock; its night colours are only seen while it fades.
+const noClock:Clock={clock:0,handAmount:0,pointAmount:0,focusAmount:0,shadeAmount:0,shadeDir:[-.55,.45],mark:[65,72,98],markGold:[170,181,208],hand:[170,181,208],shade:[65,72,98],point:[243,196,111]};
+const clocks:readonly Clock[]=[dayClock,afternoonClock,eveningClock,noClock,noClock,noClock,noClock,noClock,noClock,noClock];
+/**
+ * The clock is a 24-hour face with noon at the top, so its hand follows the sun's path across
+ * the hero: up from the left in the morning, over the top at noon, down the right by evening,
+ * midnight at the bottom. Turns are measured clockwise from the top of the face.
+ */
+const turnOfHour=(hour:number)=>(hour-12)/24;
+// The markers that receive the light: a few early-afternoon hours, not a measured share of anyone's day.
+const FOCUS_START=turnOfHour(13),FOCUS_END=turnOfHour(15);
+/** Hour on the clock: morning as the page opens, early afternoon at the first message, evening as work ends, then on into the night. */
+const hourAt=(time:number)=>time<=1?7.5+6.5*time:time<=2?14+5*(time-1):19+4*(time-2);
+/** The light that travels round the later dials (unchanged from before the clock). */
+const sweepAt=(time:number)=>.49+Math.max(0,time-1.15)*.34;
 
 /* Slices, in turns clockwise from twelve o'clock. */
 const even=(n:number,from:number,to:number)=>Array.from({length:n},(_,i)=>from+(to-from)*i/n);
@@ -56,12 +84,12 @@ const WINDOW=2; // the working-hours slice in the workday layout
 type Shape={inner:number;gap:number;rotation:number;bounds:number[];presence:number[];gold:number[];value:number[];sun:number;fill:number;grooves:number;grooveAmount:number;growth:number;sweepAmount:number;sweepLength:number;freeze:number;twin:number;twinGrooves:number};
 const values=[0,.55,1,.3,0,.8,.15,.65,.25,.9,.4,.7];
 const shapes:readonly Shape[]=[
-  // 0 · the hero's sun, whole
-  {inner:0,gap:0,rotation:0,bounds:divided,presence:ones,gold:zeros,value:zeros,sun:1,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:0,sweepLength:.2,freeze:0,twin:0,twinGrooves:1},
-  // 1 · divided among many; one narrow share is yours
-  {inner:.075,gap:14,rotation:0,bounds:divided,presence:ones,gold:zeros.map((_,i)=>i===4?1:0),value:values.map(v=>v*.6),sun:.42,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:0,sweepLength:.2,freeze:0,twin:0,twinGrooves:1},
-  // 2 · working hours hold still; the rest of the day keeps moving
-  {inner:.075,gap:10,rotation:0,bounds:workday,presence:ones.map((_,i)=>i===WINDOW?1:.34),gold:zeros,value:ones.map((_,i)=>i===WINDOW?1:.15),sun:0,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:.95,sweepLength:.22,freeze:1,twin:0,twinGrooves:1},
+  // 0 · the whole day: the hero's sun as the face of a clock, every hour alike
+  {inner:0,gap:0,rotation:0,bounds:workday,presence:ones,gold:zeros,value:zeros,sun:1,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:0,sweepLength:.3,freeze:0,twin:0,twinGrooves:1},
+  // 1 · afternoon: the light gathers on a few hours; the day stays whole
+  {inner:0,gap:0,rotation:0,bounds:workday,presence:ones,gold:zeros,value:zeros,sun:.62,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:0,sweepLength:.3,freeze:0,twin:0,twinGrooves:1},
+  // 2 · evening: those hours let go of their light; the hand goes on
+  {inner:0,gap:0,rotation:0,bounds:workday,presence:ones,gold:zeros,value:zeros,sun:0,fill:0,grooves:1,grooveAmount:0,growth:0,sweepAmount:0,sweepLength:.3,freeze:0,twin:0,twinGrooves:1},
   // 3 · reconnected into one continuous ring around the page
   {inner:.9,gap:0,rotation:0,bounds:workday,presence:ones,gold:zeros,value:zeros,sun:0,fill:0,grooves:3,grooveAmount:.5,growth:0,sweepAmount:.75,sweepLength:.3,freeze:0,twin:0,twinGrooves:1},
   // 4 · the same day, two densities: working hours alone, and the whole day closely kept
@@ -82,15 +110,21 @@ type Place={x:number;y:number;r:number;tx?:number;ty?:number};
 /** Where the dial sits, as fractions of the stage; r is a fraction of the stage's short measure. */
 function places(width:number,height:number):Place[]{
   const phone=width<760;
-  // Key 0 is exactly where the hero leaves its sun (same ellipse, end of the path).
-  const angle=-20*Math.PI/180;
-  const heroX=.5+(phone?.5:.46)*Math.cos(angle),heroY=(phone?.27:.55)-(phone?.2:.58)*Math.sin(angle);
-  const heroR=phone?.4*Math.min(width*1.25,height*.62)/width:.4*Math.min(width*.72,height)/Math.min(height,width*.62);
+  // The clock keeps one centre through the opening; its markers reach about 1.2 radii, so on
+  // short screens it is sized to the space between the header and the copy.
+  let clock={y:.54,r:.37};
+  if(phone){
+    const top=92,bottom=height*.46;
+    clock={y:(top+bottom)/2/height,r:Math.min(.31,(bottom-top)/2.45/width)};
+  }else if(height<560){
+    const top=76,short=Math.min(height,width*.62);
+    clock={y:(top+height)/2/height,r:Math.min(.37,(height-top-20)/2.45/short)};
+  }
   return phone?[
-    {x:heroX,y:heroY,r:heroR},{x:.6,y:.29,r:.44},{x:.6,y:.29,r:.44},{x:.62,y:.27,r:.66},
+    {x:.58,y:clock.y,r:clock.r},{x:.58,y:clock.y,r:clock.r},{x:.6,y:clock.y,r:clock.r},{x:.62,y:.27,r:.66},
     {x:.27,y:.3,r:.205,tx:.73,ty:.3},{x:.58,y:.29,r:.4},{x:.58,y:.29,r:.4},{x:.58,y:.29,r:.4},{x:.58,y:.29,r:.4},{x:.7,y:.29,r:.46},
   ]:[
-    {x:heroX,y:heroY,r:heroR},{x:.71,y:.55,r:.43},{x:.78,y:.54,r:.42},{x:.83,y:.5,r:.6},
+    {x:.735,y:clock.y,r:clock.r},{x:.735,y:clock.y,r:clock.r},{x:.745,y:clock.y+.01,r:clock.r},{x:.83,y:.5,r:.6},
     {x:.555,y:.58,r:.205,tx:.81,ty:.58},{x:.735,y:.54,r:.34},{x:.735,y:.54,r:.34},{x:.735,y:.54,r:.34},{x:.735,y:.54,r:.34},{x:.79,y:.6,r:.42},
   ];
 }
@@ -102,7 +136,7 @@ const rgb=(c:readonly number[])=>`rgb(${c.slice(0,3).map(Math.round).join(' ')})
 const dark=(c:readonly number[])=>c[0]<128;
 
 /** Paints the stage for a time value between 0 and LAST_KEY; returns the dial frame. */
-function paint(root:HTMLElement,time:number,width:number,height:number,reduced:boolean):DialFrame{
+function paint(root:HTMLElement,time:number,width:number,height:number,reduced:boolean,intro=1):DialFrame{
   const i=Math.min(LAST_KEY-1,Math.floor(time));
   const a=tones[i],b=tones[i+1],sa=shapes[i],sb=shapes[i+1];
   const flips=dark(a.bg)!==dark(b.bg);
@@ -129,14 +163,22 @@ function paint(root:HTMLElement,time:number,width:number,height:number,reduced:b
   const tax=pa.tx??pa.x,tay=pa.ty??pa.y,tbx=pb.tx??pb.x,tby=pb.ty??pb.y;
   set('--ps-cx',x.toFixed(1)+'px');set('--ps-cy',y.toFixed(1)+'px');set('--ps-r',radius.toFixed(1)+'px');
   const s=(k:keyof Shape)=>mix(sa[k] as number,sb[k] as number,t);
-  // The light that travels keeps moving with the page even while the rest holds still.
-  const sweep=.49+Math.max(0,time-1.15)*.34;
+  // The hand and the light that travels are one: in the opening it is the clock's hand, later
+  // the light running round each dial. It keeps moving with the page while the rest holds still.
+  const sweep=sweepAt(time);
+  const hand=turnOfHour(hourAt(reduced?Math.round(time):time));
+  const ca=clocks[i],cb=clocks[i+1];
+  // The face is lit from where the hand points, as the sun lights the day.
+  const towardsHand:[number,number]=[Math.sin(hand*Math.PI*2),Math.cos(hand*Math.PI*2)];
+  const c=(k:'clock'|'handAmount'|'pointAmount'|'focusAmount'|'shadeAmount')=>mix(ca[k],cb[k],t);
   const tone=lerp(a.tone1,b.tone1,t),tone2=lerp(a.tone2,b.tone2,t);
   return {
     x,y,radius,inner:s('inner'),gap:s('gap'),rotation:s('rotation'),
     bounds:lerp(sa.bounds,sb.bounds,t),presence:lerp(sa.presence,sb.presence,t),gold:lerp(sa.gold,sb.gold,t),value:lerp(sa.value,sb.value,t),
     sun:s('sun'),fill:s('fill'),grooves:Math.round(s('grooves')),grooveAmount:s('grooveAmount'),growth:s('growth'),
-    sweep,sweepAmount:reduced?0:s('sweepAmount'),sweepLength:s('sweepLength'),
+    // Leaving the clock for the night ring, the travelling light comes up only once the face has
+    // thinned into the ring; on the broad face it would read as a wedge.
+    sweep,sweepAmount:reduced?0:i===2?mix(sa.sweepAmount,sb.sweepAmount,smooth(raw,.62,.97)):s('sweepAmount'),sweepLength:s('sweepLength'),
     windowStart:.125,windowEnd:.5,freeze:s('freeze'),
     light:[-.55,.45],
     twin:s('twin'),twinX:mix(tax,tbx,tp)*width,twinY:mix(tay,tby,tp)*height,twinGrooves:Math.round(s('twinGrooves')),
@@ -144,6 +186,10 @@ function paint(root:HTMLElement,time:number,width:number,height:number,reduced:b
     core:lerp(a.core,b.core,t),edge:lerp(a.edge,b.edge,t),sweepColour:lerp(a.sweep,b.sweep,t),
     halo:lerp(a.halo,b.halo,t),haloAmount:mix(a.haloAmount,b.haloAmount,t)*(s('sun')*.7+.3),
     room:lerp(a.room,b.room,t),roomAmount:mix(a.roomAmount,b.roomAmount,t)*(s('sun')*.75+.25),
+    clock:c('clock'),intro,hand,handAmount:c('handAmount'),pointAmount:c('pointAmount'),
+    focusStart:FOCUS_START,focusEnd:FOCUS_END,focusAmount:c('focusAmount'),
+    shadeAmount:c('shadeAmount'),shadeDir:c('clock')>0?towardsHand:[mix(ca.shadeDir[0],cb.shadeDir[0],t),mix(ca.shadeDir[1],cb.shadeDir[1],t)],
+    mark:lerp(ca.mark,cb.mark,t),markGold:lerp(ca.markGold,cb.markGold,t),handColour:lerp(ca.hand,cb.hand,t),shadeColour:lerp(ca.shade,cb.shade,t),pointColour:lerp(ca.point,cb.point,t),
   };
 }
 
@@ -221,6 +267,9 @@ export function usePlayerStory(){
     let frame=0;
     let transition:Transition|null=null;
     let settledAt=-Infinity;
+    // Opening the page: the clock's markers settle into place clockwise, once. Visual only;
+    // it never moves the page or the scene.
+    let intro=1,introStart=0,introTick=0;
     function timeAt(){
       const range=Math.max(1,el!.offsetHeight-window.innerHeight);
       const travelled=Math.min(1,Math.max(0,-el!.getBoundingClientRect().top/range))*SPANS.reduce((a,b)=>a+b,0);
@@ -232,7 +281,7 @@ export function usePlayerStory(){
       frame=0;
       const time=timeAt();
       const width=host!.clientWidth||window.innerWidth,height=host!.clientHeight||window.innerHeight;
-      const body=paint(root,time,width,height,motion.matches);
+      const body=paint(root,time,width,height,motion.matches,intro);
       if(page)for(const name of ['--ps-bg','--ps-ink','--ps-line'])page.style.setProperty(name,root.style.getPropertyValue(name));
       dial?.draw(body);
       let chapter=chapterOf(time),value=valueOf(time),quiet:boolean,upcoming:boolean,wordQuiet=false;
@@ -385,6 +434,15 @@ export function usePlayerStory(){
     measureHeader();
     const resize=()=>{measureHeader();dial?.resize();request();};
     update();
+    if(!motion.matches&&timeAt()<1.5){
+      intro=0;introStart=performance.now();
+      const grow=(now:number)=>{
+        intro=ease(Math.min(1,(now-introStart)/1300));
+        if(!transition)update();
+        introTick=intro<1?requestAnimationFrame(grow):0;
+      };
+      introTick=requestAnimationFrame(grow);
+    }
     window.addEventListener('wheel',onWheel,{passive:false});
     window.addEventListener('touchstart',onTouchStart,{passive:true});
     window.addEventListener('touchmove',onTouchMove,{passive:false});
@@ -395,7 +453,7 @@ export function usePlayerStory(){
     window.addEventListener('resize',resize);
     motion.addEventListener('change',request);
     return ()=>{
-      cancelAnimationFrame(frame);cancelAnimationFrame(tick);
+      cancelAnimationFrame(frame);cancelAnimationFrame(tick);cancelAnimationFrame(introTick);
       transition=null;go.current=()=>{};
       window.removeEventListener('wheel',onWheel);
       window.removeEventListener('touchstart',onTouchStart);
