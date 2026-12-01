@@ -101,6 +101,21 @@ test('isolated lifecycle opt-in wires session and advertiser IPC and releases bo
 
 test('isolated session rejects direct provider injection before creating any window or handler',()=>{let windows=0,handles=0;const provider={signIn(){},renew(){},revoke(){}};class Window{constructor(){windows++}}const ipcMain={handle(){handles++}};assert.throws(()=>install({app:{},BrowserWindow:Window,protocol:{},session:{},ipcMain},{isolatedSession:{provider,transport:()=>null}}),/invalid_configuration/);assert.equal(windows,0);assert.equal(handles,0)});
 
+test('only the explicit foreground collection flag starts a main timer and window close releases it without renderer IPC',async()=>{
+ for(const enabled of [false,true]){
+  const handlers=new Map(),events={},timers=new Map(),requests=[];let sequence=0;
+  class Window {constructor(){this.webContents={mainFrame:{url:'kitsadmin://ui/index.html'},isDestroyed:()=>false,setWindowOpenHandler(){},on(){}};events.window=this;}once(name,fn){events[name]=fn;}loadURL(){return Promise.resolve();}show(){}destroy(){}static getAllWindows(){return [];}}
+  const app={enableSandbox(){},whenReady:()=>Promise.resolve(),on(){},quit(){}},protocol={registerSchemesAsPrivileged(){},handle(){}},defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}},ipcMain={handle:(name,fn)=>handlers.set(name,fn),removeHandler:name=>handlers.delete(name)};
+  install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedSession:{performanceCollectionEnabled:enabled,serverOrigin:'https://api.example.invalid',requestOrigin:'https://desktop.example.invalid',now:()=>100,
+   collectionTimers:{setTimer:(callback,delay)=>{const id=++sequence;timers.set(id,{callback,delay});return id;},clearTimer:id=>timers.delete(id)},providerFactory:({getCredentials})=>({signIn:async({signal})=>{await getCredentials({signal});return {actorId:'11111111-1111-4111-8111-111111111111',sessionId:'22222222-2222-4222-8222-222222222222',token:'MAIN-ONLY',expiresAtMs:3600000};},renew:async()=>null,revoke:async()=>true}),transport:async(url,init)=>{requests.push([url,init]);return Response.json({ok:true,status:'idle',attemptedTargets:0,completedTargets:0,failedTargets:0,storedDays:0});}}});
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(timers.size,enabled?1:0);assert.equal(handlers.size,12);assert.equal(handlers.has('performance-collection:tick'),false);
+  const wc=events.window.webContents;assert.equal((await handlers.get('session:login')({sender:wc,senderFrame:wc.mainFrame},{email:'fixture@example.com',password:'fixture'})).status,'authenticated');
+  if(enabled){const [id,timer]=[...timers][0];timers.delete(id);timer.callback();await new Promise(resolve=>setImmediate(resolve));assert.equal(requests.length,1);assert.equal(requests[0][0],'https://api.example.invalid/api/admin/performance-collection');assert.equal(requests[0][1].headers.authorization,'Bearer MAIN-ONLY');}
+  else assert.equal(requests.length,0);
+  events.closed();assert.equal(timers.size,0);assert.equal(handlers.size,0);
+ }
+});
+
 test('injected durable recovery marker blocks IPC login and journal lease closes on quit',async()=>{
  const handlers=new Map(),appEvents={},events={};let signIns=0,closed=0,quit=0;
  class Window {constructor(){this.webContents={mainFrame:{url:'kitsadmin://ui/index.html'},isDestroyed:()=>false,setWindowOpenHandler(){},on(){}};events.window=this}once(){}loadURL(){return Promise.resolve()}show(){}destroy(){}static getAllWindows(){return []}}

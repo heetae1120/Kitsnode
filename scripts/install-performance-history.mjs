@@ -104,6 +104,9 @@ async function inspect(client,{trustedAdminActorId,runtimeOperationId,manifest,s
  return {checks,installed};
 }
 
+// Reuse the exact immutable history receipt check in separately reviewed add-ons.
+export {inspect as inspectPerformanceHistoryInstallation};
+
 /** Add-on deployment is opt-in. Preview is read-only, baseline manifest is never
  * rewritten, and a receipt does not enable Auth, a collector or bidding. */
 export async function installPerformanceHistory({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadManifest=readStandaloneSourceManifest,loadSource=readPerformanceHistorySource}={}){

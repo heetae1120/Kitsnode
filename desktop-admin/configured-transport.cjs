@@ -24,7 +24,7 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
   const headers=new Headers(options.headers);if(['host','cookie','connection','transfer-encoding'].some(key=>headers.has(key)))throw Error('transport_unavailable');
   const init={...options,headers:Object.fromEntries(headers),redirect:'error',credentials:'omit'};
   if(!ca||target.origin!==server.origin)return publicTransport(target.href,init);
-  const timeoutMs=target.pathname==='/api/admin/performance-report'&&target.search===''&&init.method==='POST'?40000:10000;
+  const timeoutMs=target.search===''&&init.method==='POST'?(target.pathname==='/api/admin/performance-collection'?60000:target.pathname==='/api/admin/performance-report'?40000:10000):10000;
   const boundedSignal=init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
   return new Promise((resolve,reject)=>{
    let request;

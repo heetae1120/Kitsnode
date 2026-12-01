@@ -1,6 +1,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {validAdvertiserPreferences} from './advertiser-request-http.mjs';
 import {validProductDraft} from './autobid-product-draft-http.mjs';
+import {fingerprintPerformanceBinding} from './autobid-performance-report.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,15}$/.test(x);
 const rev=x=>Number.isSafeInteger(x)&&x>=0&&x<Number.MAX_SAFE_INTEGER;
@@ -62,7 +63,7 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
  * never pass a service pool or this store into a renderer. */
 export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdminActorId}={}){
   const off={read:async()=>null,save:async()=>null};
-  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
+  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,listCollectionTargets:async()=>null,collectionDue:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
   if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId))throw TypeError('invalid_dependencies');
   async function transaction(submittedActor,work){
     const actor=Object.freeze({...submittedActor});
@@ -156,6 +157,37 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
         const row=(await client.query('SELECT campaign_id,group_id FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1 AND product_id=$2 AND active AND connection_generation=$3 AND delegation_generation=$4 AND verified_until>clock_timestamp() FOR SHARE',[c.id,input.productId,c.connection_generation,c.delegation_generation])).rows[0];
         if(!row||!await current(client,c)||!await verifiedTarget(client,c,input.productId))return null;
         return {...binding(c),adAccountId:c.ad_account_id,productId:input.productId,campaignId:row.campaign_id,groupId:row.group_id};
+      });
+    },
+    // Server-owned managed targets, not arbitrary desktop identifiers. A stale
+    // catalog row identifies the hierarchy to REFRESH; it authorizes no read.
+    listCollectionTargets({actor}={}){return transaction(actor,async(client,actor)=>{
+      const registry=await lockAdministrator(client,actor,trustedAdminActorId);if(!registry)return null;
+      const rows=(await client.query(`SELECT c.*,d.product_id,t.campaign_id,t.group_id
+        FROM kitsnode_autobid_admin.product_drafts d JOIN kitsnode_autobid_admin.connections c ON c.id=d.connection_id
+        JOIN kitsnode_autobid_admin.product_targets t ON t.connection_id=c.id AND t.product_id=d.product_id
+        WHERE c.active AND c.read_allowed AND c.delegation_expires_at>clock_timestamp()
+          AND d.generation=c.delegation_generation AND t.active AND t.connection_generation=c.connection_generation AND t.delegation_generation=c.delegation_generation
+          AND kitsnode_autobid_admin.subject_health(c.owner_id) AND NOT kitsnode_autobid_admin.lifecycle_blocked(c.owner_id)
+        ORDER BY c.id,d.product_id LIMIT 1001`)).rows;
+      if(rows.length>1000)return null;
+      return {ok:true,targets:rows.map(row=>({...binding({...row,authority_generation:authorityGeneration(registry)}),adAccountId:row.ad_account_id,productId:row.product_id,campaignId:row.campaign_id,groupId:row.group_id}))};
+    });},
+    collectionDue({actor,target}={}){
+      let submitted;try{submitted=structuredClone(target);fingerprintPerformanceBinding(submitted);}catch{return Promise.resolve(null);}
+      return transaction(actor,async(client,actor)=>{
+        const c=await guard(client,actor,submitted.connectionId,'read');if(!c)return null;
+        const currentBinding={...binding(c),adAccountId:c.ad_account_id,productId:submitted.productId,campaignId:submitted.campaignId,groupId:submitted.groupId};
+        if(fingerprintPerformanceBinding(currentBinding)!==fingerprintPerformanceBinding(submitted))return null;
+        const managed=(await client.query(`SELECT 1 FROM kitsnode_autobid_admin.product_drafts d JOIN kitsnode_autobid_admin.product_targets t USING(connection_id,product_id)
+          WHERE d.connection_id=$1 AND d.product_id=$2 AND d.generation=$3 AND t.active AND t.connection_generation=$4 AND t.delegation_generation=$3 AND t.campaign_id=$5 AND t.group_id=$6 FOR SHARE OF d,t`,[c.id,submitted.productId,c.delegation_generation,c.connection_generation,submitted.campaignId,submitted.groupId])).rows.length===1;
+        if(!managed)return null;
+        const row=(await client.query(`SELECT NOT(count(*)=7 AND min(observed_at_ms)>=extract(epoch FROM clock_timestamp()-interval '1 hour')*1000) AS due
+          FROM kitsnode_autobid_admin.performance_days WHERE connection_id=$1 AND product_id=$2 AND binding_fingerprint=$3
+            AND metric_date BETWEEN (clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date-6 AND (clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date
+            AND expires_at>clock_timestamp()`,[c.id,submitted.productId,fingerprintPerformanceBinding(currentBinding)])).rows[0];
+        if(!await current(client,c)||typeof row?.due!=='boolean')return null;
+        return {ok:true,due:row.due};
       });
     },
     listConnections({actor,accessibleOnly=false}={}){

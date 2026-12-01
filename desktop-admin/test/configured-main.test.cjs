@@ -12,6 +12,8 @@ test('no explicit configuration retains shell without touching files, lease or n
 
 test('configuration schema accepts public settings and rejects credentials, injected identity and unsafe origins',()=>{
  assert.deepEqual(validateConfig(config),config);
+ for(const value of [true,false])assert.deepEqual(validateConfig({...config,performanceCollectionEnabled:value}),{...config,performanceCollectionEnabled:value});
+ for(const value of ['true',1,null,{}])assert.throws(()=>validateConfig({...config,performanceCollectionEnabled:value}),/invalid_administrator_configuration/);
  for(const extra of [{password:'secret'},{apiKey:'secret'},{secretKey:'secret'},{username:'kitsnode'},{serverOrigin:'http://localhost'},{requestOrigin:'https://admin.example.invalid/path'},{supabaseOrigin:'https://other.supabase.co'},{trustedProjectRef:'other'},{trustedAdminActorId:'kitsnode'},{publishableKey:'sb_secret_abcdefghij'}])assert.throws(()=>validateConfig({...config,...extra}),/invalid_administrator_configuration/);
  assert.throws(()=>validateConfig({...config,publishableKey:undefined}),/invalid_administrator_configuration/);
  const pinned={...config,serverOrigin:'https://localhost:48765',serverCertificatePath:path.resolve('certificate.pem'),serverCertificateSha256:'a'.repeat(64)};assert.deepEqual(validateConfig(pinned),pinned);
@@ -21,7 +23,7 @@ test('configuration schema accepts public settings and rejects credentials, inje
 
 test('bootstrap acquires a single-instance lock before journal and performs zero network calls',t=>{
  const f=fixture(t);let calls=0;const configured=createConfiguredDesktopSession({...f,transport:async()=>{calls++;throw Error('must not fetch')}});
- assert.equal(f.requests,1);assert.equal(configured.serverOrigin,config.serverOrigin);assert.equal(configured.requestOrigin,config.requestOrigin);assert.equal(configured.journal.read(),null);assert.equal(calls,0);
+ assert.equal(f.requests,1);assert.equal(configured.serverOrigin,config.serverOrigin);assert.equal(configured.requestOrigin,config.requestOrigin);assert.equal(configured.journal.read(),null);assert.equal(configured.performanceCollectionEnabled,false);assert.equal(calls,0);
  assert.throws(()=>createConfiguredDesktopSession({...f,transport:async()=>null}),/administrator_instance_locked/);assert.equal(f.releases,0);configured.journal.close();assert.equal(f.releases,1);
 });
 

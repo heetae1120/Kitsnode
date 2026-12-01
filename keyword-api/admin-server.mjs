@@ -43,8 +43,9 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
   const config=readAdminServerConfig(env);if(!config)return null;
   const pool=createPool(createAdminDatabasePoolConfig(config));
   try{
-    const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
-    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',
+    const authFetch=(input,init={})=>transport(input,{...init,signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
+    const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:authFetch}});
+    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',
       getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
     let tls;
     if(config.certificatePath){
@@ -64,7 +65,7 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
     }
     const port=await server.listen(config.port);
     const maintenance=createAutobidRetentionMaintenance({enabled:config.retentionEnabled,pool});maintenance.start();
-    return {port,close:async()=>{await maintenance.stop();await server.close();await pool.end();}};
+    return {port,close:async()=>{await maintenance.stop();await handle.close?.();await server.close();await pool.end();}};
   }catch(error){await pool.end();throw error;}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

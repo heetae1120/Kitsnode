@@ -33,6 +33,8 @@ if ($hasDatabaseCaPath) {
   $processInfo.Environment['KITS_ADMIN_DATABASE_CA_SHA256'] = [string]$settings.databaseCertificateSha256
 }
 $processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = 'false'
+. (Join-Path $PSScriptRoot 'admin-performance-settings.ps1')
+Set-KitsnodePerformanceEnvironment -ProcessInfo $processInfo -Settings $settings
 $processInfo.Environment['KITS_ADMIN_RUNTIME_OPERATION_ID'] = $runtimeCredential.operationId
 $processInfo.Environment['KITS_AUTOBID_DATABASE_URL'] = [Net.NetworkCredential]::new('', $runtimeCredential.databaseUrl).Password
 foreach ($field in @{ naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
