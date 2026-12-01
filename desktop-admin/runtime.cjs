@@ -5,6 +5,8 @@ const path = require('node:path');
 const {installAdvertiserBridge}=require('./advertiser-bridge.cjs');
 const {installAdminDataBridge}=require('./admin-data-bridge.cjs');
 const {installProductDataBridge}=require('./product-data-bridge.cjs');
+const {installPerformanceReportBridge}=require('./performance-report-bridge.cjs');
+const {createNativePerformanceReportExport}=require('./performance-report-export.cjs');
 const {createSessionLifecycle}=require('./session-lifecycle.cjs');
 const {installSessionIpc}=require('./session-ipc.cjs');
 const {createCredentialBroker}=require('./credential-broker.cjs');
@@ -28,7 +30,7 @@ function createHandler(read = readFile) {
     } catch { return new Response(null, {status: 500}); }
   };
 }
-function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBridge, isolatedSession} = {}) {
+function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isolatedBridge, isolatedSession} = {}) {
   if(isolatedBridge && isolatedSession) throw Error('invalid_configuration');
   // The session preload always sends credential input on login. Never enable
   // it with a provider-only mode that cannot consume that input.
@@ -44,8 +46,9 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
     if (isolatedSession) {
       const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle,...(broker?{loginWithCredentials:input=>broker.run(input,lifecycle.login)}:{})});
       const bridgeOptions={enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport,serverOrigin:isolatedSession.serverOrigin,requestOrigin:isolatedSession.requestOrigin};
-      let disposeBridge,disposeAccounts,disposeProducts;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);}catch(error){disposeSession();disposeBridge?.();disposeAccounts?.();throw error}
-      win.once('closed',()=>{disposeSession();disposeBridge();disposeAccounts();disposeProducts();});
+      const exportReport=isolatedSession.exportReport??createNativePerformanceReportExport({enabled:typeof dialog?.showSaveDialog==='function',dialog,ownerWindow:win});
+      let disposeBridge,disposeAccounts,disposeProducts,disposeReports;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);disposeReports=installPerformanceReportBridge({...bridgeOptions,exportReport,...(isolatedSession.now?{now:isolatedSession.now}:{})});}catch(error){disposeSession();disposeBridge?.();disposeAccounts?.();disposeProducts?.();disposeReports?.();throw error}
+      win.once('closed',()=>{disposeSession();disposeBridge();disposeAccounts();disposeProducts();disposeReports();});
     }
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});

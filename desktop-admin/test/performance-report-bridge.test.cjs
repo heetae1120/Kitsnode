@@ -1,0 +1,59 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
+const {installPerformanceReportBridge}=require('../performance-report-bridge.cjs');
+const {validatePerformanceReport,renderPerformanceReportHtml}=require('../performance-report-schema.cjs');
+const {actorId,sessionId,connectionId,other,now,report,rehash,response}=require('./performance-report-fixture.cjs');
+const input={connectionId,productId:'nad-product',since:'2026-12-01',until:'2026-12-01'};
+function fixture(extra={}){
+ const handlers=new Map(),mainFrame={url:'kitsadmin://ui/index.html'},webContents={mainFrame,isDestroyed:()=>false},event={sender:webContents,senderFrame:mainFrame},calls=[],exports=[];let session={actorId,sessionId,token:'MAIN-SECRET',expiresAtMs:now+3600000},notify,subscriptions=0;
+ const options={enabled:true,ipcMain:{handle:(channel,handler)=>{if(handlers.has(channel))throw Error('duplicate');handlers.set(channel,handler)},removeHandler:channel=>handlers.delete(channel)},webContents,getSession:()=>session,subscribeSession:listener=>{notify=listener;subscriptions++;return()=>subscriptions--},serverOrigin:'https://api.example.invalid',requestOrigin:'https://admin.example.invalid',now:()=>now,
+  transport:async(url,init)=>{calls.push([url,init]);return url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'a'.repeat(64)}):response()},
+  exportReport:async value=>{exports.push(value);return {status:await value.authorize()?'saved':'unavailable'}},...extra};
+ const dispose=installPerformanceReportBridge(options);return {handlers,event,calls,exports,options,dispose,notify:()=>notify(),setSession:value=>session=value,get subscriptions(){return subscriptions},generate:value=>handlers.get('performance-report:generate')(event,value??input),save:value=>handlers.get('performance-report:save')(event,value??{reportId:report().id})};
+}
+test('report generation exposes only sanitized JSON and manual save revalidates target scope without fetching stats again',async()=>{
+ const f=fixture(),generated=await f.generate();assert.equal(generated.status,'ready');assert.equal(generated.reportStatus,'partial');assert.equal(generated.actorId,actorId);assert.equal(generated.sessionId,sessionId);assert.equal(generated.reportId,generated.report.id);assert.equal(JSON.stringify(generated).includes('MAIN-SECRET'),false);assert.equal('html'in generated,false);assert.equal('customerId'in generated.report.scope,false);assert.equal(f.exports.length,0);
+ assert.deepEqual(await f.save({reportId:generated.reportId}),{status:'saved'});assert.equal(f.calls.length,2);assert.equal(f.calls[0][0],'https://api.example.invalid/api/admin/performance-report');assert.deepEqual(JSON.parse(f.calls[0][1].body),{action:'generate',...input,format:'html'});assert.equal(f.calls[0][1].headers.authorization,'Bearer MAIN-SECRET');
+ assert.equal(f.calls[1][0],'https://api.example.invalid/api/admin/performance-report-verify');assert.deepEqual(JSON.parse(f.calls[1][1].body),{action:'verify',connectionId,productId:'nad-product',bindingFingerprint:'a'.repeat(64),reportId:generated.reportId});assert.equal(f.exports[0].html,renderPerformanceReportHtml(generated.report));
+ f.dispose();assert.equal(f.handlers.size,0);assert.equal(f.subscriptions,0);
+});
+test('main report validation checks scope, arithmetic, missing values, source metadata, flags and integrity',async()=>{
+ for(const mode of ['partial','observed','no_data']){const value=report({mode});assert.equal(validatePerformanceReport(value,input,mode),true);}
+ const mutations=[value=>value.scope.connectionId=other,value=>value.scope.customerId='SECRET',value=>value.metrics.slots[0].cost=-1,value=>value.metrics.slots[0].roas=1,value=>value.metrics.slots[1].date='2026-12-02',value=>value.metrics.total.cost=0,value=>value.metrics.byHour[0].observedHours=0,value=>value.sources[0].sourceTimes.compTm='SECRET-RAW',value=>value.sources[0].dataThroughMs=now,value=>value.budgetEligible=true,value=>value.delivery='automatic',value=>value.warnings.push('SECRET')];
+ for(const mutate of mutations){let value=report();mutate(value);value=rehash(value);assert.equal(validatePerformanceReport(value,input,'partial'),false);const f=fixture({transport:async()=>response(value)});assert.deepEqual(await f.generate(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
+ const malformed=report();malformed.id='b'.repeat(64);const f=fixture({transport:async()=>Response.json({ok:true,status:'partial',report:malformed,html:'DO-NOT-RENDER'})});assert.deepEqual(await f.generate(),{status:'unavailable'});f.dispose();
+});
+test('HTML must equal the shared static renderer; oversized bodies and extra fields stay unavailable',async()=>{
+ const value=report();for(const reply of [response(value,'partial',renderPerformanceReportHtml(value)+'<script>SECRET</script>'),Response.json({ok:true,status:'partial',report:value,html:renderPerformanceReportHtml(value),token:'SECRET'}),new Response('x'.repeat(262145)),new Response(new Uint8Array([255]))]){const f=fixture({transport:async()=>reply});assert.deepEqual(await f.generate(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
+ assert.doesNotMatch(renderPerformanceReportHtml(value),/확인 불가원/);
+ const backend=await import(pathToFileURL(path.resolve(__dirname,'../../keyword-api/src/autobid-performance-report.mjs')).href);assert.equal(backend.renderAutobidPerformanceReportHtml,require('../report-html.cjs').renderAutobidPerformanceReportHtml);
+});
+test('sender and exact IPC payload validation reject before transport or native dialog',async()=>{
+ const f=fixture(),generate=f.handlers.get('performance-report:generate');assert.deepEqual(await generate({...f.event,sender:{}},input),{status:'unavailable'});assert.deepEqual(await generate({...f.event,senderFrame:{url:'kitsadmin://ui/index.html'}},input),{status:'unavailable'});
+ for(const value of [{...input,html:'SECRET'},{...input,since:'2026-02-30'},{...input,until:'2026-12-10'},{...input,productId:'bad'}])assert.deepEqual(await f.generate(value),{status:'unavailable'});
+ for(const value of [{reportId:'bad'},{reportId:report().id,filePath:'C:\\arbitrary.html'}])assert.deepEqual(await f.save(value),{status:'unavailable'});assert.equal(f.calls.length,0);assert.equal(f.exports.length,0);f.dispose();
+});
+test('logout, identical-token epoch replacement and token changes invalidate saved report proofs',async()=>{
+ for(const mode of ['logout','notify','token']){const f=fixture();await f.generate();if(mode==='notify')f.notify();else f.setSession(mode==='logout'?null:{actorId,sessionId,token:'NEW-SECRET',expiresAtMs:now+3600000});assert.deepEqual(await f.save(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
+});
+test('late report generation cannot restore proof after logout and aborts its pending request',async()=>{
+ let release,entered;const started=new Promise(resolve=>entered=resolve),wait=new Promise(resolve=>release=resolve);let signal;
+ const f=fixture({transport:async(_url,init)=>{signal=init.signal;entered();await wait;return response()}}),pending=f.generate();await started;f.notify();assert.equal(signal.aborted,true);release();assert.deepEqual(await pending,{status:'unavailable'});assert.deepEqual(await f.save(),{status:'unavailable'});f.dispose();
+});
+test('new target generation wins and retires an older report proof',async()=>{
+ let release,entered;const wait=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);
+ const f=fixture({transport:async(_url,init)=>{const body=JSON.parse(init.body);if(body.productId==='nad-product'){entered();await wait;}return response(report({productId:body.productId}));}});
+ const older=f.generate();await started;const newer=await f.generate({...input,productId:'nad-new'});assert.equal(newer.status,'ready');release();assert.deepEqual(await older,{status:'unavailable'});assert.deepEqual(await f.save({reportId:report().id}),{status:'unavailable'});f.dispose();
+});
+test('cancelled dialog performs no verification; a saved callback cannot bypass authorization',async()=>{
+ const cancelled=fixture({exportReport:async()=>({status:'cancelled'})});await cancelled.generate();assert.deepEqual(await cancelled.save(),{status:'cancelled'});assert.equal(cancelled.calls.length,1);cancelled.dispose();
+ const bypass=fixture({exportReport:async()=>({status:'saved'})});await bypass.generate();assert.deepEqual(await bypass.save(),{status:'unavailable'});assert.equal(bypass.calls.length,1);bypass.dispose();
+});
+test('scope revocation and session changes during the native dialog prevent authorization and concurrent saves',async()=>{
+ let release,entered;const wait=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);let authorized;
+ const f=fixture({exportReport:async({authorize})=>{entered();await wait;authorized=await authorize();return {status:authorized?'saved':'unavailable'}}});await f.generate();const pending=f.save();await started;assert.deepEqual(await f.save(),{status:'unavailable'});f.notify();release();assert.deepEqual(await pending,{status:'unavailable'});assert.equal(authorized,false);assert.equal(f.calls.length,1);f.dispose();
+ const revoked=fixture({transport:async(url)=>url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'b'.repeat(64)}):response()});await revoked.generate();assert.deepEqual(await revoked.save(),{status:'unavailable'});revoked.dispose();
+});
+test('bridge cleanup removes only registered handlers when installation fails',()=>{
+ const handlers=new Map();let subscriptions=0;assert.throws(()=>installPerformanceReportBridge({enabled:true,ipcMain:{handle(channel,handler){if(channel.endsWith(':save'))throw Error('registration failed');handlers.set(channel,handler)},removeHandler:channel=>handlers.delete(channel)},webContents:{},getSession:()=>null,subscribeSession:()=>{subscriptions++;return()=>subscriptions--},transport:async()=>null,exportReport:async()=>null}),/registration failed/);assert.equal(handlers.size,0);assert.equal(subscriptions,0);
+});

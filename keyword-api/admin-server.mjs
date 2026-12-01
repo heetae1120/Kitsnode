@@ -43,14 +43,14 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
   const pool=createPool(createAdminDatabasePoolConfig(config));
   try{
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
-    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,
+    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',
       getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
     let tls;
     if(config.certificatePath){
       const readPem=async file=>{const info=await lstat(file);if(!info.isFile()||info.isSymbolicLink()||info.size<1||info.size>32768)throw Error('invalid_tls_configuration');return readFile(file,'utf8');};
       const [cert,key]=await Promise.all([readPem(config.certificatePath),readPem(config.privateKeyPath)]);tls={cert,key};
     }
-    const server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,...(tls?{tls}:{})});
+    const server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,healthEnabled:true,...(tls?{tls}:{})});
     // A privileged installer connection must not become the application pool.
     // This probe is read-only and never initializes authority or starts work.
     const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId});

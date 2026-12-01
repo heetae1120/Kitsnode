@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createAutobidPerformanceHttp} from './autobid-performance-http.mjs';
+import {fingerprintPerformanceBinding} from './autobid-performance-report.mjs';
+const origin='https://desktop.invalid',now=Date.parse('2026-12-02T03:00:00Z'),connectionId='11111111-1111-4111-8111-111111111111',actorId='22222222-2222-4222-8222-222222222222',generation='33333333-3333-4333-8333-333333333333';
+const binding={ownerId:actorId,connectionId,productId:'nad-one',campaignId:'cmp-one',groupId:'grp-one',customerId:'101',adAccountId:'202',connectionRevision:1,delegationGeneration:generation,authorityGeneration:generation};
+const body={action:'generate',connectionId,productId:'nad-one',since:'2026-12-01',until:'2026-12-01',format:'json'};
+const request=(value=body,extra={})=>new Request('https://server.invalid/api/admin/performance-report',{method:'POST',headers:{origin,authorization:'Bearer e30.test.signature','content-type':'application/json',...extra},body:JSON.stringify(value)});
+const make=(extra={})=>createAutobidPerformanceHttp({enabled:true,origin,verifySession:async()=>({id:actorId,sessionId:generation,expiresAtMs:now+60000}),allowRequest:async()=>true,resolveTarget:async()=>({...binding}),readerForTarget:async()=>({readHourly:async()=>({status:'no_data',source:'naver_searchad_stats',kind:'hourly',binding:{customerId:'101',targetId:'nad-one',date:'2026-12-01'},observedAtMs:now,currency:'KRW',vatIncluded:true,coverage:'unverified',dataThroughMs:null,budgetEligible:false,sourceTimes:{compTm:null,cycleBaseTm:null},hours:[]})}),now:()=>now,...extra});
+test('performance route disabled by default and rejects wrong origin, unauthenticated, stale and extra authority',async()=>{
+ assert.equal((await createAutobidPerformanceHttp()(request())).status,404);
+ assert.equal((await make()(request(body,{origin:'https://other.invalid'}))).status,403);
+ assert.equal((await make()(request(body,{authorization:''}))).status,401);
+ assert.equal((await make({verifySession:async()=>null})(request())).status,401);
+ assert.equal((await make()(request({...body,administrator:true}))).status,400);
+ assert.equal((await make({allowRequest:async()=>false})(request())).status,429);
+});
+test('authorized JSON and offline HTML responses preserve unknown hours and never include tokens or private actor fields',async()=>{
+ for(const format of ['json','html']){
+  const response=await make()(request({...body,format}));assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+  const result=await response.json();assert.equal(result.status,'no_data');assert.equal(result.report.metrics.total.cost,null);assert.equal(result.report.metrics.total.roas,null);assert.equal(JSON.stringify(result).includes(actorId),false);assert.equal(JSON.stringify(result).includes('signature'),false);
+  if(format==='html')assert.match(result.html,/管理|관리자 검토/);
+ }
+});
+
+test('late session revocation, expiry and scope changes during final verification prevent report disclosure',async()=>{
+ for(const mode of ['session','scope','expiry']){
+  let verifications=0,current={...binding},clock=now;
+  const handler=make({now:()=>clock,resolveTarget:async()=>current,verifySession:async()=>{
+   verifications++;
+   if(verifications===2){if(mode==='session')return null;if(mode==='scope')current={...binding,connectionRevision:2};if(mode==='expiry')clock=now+60000;}
+   return {id:actorId,sessionId:generation,expiresAtMs:now+60000};
+  }});
+  const response=await handler(request());assert.equal(response.status,mode==='scope'?403:401);assert.equal('report' in await response.json(),false);
+ }
+});
+
+test('the entire HTTP deadline also bounds a stalled final session verification',async()=>{
+ let calls=0;
+ const handler=make({timeoutMs:25,verifySession:async()=>++calls===1?{id:actorId,sessionId:generation,expiresAtMs:now+60000}:new Promise(()=>{})});
+ const response=await handler(request());assert.equal(response.status,504);assert.equal('report' in await response.json(),false);assert.equal(calls,2);
+});
+
+test('export scope verification checks current authority without another statistics query',async()=>{
+ let reads=0;const handler=make({mode:'verify',readerForTarget:async()=>{reads++;throw Error('must not fetch')}});
+ const verify={action:'verify',connectionId,productId:'nad-one',bindingFingerprint:fingerprintPerformanceBinding(binding),reportId:'a'.repeat(64)};
+ const response=await handler(request(verify));assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,scopeValid:true,bindingFingerprint:verify.bindingFingerprint});assert.equal(reads,0);
+ assert.equal((await handler(request({...verify,bindingFingerprint:'b'.repeat(64)}))).status,403);
+ assert.equal((await handler(request(body))).status,400);
+});

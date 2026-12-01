@@ -24,16 +24,18 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
   const headers=new Headers(options.headers);if(['host','cookie','connection','transfer-encoding'].some(key=>headers.has(key)))throw Error('transport_unavailable');
   const init={...options,headers:Object.fromEntries(headers),redirect:'error',credentials:'omit'};
   if(!ca||target.origin!==server.origin)return publicTransport(target.href,init);
+  const timeoutMs=target.pathname==='/api/admin/performance-report'&&target.search===''&&init.method==='POST'?40000:10000;
+  const boundedSignal=init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
   return new Promise((resolve,reject)=>{
    let request;
    try{
     request=https.request(target,{method:init.method??'GET',headers:init.headers,ca,rejectUnauthorized:true,minVersion:'TLSv1.2',agent:false,
-     signal:init.signal??AbortSignal.timeout(10000),...(target.hostname==='localhost'?{lookup:(_host,options,done)=>options?.all?done(null,[{address:'127.0.0.1',family:4}]):done(null,'127.0.0.1',4)}:{})},response=>{
+     signal:boundedSignal,...(target.hostname==='localhost'?{lookup:(_host,options,done)=>options?.all?done(null,[{address:'127.0.0.1',family:4}]):done(null,'127.0.0.1',4)}:{})},response=>{
       if(response.statusCode>=300&&response.statusCode<400){response.resume();reject(Error('transport_unavailable'));return;}
       const resultHeaders=new Headers();for(const [key,value]of Object.entries(response.headers))if(Array.isArray(value))value.forEach(item=>resultHeaders.append(key,item));else if(typeof value==='string')resultHeaders.set(key,value);
       try{const empty=[204,205].includes(response.statusCode);if(empty)response.resume();resolve(new Response(empty?null:Readable.toWeb(response),{status:response.statusCode,statusText:response.statusMessage,headers:resultHeaders}))}catch{response.destroy();reject(Error('transport_unavailable'))}
      });
-    request.on('error',()=>reject(Error('transport_unavailable')));request.setTimeout(10000,()=>request.destroy(Error('transport_unavailable')));request.end(init.body);
+    request.on('error',()=>reject(Error('transport_unavailable')));request.setTimeout(timeoutMs,()=>request.destroy(Error('transport_unavailable')));request.end(init.body);
    }catch{request?.destroy();reject(Error('transport_unavailable'))}
   });
  };

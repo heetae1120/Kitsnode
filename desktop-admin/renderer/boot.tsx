@@ -10,9 +10,9 @@ const biddingRoot=document.getElementById('autobid-workspace');
 // Only an explicitly injected main-process preload provides this API.
 const authRoot=document.getElementById('admin-login');
 const auth=(window as unknown as {adminSession?:Parameters<typeof AdminLogin>[0]['session']}).adminSession;
-const api=window as unknown as {adminAccounts?:Parameters<typeof ConnectedAdminDesktop>[0]['accounts'];advertiserRequests?:Parameters<typeof ConnectedAdminDesktop>[0]['requests'];adminCatalog?:Parameters<typeof ConnectedAdminDesktop>[0]['catalog'];productDrafts?:Parameters<typeof ConnectedAdminDesktop>[0]['drafts']};
+const api=window as unknown as {adminAccounts?:Parameters<typeof ConnectedAdminDesktop>[0]['accounts'];advertiserRequests?:Parameters<typeof ConnectedAdminDesktop>[0]['requests'];adminCatalog?:Parameters<typeof ConnectedAdminDesktop>[0]['catalog'];productDrafts?:Parameters<typeof ConnectedAdminDesktop>[0]['drafts'];performanceReports?:Parameters<typeof ConnectedAdminDesktop>[0]['performanceReports']};
 if(authRoot&&root&&auth&&api.adminAccounts&&api.advertiserRequests){
- createRoot(authRoot).render(<ConnectedAdminDesktop session={auth} accounts={api.adminAccounts} requests={api.advertiserRequests} requestHost={root} {...(biddingRoot&&api.adminCatalog&&api.productDrafts?{productHost:biddingRoot,catalog:api.adminCatalog,drafts:api.productDrafts}:{})}/>);
+ createRoot(authRoot).render(<ConnectedAdminDesktop session={auth} accounts={api.adminAccounts} requests={api.advertiserRequests} requestHost={root} performanceReports={api.performanceReports} {...(biddingRoot&&api.adminCatalog&&api.productDrafts?{productHost:biddingRoot,catalog:api.adminCatalog,drafts:api.productDrafts}:{})}/>);
  const notice=document.querySelector<HTMLElement>('.notice');if(notice)notice.hidden=true;
 }else{
  if(root)createRoot(root).render(<DesktopRequestRoot/>);

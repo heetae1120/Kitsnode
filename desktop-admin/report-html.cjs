@@ -1,0 +1,17 @@
+'use strict';
+const {createHash}=require('node:crypto');
+const escape=x=>String(x).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const number=x=>x===null?'확인 불가':escape(Number(x).toLocaleString('ko-KR',{maximumFractionDigits:2}));
+const money=x=>x===null?'확인 불가':number(x)+'원';
+/** Offline HTML artifact only. Caller must authorize each export; this function
+ * never opens a path, browser, dialog, network connection or delivery channel. */
+function renderAutobidPerformanceReportHtml(report){
+ if(report?.version!==1||!/^[a-f0-9]{64}$/.test(report.id||'')||report.budgetEligible!==false||report.coverage!=='unverified'||report.delivery!=='manual_review'||!Array.isArray(report.metrics?.slots)||report.metrics.slots.length<24||report.metrics.slots.length>168||!Array.isArray(report.sources)||report.sources.length>7)throw Error('invalid_report');
+ const {id,...material}=report;
+ if(createHash('sha256').update(JSON.stringify(material)).digest('hex')!==id)throw Error('invalid_report');
+ const rows=report.metrics.slots.map(row=>`<tr><td>${escape(row.date)}</td><td>${escape(row.hour)}시</td><td>${row.observed?'응답 있음':'자료 없음'}</td><td>${number(row.cost)}</td><td>${number(row.purchaseRevenue)}</td><td>${row.roas===null?'확인 불가':number(row.roas)+'%'}</td></tr>`).join('');
+ const sources=report.sources.map(row=>`<li>${escape(row.date)} · ${escape(row.status)} · 수집 시각 ${row.observedAtMs?escape(new Date(row.observedAtMs).toISOString()):'확인 불가'} · 공급자 처리 시각 ${escape(row.sourceTimes?.compTm??'미제공')} · 공급자 기준 시각 ${escape(row.sourceTimes?.cycleBaseTm??'미제공')}</li>`).join('');
+ return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><title>광고 성과 검토 보고서</title><style>body{font:14px system-ui,sans-serif;color:#172033;margin:32px;line-height:1.6}h1{font-size:24px}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #ccd2dc;padding:6px;text-align:right}th:first-child,td:first-child{text-align:left}.notice{background:#fff5d9;padding:14px}footer{font-size:11px;overflow-wrap:anywhere}@media print{body{margin:12mm}thead{display:table-header-group}tr{break-inside:avoid}}</style></head><body><h1>광고 성과 검토 보고서</h1><p>광고계정 끝자리 ${escape(report.scope.accountSuffix)} · 대상 ${escape(report.scope.productId)} · ${escape(report.metrics.since)} ~ ${escape(report.metrics.until)} · 한국 시간</p><p class="notice">관리자 검토 후 수동 전달용입니다. 공급자 통계는 지연·수정될 수 있고 전체 시간의 수집 완료를 확인하지 못했습니다. 광고비는 VAT 포함 공급자 응답 기준입니다. 매출은 명시적 구매 전환 필드가 확인된 경우에만 표시합니다. 자료 없음은 0이 아니며 이 보고서는 자동입찰 예산의 확정 증빙이 아닙니다.</p><p>관측 시간 ${escape(report.metrics.total.observedHours)} / ${escape(report.metrics.total.expectedHours)} · 보고 기간 광고비 ${money(report.metrics.total.cost)} · 구매 전환매출 ${money(report.metrics.total.purchaseRevenue)} · 구매 ROAS ${report.metrics.total.roas===null?'확인 불가':number(report.metrics.total.roas)+'%'}</p><table><thead><tr><th>날짜</th><th>시간</th><th>자료</th><th>광고비(원)</th><th>구매 매출(원)</th><th>구매 ROAS</th></tr></thead><tbody>${rows}</tbody></table><h2>출처와 수집 상태</h2><ul>${sources}</ul><footer>네이버 검색광고 통계 · 스냅샷 ${escape(report.id)} · 생성 ${escape(new Date(report.generatedAtMs).toISOString())}</footer></body></html>`;
+}
+
+module.exports={renderAutobidPerformanceReportHtml};

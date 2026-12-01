@@ -62,7 +62,7 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
  * never pass a service pool or this store into a renderer. */
 export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdminActorId}={}){
   const off={read:async()=>null,save:async()=>null};
-  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
+  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
   if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId))throw TypeError('invalid_dependencies');
   async function transaction(submittedActor,work){
     const actor=Object.freeze({...submittedActor});
@@ -148,6 +148,16 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
     authorize({actorId,sessionId,connectionId,expiresAtMs}={}){return transaction({id:actorId,sessionId,expiresAtMs},async (client,actor)=>{const c=await guard(client,actor,connectionId,'read');return c?binding(c):null;});},
     // Request-local actor must come from verifiedSession, never a body field.
     resolveConnection(expected,{actor}={}){expected={...expected};return transaction(actor,async (client,actor)=>{const c=await guard(client,actor,expected.connectionId,'read');if(!c)return null;const actual=binding(c);return Object.keys(actual).every(k=>actual[k]===expected[k])?{...actual,adAccountId:c.ad_account_id}:null;});},
+    resolveReportTarget(input={}){
+      input={...input,actor:{...input.actor}};
+      if(!uuid(input.connectionId)||!product(input.productId))return Promise.resolve(null);
+      return transaction(input.actor,async(client,actor)=>{
+        const c=await guard(client,actor,input.connectionId,'read');if(!c)return null;
+        const row=(await client.query('SELECT campaign_id,group_id FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1 AND product_id=$2 AND active AND connection_generation=$3 AND delegation_generation=$4 AND verified_until>clock_timestamp() FOR SHARE',[c.id,input.productId,c.connection_generation,c.delegation_generation])).rows[0];
+        if(!row||!await current(client,c)||!await verifiedTarget(client,c,input.productId))return null;
+        return {...binding(c),adAccountId:c.ad_account_id,productId:input.productId,campaignId:row.campaign_id,groupId:row.group_id};
+      });
+    },
     listConnections({actor,accessibleOnly=false}={}){
       if(typeof accessibleOnly!=='boolean')return Promise.resolve(null);
       return transaction(actor,async (client,actor)=>{

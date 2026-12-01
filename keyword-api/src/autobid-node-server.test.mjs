@@ -18,6 +18,27 @@ test('loopback adapter forwards only bounded explicit requests and hides handler
  const response=await fetch(origin+'/read',{method:'POST',body:'{"action":"list"}'});assert.deepEqual(await response.json(),{action:'list'});
  const failure=await fetch(origin+'/failure',{method:'POST',body:'{}'});assert.equal(failure.status,503);assert.equal((await failure.text()).includes('PRIVATE'),false);
 });
+
+test('explicit process health route exposes no account data and rejects aliases or GET bodies',async t=>{
+ let handled=0;
+ const server=createAutobidNodeServer({publicOrigin:'https://server.invalid',healthEnabled:true,handle:async()=>{handled++;return Response.json({ok:false});}}),port=await server.listen();t.after(()=>server.close());
+ const response=await fetch(`http://127.0.0.1:${port}/internal/admin-health`);
+ assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await response.json(),{ok:true,mode:'configuration_only',executionEnabled:false});assert.equal(handled,0);
+ assert.equal((await fetch(`http://127.0.0.1:${port}/internal/admin-health?x=1`)).status,405);
+ assert.equal((await fetch(`http://127.0.0.1:${port}/internal/admin-health/`)).status,405);
+ const {request}=await import('node:http');
+ const status=await new Promise((resolve,reject)=>{const req=request({hostname:'127.0.0.1',port,path:'/internal/admin-health',method:'GET',headers:{'content-length':'1'}},res=>{res.resume();resolve(res.statusCode)});req.on('error',reject);req.end('x');});
+ assert.equal(status,400);assert.equal(handled,0);
+});
+
+test('disconnecting a client aborts the handler request signal',{timeout:3000},async t=>{
+ let began,aborted;const started=new Promise(resolve=>began=resolve),cancelled=new Promise(resolve=>aborted=resolve);
+ const server=createAutobidNodeServer({publicOrigin:'https://server.invalid',handle:async request=>{
+  began();await new Promise(resolve=>request.signal.addEventListener('abort',()=>{aborted();resolve();},{once:true}));return Response.json({ok:false});
+ }}),port=await server.listen();t.after(()=>server.close());
+ const {request}=await import('node:http');const req=request({hostname:'127.0.0.1',port,path:'/cancel',method:'POST'},res=>res.resume());req.on('error',()=>{});req.end('{}');await started;req.destroy();await cancelled;
+});
 test('explicit server setup pins local listener configuration and remote database TLS',()=>{
  const env={KITS_ADMIN_SERVER_ENABLED:'configuration_only',KITS_AUTOBID_DATABASE_URL:'postgresql://fixture@db.example/fixture',KITS_ADMIN_REQUEST_ORIGIN:'https://desktop.invalid',KITS_ADMIN_PUBLIC_ORIGIN:'https://127.0.0.1:8790',KITS_ADMIN_SUPABASE_REF:'example',KITS_ADMIN_PUBLISHABLE_KEY:'sb_publishable_abcdefghij',KITS_ADMIN_ACTOR_ID:'11111111-1111-4111-8111-111111111111'};
  assert.equal(new URL(readAdminServerConfig(env).databaseUrl).searchParams.get('sslmode'),'verify-full');
