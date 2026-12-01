@@ -1,3 +1,18 @@
+## 관리자 전용 자동입찰 프로그램 (개발 중)
+
+이 브랜치는 키츠노드 관리자가 광고주에게 위임받은 범위 안에서 네이버 광고를 분석하고 입찰을 관리하며 보고서를 작성하는 설치형 프로그램의 작업 공간입니다. 운영 환경은 계속 켜 두는 Windows PC 서버이고, 실제 자동입찰 확인 간격은 10분입니다. 광고주가 직접 자동입찰을 조작하지 않으며, 모의 실행은 내부 검증에만 사용합니다.
+
+**현재 설치형 프로그램이나 운영 자동입찰은 완성되지 않았습니다.** 관리자 화면·계정별 권한 검증·입찰 계산과 10분 실행 호스트·시간대별 ROAS 및 보고서는 미연결 후보 또는 격리 시험 단계입니다. 실제 광고 계정, 운영 저장소 및 Windows 자동 시작은 연결하거나 검증하지 않았습니다. 조회 가능한 키워드와 실제 입찰 변경을 지원하는 대상도 구분해야 합니다.
+
+- 확정된 제품 방향, 구현 상태와 다음 작업: [자동입찰 개요](OVERVIEW.md)
+- 권한·분석·자동입찰·보고서 개발 계획: [관리자 프로그램 계획](docs/autobid-admin-program-plan.md)
+- Windows 서버 운영 및 검증 사항: [Windows 서버 검토](docs/autobid-windows-server-review.md)
+- 현재 단위 검증 예: `node --test keyword-api/src/autobid-server-host.test.mjs keyword-api/src/autobid-admin-access.test.mjs keyword-api/src/autobid-hourly-collection-plan.test.mjs`
+
+아래 내용은 기존 사이트와 도구에 관한 기록입니다.
+
+---
+
 # kitsnode — Independent Creative Studio
 
 2026-11-13: 루트(`/`)와 `/tools/start/`를 블랙·오렌지 크리에이티브 스튜디오 홈으로 개편했습니다. 4개 풀스크린 장면은 GSAP ScrollTrigger의 단일 고정·스크럽 타임라인으로 연결되며, 역방향 스크롤과 기본 휠·터치 동작을 유지합니다. 동작 줄이기 설정이나 애니메이션 초기화 실패 시 장면을 일반 세로 콘텐츠로 제공합니다.
