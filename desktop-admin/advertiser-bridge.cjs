@@ -2,7 +2,7 @@
 // Isolated review candidate only: no listener or real server exists here.
 // A trusted main-process session provider and transport are injected by tests.
 // The server must independently verify the administrator session and advertiser connection/delegation; individual assignment is not required.
-const {randomUUID} = require('node:crypto');
+const {randomUUID,createHash} = require('node:crypto');
 const ENDPOINT = 'https://review.invalid/api/advertiser-requests';
 const ORIGIN = 'https://review.invalid';
 const INDEX = 'kitsadmin://ui/index.html';
@@ -20,35 +20,57 @@ async function boundedJson(response) {
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-function installAdvertiserBridge({enabled=false,ipcMain,webContents,getSession,transport}={}){
+function installAdvertiserBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport}={}){
  if(enabled!==true)return ()=>{};
- if(!ipcMain||typeof ipcMain.handle!=='function'||typeof ipcMain.removeHandler!=='function'||!webContents||typeof getSession!=='function'||typeof transport!=='function')throw Error('invalid_configuration');
+ if(!ipcMain||typeof ipcMain.handle!=='function'||typeof ipcMain.removeHandler!=='function'||!webContents||typeof getSession!=='function'||typeof transport!=='function'||typeof subscribeSession!=='function')throw Error('invalid_configuration');
  let active=true;
+ // Server generations stay in main. A save is allowed only after a matching
+ // authorized read by the same principal/session/token and at that revision.
+ // Any write attempt consumes the proof until another read succeeds.
+ const capabilities=new Map(),reads=new Map(),writes=new Set();
+ let sessionEpoch=0,lastSessionKey;
+ const invalidate=()=>{sessionEpoch++;lastSessionKey=undefined;capabilities.clear();reads.clear()};
+ // The main-process session owner MUST notify every transition, including
+ // sign-out and same-token reauthentication. Polling alone misses ABA.
+ const unsubscribe=subscribeSession(invalidate);
+ if(typeof unsubscribe!=='function')throw Error('invalid_configuration');
+ const digest=token=>createHash('sha256').update(token).digest('hex');
  const senderOK=event=>active&&event?.sender===webContents&&event.senderFrame===webContents.mainFrame&&event.senderFrame?.url===INDEX&&!webContents.isDestroyed();
  const processRequest=async(event,action,input)=>{
   if(!senderOK(event))return {status:'unavailable'};
   const read=action==='read'&&exact(input,['scopeId'])&&uuid(input.scopeId);
   const save=action==='save'&&exact(input,['scopeId','operationId','expectedRevision','preferences'])&&uuid(input.scopeId)&&uuid(input.operationId)&&writableRevision(input.expectedRevision)&&preferences(input.preferences);
-  if(!read&&!save)return {status:'unavailable'};
+  if((!read&&!save)||writes.has(input.scopeId))return {status:'unavailable'};
+  const callEpoch=sessionEpoch;let ticket,proof;
+  if(read){if(reads.size>=100&&!reads.has(input.scopeId))return {status:'unavailable'};ticket=Symbol();reads.set(input.scopeId,ticket);capabilities.delete(input.scopeId)}
+  if(save){proof=capabilities.get(input.scopeId);capabilities.delete(input.scopeId);reads.delete(input.scopeId);if(!proof)return {status:'unavailable'};writes.add(input.scopeId)}
   try {
-   const session=await getSession();if(!senderOK(event)||!validSession(session))return {status:'unavailable'};
+   const session=await getSession();if(!senderOK(event)||!validSession(session)){invalidate();return {status:'unavailable'}};
    const s={actorId:session.actorId,sessionId:session.sessionId,token:session.token};
-   const body=JSON.stringify({action,...input});if(Buffer.byteLength(body,'utf8')>16384)return {status:'unavailable'};
+   const tokenDigest=digest(s.token),sessionKey=`${s.actorId}:${s.sessionId}:${tokenDigest}`;
+   if(lastSessionKey!==undefined&&lastSessionKey!==sessionKey)invalidate();
+   lastSessionKey=sessionKey;if(callEpoch!==sessionEpoch)return {status:'unavailable'};
+   if(save&&(proof.actorId!==s.actorId||proof.sessionId!==s.sessionId||proof.tokenDigest!==tokenDigest||proof.revision!==input.expectedRevision))return {status:'unavailable'};
+   const body=JSON.stringify(save?{action,...input,generation:proof.generation}:{action,...input});if(Buffer.byteLength(body,'utf8')>16384)return {status:'unavailable'};
    const response=await transport(ENDPOINT,{method:'POST',headers:{origin:ORIGIN,authorization:`Bearer ${s.token}`,'content-type':'application/json'},body,redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000)});
-   if(!senderOK(event))return {status:'unavailable'};
+   if(!senderOK(event)||callEpoch!==sessionEpoch)return {status:'unavailable'};
    const current=await getSession();if(!validSession(current)||current.actorId!==s.actorId||current.sessionId!==s.sessionId||current.token!==s.token||!senderOK(event))return {status:'unavailable'};
-   if(save&&response.status===409){const data=await boundedJson(response);const after=await getSession();if(!senderOK(event)||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token)return {status:'unavailable'};return exact(data,['ok','reason'])&&data.ok===false&&data.reason==='version_conflict'?{status:'conflict'}:{status:'unavailable'}}
+   if(save&&response.status===409){const data=await boundedJson(response);const after=await getSession();if(!senderOK(event)||callEpoch!==sessionEpoch||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token)return {status:'unavailable'};return exact(data,['ok','reason'])&&data.ok===false&&data.reason==='version_conflict'?{status:'conflict'}:{status:'unavailable'}}
    if(response.status!==200)return {status:'unavailable'};
    const data=await boundedJson(response);
-   const after=await getSession();if(!senderOK(event)||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token)return {status:'unavailable'};
-   if(read&&exact(data,['ok','revision','preferences'])&&data.ok===true&&revision(data.revision)&&(data.preferences===null||preferences(data.preferences)))return {status:'ready',actorId:s.actorId,sessionId:s.sessionId,scopeId:input.scopeId,loadId:randomUUID(),revision:data.revision,preferences:data.preferences};
+   const after=await getSession();if(!senderOK(event)||callEpoch!==sessionEpoch||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token)return {status:'unavailable'};
+   if(read&&exact(data,['ok','revision','generation','preferences'])&&data.ok===true&&revision(data.revision)&&uuid(data.generation)&&(data.preferences===null||preferences(data.preferences))&&reads.get(input.scopeId)===ticket&&!writes.has(input.scopeId)){
+    if(capabilities.size>=100&&!capabilities.has(input.scopeId))capabilities.delete(capabilities.keys().next().value);
+    capabilities.set(input.scopeId,{actorId:s.actorId,sessionId:s.sessionId,tokenDigest,generation:data.generation,revision:data.revision});
+    return {status:'ready',actorId:s.actorId,sessionId:s.sessionId,scopeId:input.scopeId,loadId:randomUUID(),revision:data.revision,preferences:data.preferences};
+   }
    if(save&&exact(data,['ok','revision','replayed'])&&data.ok===true&&data.revision===input.expectedRevision+1&&typeof data.replayed==='boolean')return {status:'saved',revision:data.revision};
    return {status:'unavailable'};
-  }catch{return {status:'unavailable'}}
+  }catch{return {status:'unavailable'}}finally{if(read&&reads.get(input.scopeId)===ticket)reads.delete(input.scopeId);if(save)writes.delete(input.scopeId)}
  };
  const read=(e,i)=>processRequest(e,'read',i),save=(e,i)=>processRequest(e,'save',i);
- ipcMain.handle('advertiser-request:read',read);
- try { ipcMain.handle('advertiser-request:save',save); } catch(error) { active=false;ipcMain.removeHandler('advertiser-request:read');throw error; }
- return ()=>{if(!active)return;active=false;ipcMain.removeHandler('advertiser-request:read');ipcMain.removeHandler('advertiser-request:save')};
+ let readRegistered=false;
+ try { ipcMain.handle('advertiser-request:read',read);readRegistered=true;ipcMain.handle('advertiser-request:save',save); } catch(error) { active=false;try{unsubscribe()}catch{}capabilities.clear();reads.clear();if(readRegistered)ipcMain.removeHandler('advertiser-request:read');throw error; }
+ return ()=>{if(!active)return;active=false;try{unsubscribe()}catch{}capabilities.clear();reads.clear();ipcMain.removeHandler('advertiser-request:read');ipcMain.removeHandler('advertiser-request:save')};
 }
 module.exports={installAdvertiserBridge};

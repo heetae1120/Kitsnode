@@ -23,8 +23,8 @@ export function createAdvertiserRequestSupabaseCandidate({enabled=false,origin,a
  const isActive=async({userId,sessionId})=>(await rpc('kits_invite_active_session',{p_user:userId,p_session:sessionId}))===true;
  const verifySession=createActiveSessionVerifier({authClient,isActive});
  const store=createAdvertiserRequestStore({enabled:true,
-  readTransaction:({actorId,sessionId,scopeId})=>rpc('kits_advertiser_request_read_candidate',{p_actor:actorId,p_session:sessionId,p_operators:[...operators],p_scope:scopeId}),
-  saveTransaction:({actorId,sessionId,scopeId,operationId,expectedRevision,preferences})=>rpc('kits_advertiser_request_save_candidate',{p_actor:actorId,p_session:sessionId,p_operators:[...operators],p_scope:scopeId,p_operation:operationId,p_revision:expectedRevision,p_preferences:preferences})
+  readTransaction:({actorId,sessionId,scopeId})=>rpc('kits_advertiser_request_read_generation_candidate',{p_actor:actorId,p_session:sessionId,p_operators:[...operators],p_scope:scopeId}),
+  saveTransaction:({actorId,sessionId,scopeId,generation,operationId,expectedRevision,preferences})=>rpc('kits_advertiser_request_save_generation_candidate',{p_actor:actorId,p_session:sessionId,p_operators:[...operators],p_scope:scopeId,p_generation:generation,p_operation:operationId,p_revision:expectedRevision,p_preferences:preferences})
  });
  return createAdvertiserRequestHttp({enabled:true,origin,verifySession,verifyOperator,allowRequest,store});
 }

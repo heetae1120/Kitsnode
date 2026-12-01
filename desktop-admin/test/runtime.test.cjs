@@ -81,7 +81,7 @@ test('only explicit isolated injection enables preload and unregisters bridge on
   const protocol={registerSchemesAsPrivileged(){},handle(){}};
   const defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}};
   const ipcMain={handle:(name,fn)=>handlers.set(name,fn),removeHandler:name=>handlers.delete(name)};
-  install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedBridge:{getSession:()=>null,transport:()=>null}});
+  install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedBridge:{getSession:()=>null,subscribeSession:()=>()=>{},transport:()=>null}});
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(recorded.options.webPreferences.preload,/advertiser-preload\.cjs$/);
   assert.equal(recorded.options.webPreferences.sandbox,true);assert.equal(recorded.options.webPreferences.contextIsolation,true);

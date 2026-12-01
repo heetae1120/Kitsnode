@@ -34,11 +34,11 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
       webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
     if (isolatedSession) {
       const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle});
-      let disposeBridge;try{disposeBridge=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,transport:isolatedSession.transport});}catch(error){disposeSession();throw error}
+      let disposeBridge;try{disposeBridge=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport});}catch(error){disposeSession();throw error}
       win.once('closed',()=>{disposeSession();disposeBridge();void lifecycle.logout();});
     }
     if (isolatedBridge) {
-      const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,transport:isolatedBridge.transport});
+      const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});
       win.once('closed',dispose);
     }
     win.webContents.setWindowOpenHandler(() => ({action:'deny'}));

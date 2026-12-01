@@ -8,6 +8,6 @@ export function createAdvertiserRequestStore({enabled=false,readTransaction,save
  const base=input=>input&&uuid(input.actor?.id)&&uuid(input.actor?.sessionId)&&uuid(input.scopeId);
  return Object.freeze({
   async read(input){if(!base(input))return null;return readTransaction({actorId:input.actor.id,sessionId:input.actor.sessionId,scopeId:input.scopeId});},
-  async save(input){if(!base(input)||!uuid(input.operationId)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||input.expectedRevision>=Number.MAX_SAFE_INTEGER)return null;return saveTransaction({actorId:input.actor.id,sessionId:input.actor.sessionId,scopeId:input.scopeId,operationId:input.operationId,expectedRevision:input.expectedRevision,preferences:input.preferences});}
+  async save(input){if(!base(input)||!uuid(input.operationId)||!uuid(input.generation)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0||input.expectedRevision>=Number.MAX_SAFE_INTEGER)return null;return saveTransaction({actorId:input.actor.id,sessionId:input.actor.sessionId,scopeId:input.scopeId,operationId:input.operationId,expectedRevision:input.expectedRevision,generation:input.generation,preferences:input.preferences});}
  });
 }
