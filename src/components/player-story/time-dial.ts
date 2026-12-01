@@ -30,6 +30,13 @@ export type DialFrame={
   tone1:readonly number[];tone2:readonly number[];goldColour:readonly number[];dim:readonly number[];
   line:readonly number[];core:readonly number[];edge:readonly number[];sweepColour:readonly number[];
   halo:readonly number[];haloAmount:number;room:readonly number[];roomAmount:number;
+  // The clock of the opening scenes. All zero from the third chapter on.
+  clock:number;            // 0..1, the 24 markers, the hand and the gold point as a whole
+  intro:number;            // 0..1, markers settling into place clockwise when the page opens
+  hand:number;handAmount:number;pointAmount:number; // hand position in turns from twelve o'clock
+  focusStart:number;focusEnd:number;focusAmount:number; // the markers that receive the light
+  shadeAmount:number;shadeDir:readonly [number,number]; // the evening terminator across the face
+  mark:readonly number[];markGold:readonly number[];handColour:readonly number[];shadeColour:readonly number[];pointColour:readonly number[];
 };
 
 const vertex='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
@@ -43,6 +50,9 @@ uniform float uB[N+1];uniform float uP[N];uniform float uG[N];uniform float uV[N
 uniform vec2 uLight;
 uniform vec3 uTone1,uTone2,uGold,uDim,uLine,uCore,uEdge,uSweepC,uHalo,uRoom;
 uniform float uHaloAmt,uRoomAmt;
+uniform float uClock,uIntro,uHand,uHandAmt,uPointAmt,uFocus0,uFocus1,uFocusAmt,uShadeAmt;
+uniform vec2 uShadeDir;
+uniform vec3 uMark,uMarkGold,uHandC,uShadeC,uPoint;
 const float TAU=6.2831853;
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
@@ -79,6 +89,10 @@ vec4 dial(vec2 frag,vec2 c,float R,float cont,float grooves,float grooveAmt,floa
  // Matte light: a gentle falloff across the surface, the side towards the light a little brighter.
  tone*=.95+.07*dot(d,uLight);
  vec3 col=mix(tone,sunSurface(d,r),uSun);
+ // Late in the day the light comes low from one side: a soft terminator crosses the face.
+ col=mix(col,uShadeC,uShadeAmt*(1.-smoothstep(-.62,.55,dot(d,normalize(uShadeDir)))));
+ // What is left of the day's light: a thin warm rim on the side the light comes from.
+ col=mix(col,uPoint,uShadeAmt*uClock*smoothstep(.9,1.,r)*pow(max(dot(d/max(r,.001),normalize(uShadeDir)),0.),2.)*.55);
  // A fine tooth bound to the dial, and film grain in screen space (as on the hero sphere).
  float tooth=noise(vec3(d*85.,1.3))*.6+noise(vec3(d*190.,4.1))*.4-.5;
  col*=1.+(1.-uSun)*.03*tooth+grain*.045;
@@ -116,6 +130,47 @@ void main(){
  vec4 B=vec4(0.);
  if(uTwin>.001)B=dial(frag,uC2,uR,1.,uTwinGrooves,1.,grain)*uTwin;
  vec4 col=A+B*(1.-A.a);
+ // The clock: 24 markers outside the face, one every 15 degrees, longer every three and six
+ // hours; a thin hand from the centre; a gold point travelling just inside the markers.
+ if(uClock>.001){
+  vec2 v=frag-uC;float rp=length(v)/uR;
+  float idx=fract(atan(v.x,v.y)/TAU)*24.;float k=mod(floor(idx+.5),24.);
+  float six=1.-step(.5,mod(k,6.)),three=1.-step(.5,mod(k,3.));
+  float r0=1.055,len=mix(mix(.06,.092,three),.14,six);
+  float px=uScale*clamp(uR/(400.*uScale),.7,1.25);
+  float w=mix(mix(1.,1.3,three),2.,six)*px;
+  float along=(idx-floor(idx+.5))/24.*TAU*rp*uR;
+  float aaR=1.1/uR;
+  float radial=smoothstep(r0-aaR,r0+aaR,rp)*(1.-smoothstep(r0+len-aaR,r0+len+aaR,rp));
+  float m=(1.-smoothstep(w-.7*uScale,w+.7*uScale,abs(along)))*radial*clamp(uIntro*25.-k,0.,1.);
+  float mt=k/24.;
+  float focus=uFocusAmt*step(uFocus0-.001,mt)*step(mt,uFocus1+.001);
+  // The hand leaves a short warmth on the markers it has just passed.
+  float trail=uHandAmt*exp(-fract(uHand-mt)/.05)*.55;
+  // Light gathered behind the focused hours: a soft warmth along the markers' track.
+  float ft=fract(atan(v.x,v.y)/TAU);
+  float mid=(uFocus0+uFocus1)*.5,span=(uFocus1-uFocus0)*.5+.022;
+  float inArc=1.-smoothstep(span*.55,span,abs(fract(ft-mid+.5)-.5));
+  float warm=uFocusAmt*uClock*inArc*exp(-abs(rp-(r0+len*.55))*uR/(26.*px))*.28;
+  col=vec4(uMarkGold*warm,warm)+col*(1.-warm);
+  float ma=m*uClock;
+  col=vec4(mix(uMark,uMarkGold,clamp(focus+trail,0.,1.))*ma,ma)+col*(1.-ma);
+  // The point's path: a fine arc on its track, fading behind it, so the time just passed shows.
+  float behindP=fract(uHand-ft);
+  float onTrack=1.-smoothstep(.35*px,1.1*px,abs(rp-1.028)*uR);
+  float tail=onTrack*exp(-behindP/.035)*(1.-smoothstep(.97,1.,behindP))*uPointAmt*uClock*.55;
+  col=vec4(uPoint*tail,tail)+col*(1.-tail);
+  vec2 hd=vec2(sin(uHand*TAU),cos(uHand*TAU));
+  float ah=dot(v,hd),perp=abs(v.x*hd.y-v.y*hd.x);
+  float hm=(1.-smoothstep(.2*uScale,1.25*uScale,perp))*smoothstep(-.12*uR,-.12*uR+uScale,ah)*(1.-smoothstep(.9*uR-uScale,.9*uR+uScale,ah));
+  float pivot=1.-smoothstep(2.6*uScale,3.8*uScale,length(v));
+  float ha2=max(hm,pivot)*uHandAmt*uClock;
+  col=vec4(uHandC*ha2,ha2)+col*(1.-ha2);
+  float pd=length(v-hd*uR*1.028);
+  float core=1.-smoothstep(3.2*px,4.4*px,pd);
+  float pa=clamp(core+exp(-pd/(10.*px))*.32*(1.-core),0.,1.)*uPointAmt*uClock;
+  col=vec4(uPoint*pa,pa)+col*(1.-pa);
+ }
  // A restrained halo hugging the primary dial, and a wide wash of its light over the stage.
  float r=length(frag-uC)/uR;float o=max(r-1.,0.);
  float ha=uHaloAmt*(exp(-o*12.)*.18+exp(-o*2.2)*.55)*smoothstep(.99,1.01,r);
@@ -150,7 +205,7 @@ export function createTimeDial(canvas:HTMLCanvasElement){
   gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   const u=(name:string)=>gl.getUniformLocation(program,name);
-  const names=['uC','uC2','uR','uIn','uGap','uRot','uSun','uFill','uGrooves','uGrooveAmt','uGrowth','uSweep','uSweepAmt','uSweepLen','uWin0','uWin1','uFreeze','uTwin','uTwinGrooves','uScale','uB','uP','uG','uV','uLight','uTone1','uTone2','uGold','uDim','uLine','uCore','uEdge','uSweepC','uHalo','uRoom','uHaloAmt','uRoomAmt'] as const;
+  const names=['uC','uC2','uR','uIn','uGap','uRot','uSun','uFill','uGrooves','uGrooveAmt','uGrowth','uSweep','uSweepAmt','uSweepLen','uWin0','uWin1','uFreeze','uTwin','uTwinGrooves','uScale','uB','uP','uG','uV','uLight','uTone1','uTone2','uGold','uDim','uLine','uCore','uEdge','uSweepC','uHalo','uRoom','uHaloAmt','uRoomAmt','uClock','uIntro','uHand','uHandAmt','uPointAmt','uFocus0','uFocus1','uFocusAmt','uShadeAmt','uShadeDir','uMark','uMarkGold','uHandC','uShadeC','uPoint'] as const;
   const loc=Object.fromEntries(names.map(name=>[name,u(name)])) as Record<typeof names[number],WebGLUniformLocation|null>;
   const unit=(c:readonly number[])=>[c[0]/255,c[1]/255,c[2]/255];
   // The surface is soft enough that 1.5x looks identical to 2x and costs less (as on the hero).
@@ -183,6 +238,11 @@ export function createTimeDial(canvas:HTMLCanvasElement){
       gl.uniform3fv(loc.uEdge,unit(f.edge));gl.uniform3fv(loc.uSweepC,unit(f.sweepColour));
       gl.uniform3fv(loc.uHalo,unit(f.halo));gl.uniform1f(loc.uHaloAmt,f.haloAmount);
       gl.uniform3fv(loc.uRoom,unit(f.room));gl.uniform1f(loc.uRoomAmt,f.roomAmount);
+      gl.uniform1f(loc.uClock,f.clock);gl.uniform1f(loc.uIntro,f.intro);gl.uniform1f(loc.uHand,f.hand);gl.uniform1f(loc.uHandAmt,f.handAmount);gl.uniform1f(loc.uPointAmt,f.pointAmount);
+      gl.uniform1f(loc.uFocus0,f.focusStart);gl.uniform1f(loc.uFocus1,f.focusEnd);gl.uniform1f(loc.uFocusAmt,f.focusAmount);
+      gl.uniform1f(loc.uShadeAmt,f.shadeAmount);gl.uniform2f(loc.uShadeDir,f.shadeDir[0],f.shadeDir[1]);
+      gl.uniform3fv(loc.uMark,unit(f.mark));gl.uniform3fv(loc.uMarkGold,unit(f.markGold));gl.uniform3fv(loc.uHandC,unit(f.handColour));
+      gl.uniform3fv(loc.uShadeC,unit(f.shadeColour));gl.uniform3fv(loc.uPoint,unit(f.pointColour));
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     },
     resize,
