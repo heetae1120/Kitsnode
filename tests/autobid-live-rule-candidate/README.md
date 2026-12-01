@@ -7,3 +7,5 @@
 `guard_candidate`는 실제 전송 권한이 아니다. 규칙과 동의 스냅샷이 현재 일치하는지 보여주는 후보로, 미래 실제 전송 원장이 각 전송의 트랜잭션에서 별도 검사해야 한다. 철회가 이미 네이버로 전송한 요청을 취소할 수 있는 것은 아니다.
 
 `bash tests/autobid-live-rule-candidate/run-isolated.sh`는 임시 PostgreSQL에서 기본 거부·권한·타 회원·조건 변조·revision 변경·연결 해제 후 철회·철회 경합을 시험한다. 실제 연결 해제 함수 본문을 사용하지만 실 탈퇴·연결 해제의 공통 잠금, event 보존·가명화, 모든 retry/Auth Admin 경로 및 기존 데이터 migration은 아직 연결되지 않았다. 지금 상태로 운영에 적용하지 않는다.
+
+`bash tests/autobid-live-rule-candidate/run-gotrue-postgrest.sh`는 일회용 GoTrue·PostgREST·PostgreSQL을 사용한다. 서버 후보에서 DB RPC 이름과 인자를 그대로 PostgREST로 호출하며 SQL 매핑 어댑터는 없다. 합성 회원의 list/view/accept/revoke, 타 회원 거부, 규칙 변경 후 이전 동의 불일치, 연결 해제 후 철회 및 세션 삭제 후 거부를 확인한다. 규칙의 시험 데이터는 DB에 직접 입력하므로 실제 규칙 생성·승인 경로를 검증한 것은 아니다.
