@@ -15,13 +15,13 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-
 
 // The client is injected: this review component has no production endpoint.
 // A token refresh or account change invalidates a response and its draft.
-export async function sendBoundConsent(client:Client,expectedUser:string,body:unknown):Promise<unknown>{
+export async function sendBoundConsent(client:Client,expectedUser:string,body:unknown,expectedToken?:string):Promise<{data:unknown;accessToken:string}>{
  const before=await client.getSession();
- if(!before?.accessToken||before.userId!==expectedUser)throw Error('session_changed');
+ if(!before?.accessToken||before.userId!==expectedUser||(expectedToken&&before.accessToken!==expectedToken))throw Error('session_changed');
  const data=await client.send(before.accessToken,body);
  const after=await client.getSession();
  if(after?.userId!==expectedUser||after.accessToken!==before.accessToken)throw Error('session_changed');
- return data;
+ return {data,accessToken:before.accessToken};
 }
 export function parseConsentView(value:unknown,scopeId:string):View|null{
  if(!value||typeof value!=='object')return null;
@@ -43,7 +43,7 @@ export function ConsentTerms({view}:{view:View}){
 // Review-only and unmounted. `enabled` is false by default and server-side
 // authorization and atomic terms checking are mandatory independently.
 export function AutobidLiveConsentCandidate({enabled=false,userId,scopeId,client}:{enabled?:boolean;userId:string;scopeId:string;client:Client}){
- const [loaded,setLoaded]=useState<{userId:string;view:View}|null>(null),[checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
+ const [loaded,setLoaded]=useState<{userId:string;accessToken:string;view:View}|null>(null),[checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState('');
  const generation=useRef(0),current=useRef({userId,scopeId});
  if(current.current.userId!==userId||current.current.scopeId!==scopeId){current.current={userId,scopeId};generation.current++;}
  const view=loaded?.userId===userId&&loaded.view.terms.scopeId===scopeId?loaded.view:null;
@@ -51,14 +51,14 @@ export function AutobidLiveConsentCandidate({enabled=false,userId,scopeId,client
  if(!enabled)return null;
  async function load(){
   const seq=++generation.current;setBusy(true);setLoaded(null);setChecked(false);
-  try{const result=await sendBoundConsent(client,userId,{action:'view',scopeId});if(seq!==generation.current)return;const next=parseConsentView(result,scopeId);if(!next)throw Error('invalid_response');setLoaded({userId,view:next});setNotice('조건을 확인해 주세요.');}
+  try{const result=await sendBoundConsent(client,userId,{action:'view',scopeId});if(seq!==generation.current)return;const next=parseConsentView(result.data,scopeId);if(!next)throw Error('invalid_response');setLoaded({userId,accessToken:result.accessToken,view:next});setNotice('조건을 확인해 주세요.');}
   catch{if(seq===generation.current){setLoaded(null);setNotice('조건을 확인하지 못했습니다. 다시 불러와 주세요.')}}finally{if(seq===generation.current)setBusy(false)}
  }
  async function change(action:'accept'|'revoke'){
   if(busy||(action==='accept'&&(!view||!checked)))return;
   const seq=++generation.current;setBusy(true);
   try{const body=consentRequest(action,scopeId,crypto.randomUUID(),view);
-   const result=await sendBoundConsent(client,userId,body);if(seq!==generation.current)return;if(!success(result))throw Error('invalid_response');setLoaded(null);setChecked(false);setNotice('요청을 처리했습니다. 현재 상태는 다시 확인해 주세요.');
+   const result=await sendBoundConsent(client,userId,body,action==='accept'?loaded?.accessToken:undefined);if(seq!==generation.current)return;if(!success(result.data))throw Error('invalid_response');setLoaded(null);setChecked(false);setNotice('요청을 처리했습니다. 현재 상태는 다시 확인해 주세요.');
   }catch{if(seq===generation.current){setLoaded(null);setChecked(false);setNotice('요청 결과를 확인하지 못했습니다. 조건과 상태를 다시 확인해 주세요.')}}finally{if(seq===generation.current)setBusy(false)}
  }
  return <StoreCard><h2>자동입찰 동의 검토</h2><p>검토용 초안입니다. 이 화면은 실제 입찰을 시작하지 않습니다.</p><StoreButton disabled={busy} onClick={()=>void load()}>조건 불러오기</StoreButton>
