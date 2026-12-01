@@ -1,18 +1,19 @@
 'use strict';
-// Renderer receives only four zero-argument functions. Every invocation must be
+// Renderer receives four narrowly scoped functions. Login credentials are
+// accepted only for an explicitly injected test-only broker. Every invocation must be
 // from the exact trusted window's main frame; session tokens stay in main.
 const INDEX='kitsadmin://ui/index.html';
-function installSessionIpc({enabled=false,ipcMain,webContents,lifecycle}={}){
+function installSessionIpc({enabled=false,ipcMain,webContents,lifecycle,loginWithCredentials}={}){
  if(enabled!==true)return ()=>{};
- if(!ipcMain||typeof ipcMain.handle!=='function'||typeof ipcMain.removeHandler!=='function'||!webContents||!['status','login','refresh','logout'].every(k=>typeof lifecycle?.[k]==='function'))throw Error('invalid_configuration');
+ if(!ipcMain||typeof ipcMain.handle!=='function'||typeof ipcMain.removeHandler!=='function'||!webContents||!['status','login','refresh','logout'].every(k=>typeof lifecycle?.[k]==='function')||(loginWithCredentials!==undefined&&typeof loginWithCredentials!=='function'))throw Error('invalid_configuration');
  let active=true;const channels=[];
  try {
   for(const action of ['status','login','refresh','logout']){
    const channel=`session:${action}`;
    ipcMain.handle(channel,async(event,...args)=>{
-    if(!active||args.length||event?.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
+    if(!active||((action==='login'&&loginWithCredentials)?args.length!==1:args.length!==0)||event?.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
     try{
-     const result=await lifecycle[action]();
+     const result=await (action==='login'&&loginWithCredentials?loginWithCredentials(args[0]):lifecycle[action]());
      if(!active||event.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
      // Do not forward arbitrary properties from the provider or lifecycle.
      if(action==='login'&&result?.status==='rejected'&&lifecycle.status().status==='signed_out')return {status:'rejected'};

@@ -5,6 +5,7 @@ const path = require('node:path');
 const {installAdvertiserBridge}=require('./advertiser-bridge.cjs');
 const {createSessionLifecycle}=require('./session-lifecycle.cjs');
 const {installSessionIpc}=require('./session-ipc.cjs');
+const {createCredentialBroker}=require('./credential-broker.cjs');
 const assets = Object.freeze({
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -26,16 +27,21 @@ function createHandler(read = readFile) {
 }
 function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBridge, isolatedSession} = {}) {
   if(isolatedBridge && isolatedSession) throw Error('invalid_configuration');
-  const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider:isolatedSession.provider,now:isolatedSession.now}) : null;
+  // The session preload always sends credential input on login. Never enable
+  // it with a provider-only mode that cannot consume that input.
+  if(isolatedSession&&typeof isolatedSession.providerFactory!=='function')throw Error('invalid_configuration');
+  const broker=isolatedSession?createCredentialBroker():null;
+  const provider=broker?isolatedSession.providerFactory({getCredentials:broker.consume}):null;
+  const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider,now:isolatedSession.now}) : null;
   protocol.registerSchemesAsPrivileged([{scheme:'kitsadmin', privileges:{standard:true, secure:true, supportFetchAPI:true}}]);
   app.enableSandbox();
   function makeWindow() {
     const win = new BrowserWindow({width:1180, height:800, minWidth:800, minHeight:600, show:false,
       webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
     if (isolatedSession) {
-      const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle});
+      const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle,...(broker?{loginWithCredentials:input=>broker.run(input,lifecycle.login)}:{})});
       let disposeBridge;try{disposeBridge=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport});}catch(error){disposeSession();throw error}
-      win.once('closed',()=>{disposeSession();disposeBridge();void lifecycle.logout();});
+      win.once('closed',()=>{disposeSession();disposeBridge();});
     }
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});
@@ -60,6 +66,22 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
     makeWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) makeWindow(); });
   }).catch(() => app.quit());
+  // A normal quit must wait for pending auth/remote revoke. Forced process
+  // termination or Windows shutdown may still bypass this handler entirely.
+  let quitting=false,quitAllowed=false;
+  const timeoutMs=isolatedSession?.shutdownTimeoutMs??10000;
+  if(!Number.isSafeInteger(timeoutMs)||timeoutMs<10||timeoutMs>30000)throw Error('invalid_configuration');
+  const deadline=async(promise)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),timeoutMs);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value)},()=>{clearTimeout(timer);resolve(null)})});
+  app.on('before-quit',event=>{
+    if(!lifecycle||quitAllowed)return;
+    event.preventDefault();if(quitting)return;quitting=true;
+    void (async()=>{
+      const result=await deadline(lifecycle.shutdown());
+      const revocation=result?.status==='signed_out'&&['confirmed','not_requested'].includes(result.revocation)?result.revocation:'unconfirmed';
+      const record=typeof isolatedSession.recordShutdown==='function'?await deadline(isolatedSession.recordShutdown({event:'session_shutdown',revocation})):null;
+      if(revocation==='unconfirmed'||(isolatedSession.recordShutdown&&record!==true))console.warn('관리자 세션 종료 또는 기록을 확인하지 못했습니다.');
+    })().catch(()=>console.warn('관리자 세션 종료 또는 기록을 확인하지 못했습니다.')).finally(()=>{quitAllowed=true;app.quit()});
+  });
   app.on('window-all-closed', () => app.quit());
 }
 module.exports = {install, createHandler, indexUrl};

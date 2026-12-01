@@ -2,7 +2,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 contextBridge.exposeInMainWorld('adminSession',Object.freeze({
  status:()=>ipcRenderer.invoke('session:status'),
- login:()=>ipcRenderer.invoke('session:login'),
+ login:credentials=>ipcRenderer.invoke('session:login',credentials),
  refresh:()=>ipcRenderer.invoke('session:refresh'),
  logout:()=>ipcRenderer.invoke('session:logout'),
 }));
