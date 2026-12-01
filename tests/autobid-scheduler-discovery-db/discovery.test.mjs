@@ -27,7 +27,7 @@ async function fixture({timeout=false,stopDuringWrite=false,changeRuleDuringWrit
 }
 
 
-async function page(slot,cursor=null,limit=100){return JSON.parse(await sql(`select public.kits_exec_discover_review(${slot},${cursor?`'${cursor}'`:'null'},${limit})::text`))}
+async function page(slot,cursor=null,limit=100){return JSON.parse(await sql(`begin isolation level repeatable read;select public.kits_exec_discover_review(${slot},${cursor?`'${cursor}'`:'null'},${limit})::text;commit`))}
 test('DB discovery applies consent, state, pending fence, bounds and deterministic cursor',async()=>{
  const fixtures=[];for(let i=0;i<5;i++)fixtures.push(await fixture());const outside=await fixture({outsideWindow:true});
  const sorted=fixtures.sort((a,b)=>a.scope.localeCompare(b.scope)),slot=sorted[0].expectedSlotMs;
@@ -36,18 +36,23 @@ test('DB discovery applies consent, state, pending fence, bounds and determinist
  await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[1].scope}';update kits_live_consent_candidate.consent set active=false where scope_id='${sorted[2].scope}'`);
  assert.ok(!(await page(slot)).items.some(x=>x.ruleId===outside.scope));
  const a=await page(slot,null,1);assert.deepEqual(a.items.map(x=>x.ruleId),[sorted[0].scope]);assert.ok(a.nextCursor);
+ const newcomer=await fixture();await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[3].scope}'`);
  const b=await page(slot,a.nextCursor,1);assert.deepEqual(b.items.map(x=>x.ruleId),[sorted[3].scope]);assert.ok(b.nextCursor);
  const c=await page(slot,b.nextCursor,1);assert.deepEqual(c.items.map(x=>x.ruleId),[sorted[4].scope]);if(c.nextCursor)assert.deepEqual((await page(slot,c.nextCursor,1)).items,[]);
- assert.equal(new Set([...a.items,...b.items,...c.items].map(x=>x.ruleId)).size,3);
+ assert.equal(new Set([...a.items,...b.items,...c.items].map(x=>x.ruleId)).size,3);assert.ok(![...a.items,...b.items,...c.items].some(x=>x.ruleId===newcomer.scope));
+ assert.deepEqual((await page(slot,null,1)).items,a.items);
+ await sql(`update kits_live_consent_candidate.core_state set running=true where scope_id='${sorted[3].scope}';update kits_live_consent_candidate.core_state set running=false where scope_id='${newcomer.scope}'`);
  await assert.rejects(page(slot,null,101));await assert.rejects(page(slot,'invalid',1));
  assert.equal(await sql("select has_function_privilege('anon','public.kits_exec_discover_review(bigint,text,integer)','execute') or has_function_privilege('authenticated','public.kits_exec_discover_review(bigint,text,integer)','execute') or has_function_privilege('service_role','public.kits_exec_discover_review(bigint,text,integer)','execute')"),'f');
+ await sql('delete from kits_exec_review.discovery_snapshot');
  const g=sorted[3];assert.ok(await sql(`select public.kits_exec_claim_review('${g.scope}','${randomUUID()}',0,'${randomUUID()}',${slot}) is not null`) === 't');
  assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope));
- for(const state of ['unconfirmed','paused']){await sql(`update kits_exec_review.attempt set state='${state}',slot_ms=${slot-600000} where scope_id='${g.scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope))}
- await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[4].scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
+ for(const state of ['unconfirmed','paused']){await sql('delete from kits_exec_review.discovery_snapshot');await sql(`update kits_exec_review.attempt set state='${state}',slot_ms=${slot-600000} where scope_id='${g.scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope))}
+ await sql('delete from kits_exec_review.discovery_snapshot');await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[4].scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
  // Hold a later product's row lock in a separate transaction. Discovery must
  // fail instead of returning a partial successful page, and its earlier writes
  // must roll back. Once released, the valid product is discoverable again.
+ await sql('delete from kits_exec_review.discovery_snapshot');
  await sql(`update kits_live_consent_candidate.core_state set running=true,last_observed_ms=null where scope_id='${sorted[0].scope}';update kits_live_consent_candidate.core_state set running=true where scope_id='${sorted[4].scope}'`);
  const lockQueries=[`select 1 from auth.users where id='${sorted[4].user}' for update`,`select 1 from kitsnode_ads_private.connections where id='${sorted[4].conn}' for update`,`select 1 from kits_live_consent_candidate.rule where id='${sorted[4].scope}' for update`,`select 1 from kits_live_consent_candidate.consent where scope_id='${sorted[4].scope}' for update`,`select 1 from kits_live_consent_candidate.core_state where scope_id='${sorted[4].scope}' for update`,`select pg_advisory_xact_lock(hashtextextended('${sorted[4].user}',0))`];
  for(const lockQuery of lockQueries){
@@ -63,12 +68,37 @@ test('DB discovery applies consent, state, pending fence, bounds and determinist
  }finally{client.stdin.write('rollback;\n\\q\n');client.stdin.end()}
  await new Promise(resolve=>client.once('exit',resolve));
  assert.ok((await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
+ await sql('delete from kits_exec_review.discovery_snapshot');
  await sql(`update kits_live_consent_candidate.core_state set last_observed_ms=null where scope_id='${sorted[0].scope}'`);
  }
+ await assert.rejects(sql(`select public.kits_exec_discover_review(${slot},null,1)`),e=>/snapshot_isolation_required/.test(e.stderr));
  await assert.rejects(page(slot-600000));await assert.rejects(page(slot+600000));
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+999}`);await assert.rejects(page(slot));
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+60000}`);await assert.rejects(page(slot));
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+600000}`);await assert.rejects(page(slot));
  // Simulate the database clock crossing the deadline while scanning.
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+1000};create or replace function kits_exec_review.discovery_test_now() returns timestamptz language plpgsql volatile as $$ declare t bigint;begin update kits_exec_review.discovery_test_time set ms=ms+30000 returning ms into t;return to_timestamp(t/1000.0);end $$`);await assert.rejects(page(slot));
+});
+
+test('owner change during capture fails the whole repeatable-read snapshot',async()=>{
+ const target=await sql('select id from kits_live_consent_candidate.rule order by id limit 1'),slot=Number(await sql('select slot_ms from kits_exec_review.discovery_snapshot limit 1'))||Number(await sql("select (floor(extract(epoch from clock_timestamp())/600)*600000)::bigint")),newOwner=randomUUID();
+ await sql(`delete from kits_exec_review.discovery_snapshot;update kits_exec_review.discovery_clock set last_ms=${slot};update kits_exec_review.discovery_test_time set ms=${slot+1000};create or replace function kits_exec_review.discovery_test_now() returns timestamptz language sql volatile as $$select to_timestamp(ms/1000.0) from kits_exec_review.discovery_test_time$$;insert into auth.users(id,aud) values('${newOwner}','authenticated')`);
+ let d=await sql("select pg_get_functiondef('kits_exec_review.discovery_lock_scope(uuid)'::regprocedure)");d=d.replace('IF own IS NULL THEN RETURN; END IF;',`IF own IS NULL THEN RETURN; END IF; IF p_scope='${target}'::uuid THEN PERFORM pg_advisory_xact_lock(42424242); END IF;`);await sql(d);
+ const client=spawn('psql',['-X','-qAt','-h',socket,'-p','56577','-d','postgres','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','pipe']});
+ const ready=new Promise((resolve,reject)=>{let text='';client.stdout.on('data',chunk=>{text+=chunk;if(text.includes('LOCK_READY'))resolve()});client.on('error',reject);client.on('exit',code=>reject(Error(`lock client exited ${code}`)))});
+ client.stdin.write('begin;select pg_advisory_xact_lock(42424242);\n\\echo LOCK_READY\n');await ready;
+ const pending=page(slot).then(value=>({value}),error=>({error}));
+ try{
+  let waiting=false;for(let i=0;i<50&&!waiting;i++){waiting=(await sql("select exists(select 1 from pg_stat_activity where wait_event='advisory' and query like '%kits_exec_discover_review%')"))==='t';if(!waiting)await new Promise(resolve=>setTimeout(resolve,20))}assert.ok(waiting);
+  await sql(`update kits_live_consent_candidate.rule set owner_id='${newOwner}',revision=revision+1 where id='${target}'`);
+ }finally{client.stdin.write('rollback;\n\\q\n');client.stdin.end()}
+ await new Promise(resolve=>client.once('exit',resolve));const result=await pending;assert.ok(result.error);assert.match(result.error.stderr,/could not serialize|discovery_scope_changed/);
+ assert.equal(await sql('select count(*) from kits_exec_review.discovery_snapshot'),'0');
+ assert.ok(!(await page(slot)).items.some(x=>x.ruleId===target));
+});
+
+test('capture beyond rule limit fails atomically without a snapshot',async()=>{
+ const slot=Number(await sql('select slot_ms from kits_exec_review.discovery_snapshot limit 1'));
+ await sql(`delete from kits_exec_review.discovery_snapshot;insert into kits_live_consent_candidate.rule(id,owner_id,connection_id,connection_revision,account,campaign,ad_group,product,min_bid,max_bid,max_change,windows,active) select gen_random_uuid(),r.owner_id,r.connection_id,r.connection_revision,r.account,r.campaign,r.ad_group,r.product,r.min_bid,r.max_bid,r.max_change,r.windows,r.active from (select * from kits_live_consent_candidate.rule limit 1) r cross join generate_series(1,1001)`);
+ await assert.rejects(page(slot),e=>/discovery_scan_limit/.test(e.stderr));assert.equal(await sql('select count(*) from kits_exec_review.discovery_snapshot'),'0');
 });
