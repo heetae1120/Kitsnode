@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync,spawn} from 'node:child_process';
+const s=process.env.LIVE_REVIEW_SOCKET;if(!s?.includes('/autobid-live-ledger.'))throw Error('isolated_database_required');
+const sql=q=>execFileSync('psql',['-X','-qAt','-h',s,'-p','56487','-d','postgres','-v','ON_ERROR_STOP=1','-c',q],{encoding:'utf8'}).trim();
+const o='aaaaaaaa-0000-4000-8000-000000000001',c='aaaaaaaa-0000-4000-8000-000000000002',r='dddddddd-0000-4000-8000-000000000003';
+const call=(x={})=>`select kits_autobid_live_candidate.store_observed_bid('${r}',${x.revision??1},${x.controlGeneration??'(select generation from kits_autobid_live_candidate.control where id)'},${x.ruleGeneration??`(select generation from kits_autobid_live_candidate.rule where id='${r}')`},'${c}',${x.connectionRevision??1},'${x.customer??'456'}','${x.campaign??'cmp-2'}','${x.group??'grp-2'}','${x.product??'nad-99'}',${x.bid??600},${x.time??'clock_timestamp()'})`;
+test('service-only observation binds active authority, target, revision and freshness atomically',()=>{
+ sql(`update kits_autobid_live_candidate.control set enabled=true where id;insert into kits_autobid_live_candidate.rule(id,owner_id,connection_id,customer_id,connection_revision,campaign_id,group_id,product_id,revision,enabled,max_bid,max_change) values('${r}','${o}','${c}','456',1,'cmp-2','grp-2','nad-99',1,true,1000,100);insert into kits_autobid_live_candidate.assignment values('${r}','${o}',true);insert into kits_autobid_live_candidate.live_authorization(rule_id,owner_id,rule_revision,connection_id,product_id,policy_version,evidence_id,active,accepted_at,single_writer_agreement) values('${r}','${o}',1,'${c}','nad-99','live-bid-v1','dddddddd-0000-4000-8000-000000000006',true,clock_timestamp(),true)`);
+ assert.equal(sql(`select has_function_privilege('anon','kits_autobid_live_candidate.store_observed_bid(uuid,bigint,bigint,bigint,uuid,bigint,text,text,text,text,integer,timestamptz)','EXECUTE')`),'f');
+ for(const input of [{revision:2},{connectionRevision:2},{customer:'457'},{campaign:'cmp-9'},{group:'grp-9'},{product:'nad-9'},{bid:605},{time:"clock_timestamp()-interval '31 seconds'"},{time:"clock_timestamp()+interval '1 second'"}])assert.equal(sql(call(input)),'f');
+ assert.equal(sql('begin;update kits_autobid_live_candidate.control set enabled=false where id;'+call()+';rollback'),'f');
+ const allowedControlGeneration=sql('select generation from kits_autobid_live_candidate.control where id');
+ const allowedRuleGeneration=sql(`select generation from kits_autobid_live_candidate.rule where id='${r}'`);
+ assert.equal(sql('set role service_role;'+call({controlGeneration:allowedControlGeneration,ruleGeneration:allowedRuleGeneration})),'t');
+ assert.equal(sql(`select rule_revision::text||':'||campaign_id||':'||group_id from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`),'1:cmp-2:grp-2');
+ assert.equal(sql(`select control_generation=(select generation from kits_autobid_live_candidate.control where id) and rule_generation=(select generation from kits_autobid_live_candidate.rule where id='${r}') from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`),'t');
+ const controlGeneration=sql('select generation from kits_autobid_live_candidate.control where id');
+ const ruleGeneration=sql(`select generation from kits_autobid_live_candidate.rule where id='${r}'`);
+ assert.equal(sql(`begin;update kits_autobid_live_candidate.control set enabled=false where id;update kits_autobid_live_candidate.control set enabled=true where id;${call({controlGeneration,ruleGeneration})};rollback`),'f');
+ assert.equal(sql(`begin;update kits_autobid_live_candidate.rule set enabled=false where id='${r}';update kits_autobid_live_candidate.rule set enabled=true where id='${r}';${call({controlGeneration,ruleGeneration})};rollback`),'f');
+ const earlier=sql(`select quote_literal(observed_at-interval '1 millisecond') from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`);
+ assert.equal(sql(call({bid:700,time:`${earlier}::timestamptz`})),'f');
+ assert.equal(sql(`select bid from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`),'600');
+ assert.equal(sql(`begin;update kits_autobid_live_candidate.rule set group_id='grp-3',revision=revision+1 where id='${r}';${call()};rollback`),'f');
+});
+test('stop and resume racing an observation rejects its pre-stop generations',async()=>{
+ const controlGeneration=sql('select generation from kits_autobid_live_candidate.control where id');
+ const ruleGeneration=sql(`select generation from kits_autobid_live_candidate.rule where id='${r}'`);
+ const q=`begin;update kits_autobid_live_candidate.control set enabled=false where id;update kits_autobid_live_candidate.control set enabled=true where id;select pg_sleep(1);commit`;
+ const p=spawn('psql',['-X','-qAt','-h',s,'-p','56487','-d','postgres','-v','ON_ERROR_STOP=1','-c',q],{stdio:'ignore'});
+ const exited=new Promise((resolve,reject)=>{p.on('error',reject);p.on('exit',code=>code===0?resolve():reject(Error('toggle_failed')))});
+ await new Promise(resolve=>setTimeout(resolve,200));
+ assert.equal(sql(call({controlGeneration,ruleGeneration})),'f');
+ await exited;
+ assert.equal(sql(`select bid from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`),'600');
+});
+test('concurrent rule edit cannot store an observation for its old revision',async()=>{
+ const q=`begin;update kits_autobid_live_candidate.rule set group_id='grp-3',revision=revision+1 where id='${r}';select pg_sleep(1);commit`;
+ const p=spawn('psql',['-X','-qAt','-h',s,'-p','56487','-d','postgres','-v','ON_ERROR_STOP=1','-c',q],{stdio:'ignore'});
+ const exited=new Promise((resolve,reject)=>{p.on('error',reject);p.on('exit',code=>code===0?resolve():reject(Error('edit_failed')))});
+ await new Promise(resolve=>setTimeout(resolve,200));
+ assert.equal(sql(call()),'f');
+ await exited;
+ assert.equal(sql(`select bid from kits_autobid_live_candidate.observed_bid where rule_id='${r}'`),'600');
+});
