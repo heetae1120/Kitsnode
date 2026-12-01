@@ -87,3 +87,12 @@ test('only explicit isolated injection enables preload and unregisters bridge on
   assert.equal(recorded.options.webPreferences.sandbox,true);assert.equal(recorded.options.webPreferences.contextIsolation,true);
   assert.equal(handlers.size,2);events.closed();assert.equal(handlers.size,0);
 });
+
+test('isolated lifecycle opt-in wires session and advertiser IPC and releases both on close', async()=>{
+ const handlers=new Map(),events={},recorded={};
+ class Window {constructor(options){recorded.options=options;this.webContents={mainFrame:{url:'kitsadmin://ui/index.html'},isDestroyed:()=>false,setWindowOpenHandler(){},on(){}}}once(n,f){events[n]=f}loadURL(){return Promise.resolve()}show(){}destroy(){}static getAllWindows(){return []}}
+ const app={enableSandbox(){},whenReady:()=>Promise.resolve(),on(){},quit(){}};const protocol={registerSchemesAsPrivileged(){},handle(){}};const defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}};const ipcMain={handle:(n,f)=>handlers.set(n,f),removeHandler:n=>handlers.delete(n)};
+ const provider={signIn:async()=>null,renew:async()=>null,revoke:async()=>true};
+ install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedSession:{provider,transport:async()=>null}});await new Promise(resolve=>setImmediate(resolve));
+ assert.match(recorded.options.webPreferences.preload,/session-preload\.cjs$/);assert.equal(recorded.options.webPreferences.sandbox,true);assert.equal(handlers.size,6);events.closed();assert.equal(handlers.size,0);
+});

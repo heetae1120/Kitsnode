@@ -3,6 +3,8 @@
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const {installAdvertiserBridge}=require('./advertiser-bridge.cjs');
+const {createSessionLifecycle}=require('./session-lifecycle.cjs');
+const {installSessionIpc}=require('./session-ipc.cjs');
 const assets = Object.freeze({
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -22,12 +24,19 @@ function createHandler(read = readFile) {
     } catch { return new Response(null, {status: 500}); }
   };
 }
-function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBridge} = {}) {
+function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBridge, isolatedSession} = {}) {
+  if(isolatedBridge && isolatedSession) throw Error('invalid_configuration');
+  const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider:isolatedSession.provider,now:isolatedSession.now}) : null;
   protocol.registerSchemesAsPrivileged([{scheme:'kitsadmin', privileges:{standard:true, secure:true, supportFetchAPI:true}}]);
   app.enableSandbox();
   function makeWindow() {
     const win = new BrowserWindow({width:1180, height:800, minWidth:800, minHeight:600, show:false,
-      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
+      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
+    if (isolatedSession) {
+      const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle});
+      let disposeBridge;try{disposeBridge=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,transport:isolatedSession.transport});}catch(error){disposeSession();throw error}
+      win.once('closed',()=>{disposeSession();disposeBridge();void lifecycle.logout();});
+    }
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,transport:isolatedBridge.transport});
       win.once('closed',dispose);
