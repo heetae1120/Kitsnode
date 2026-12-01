@@ -1,0 +1,20 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {randomUUID} from 'node:crypto';
+const socket=process.env.REQUEST_MIGRATION_SOCKET;if(!socket?.includes('/request-migration-db.'))throw Error('isolated_database_required');
+const run=promisify(execFile),sql=async q=>(await run('psql',['-X','-qAt','-h',socket,'-p','56604','-d','postgres','-v','ON_ERROR_STOP=1','-c',q],{timeout:10000})).stdout.trim(),json=async q=>JSON.parse(await sql(q));
+const admin=randomUUID(),owner=randomUUID(),emptyOwner=randomUUID(),sid=randomUUID(),conn=randomUUID(),emptyConn=randomUUID(),operation=randomUUID(),ops=`ARRAY['${admin}']::uuid[]`,pref={days:[0],startMinute:540,endMinute:1080,minBid:100,maxBid:500,dailyBudget:30000,notes:'합성'};
+test('combined review migration stays inaccessible and demonstrates withdrawal dependency',{timeout:30000},async()=>{
+ await sql(`insert into auth.users(id,aud) values('${admin}','authenticated'),('${owner}','authenticated'),('${emptyOwner}','authenticated');insert into auth.sessions values('${sid}','${admin}',now()+interval '1 day');insert into kitsnode_member_private.protected_admin_subjects(subject_id) values('${admin}');update kitsnode_member_private.protected_admin_registry_state set ready=true;insert into kitsnode_ads_private.connections(id,user_id,status,revision,ad_account_id) values('${conn}','${owner}','read_connected',1,'123456'),('${emptyConn}','${emptyOwner}','read_connected',1,'987654')`);
+ for(const [role,signature] of [['anon','public.kits_advertiser_accounts_list_candidate(uuid,uuid,uuid[],uuid,integer)'],['authenticated','public.kits_advertiser_request_read_candidate(uuid,uuid,uuid[],uuid)'],['service_role','public.kits_advertiser_request_save_candidate(uuid,uuid,uuid[],uuid,uuid,bigint,jsonb)']])assert.equal(await sql(`select has_function_privilege('${role}','${signature}','execute')`),'f');
+ for(const role of ['anon','authenticated','service_role'])assert.equal(await sql(`select has_table_privilege('${role}','kits_advertiser_request_review.preference','SELECT')`),'f');
+ assert.equal((await json(`select public.kits_advertiser_accounts_list_candidate('${admin}','${sid}',${ops},null,10)`)).ok,false);
+ assert.equal((await json(`select public.kits_advertiser_request_read_candidate('${admin}','${sid}',${ops},'${conn}')`)).ok,false);
+ assert.equal((await json(`select public.kits_advertiser_request_save_candidate('${admin}','${sid}',${ops},'${conn}','${operation}',0,'${JSON.stringify(pref)}'::jsonb)`)).ok,false);
+ assert.equal(await sql('select count(*) from kits_advertiser_request_review.preference'),'0');
+ // Real repository cleanup body against synthetic fixtures: without new request
+ // records, the current withdrawal cleanup can remove the connection.
+ await sql(`insert into kitsnode_member_private.deletion_access_blocks values('${emptyOwner}','${emptyOwner}')`);assert.equal(await sql(`select kitsnode_member_private.cleanup_customer_ads_direct('${emptyOwner}','${emptyOwner}')`),'cleaned');assert.equal(await sql(`select count(*) from kitsnode_ads_private.connections where id='${emptyConn}'`),'0');
+ // Fixture-only direct insertion models a future enabled deployment. Until the
+ // unresolved retention/withdrawal contract is implemented the existing cleanup
+ // must fail atomically rather than silently delete or retain untracked data.
+ await sql(`insert into kits_advertiser_request_review.preference(connection_id,revision,preferences) values('${conn}',1,'${JSON.stringify(pref)}'::jsonb);insert into kitsnode_member_private.deletion_access_blocks values('${owner}','${owner}')`);await assert.rejects(sql(`select kitsnode_member_private.cleanup_customer_ads_direct('${owner}','${owner}')`));assert.equal(await sql(`select count(*) from kitsnode_ads_private.connections where id='${conn}'`),'1');assert.equal(await sql(`select count(*) from kits_advertiser_request_review.preference where connection_id='${conn}'`),'1');
+});
