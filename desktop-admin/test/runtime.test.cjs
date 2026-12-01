@@ -1,0 +1,46 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {install, createHandler, indexUrl} = require('../runtime.cjs');
+
+test('serves only the explicit local asset allowlist and sets restrictive CSP', async () => {
+  const reads = [];
+  const handler = createHandler(async path => { reads.push(path); return Buffer.from('ok'); });
+  const good = await handler({url:indexUrl, method:'GET'});
+  assert.equal(good.status,200);
+  assert.match(good.headers.get('content-security-policy'), /connect-src 'none'/);
+  for (const url of ['https://ui/index.html','kitsadmin://evil/index.html','kitsadmin://ui/secret','kitsadmin://ui/index.html?x=1','kitsadmin://user@ui/index.html']) {
+    assert.equal((await handler({url,method:'GET'})).status,404);
+  }
+  assert.equal((await handler({url:indexUrl,method:'POST'})).status,404);
+  assert.equal(reads.length,1);
+});
+
+test('opens one sandboxed local window and denies navigation, webviews and requests', async () => {
+  const callbacks = {}, recorded = {appEvents:{}, contentEvents:{}, session:{}};
+  let windowInstance;
+  class BrowserWindow {
+    constructor(options) { recorded.options = options; windowInstance = this; this.webContents = {
+      setWindowOpenHandler:fn => recorded.open = fn,
+      on:(name,fn) => {recorded.contentEvents[name] = fn;},
+    }; }
+    once(name,fn) { callbacks[name] = fn; }
+    show() { recorded.shown = true; }
+    destroy() { recorded.destroyed = true; }
+    loadURL(url) { recorded.url = url; return Promise.resolve(); }
+    static getAllWindows() { return [windowInstance]; }
+  }
+  const app = {enableSandbox:() => {recorded.sandbox = true;}, whenReady:() => Promise.resolve(), on:(name,fn) => {recorded.appEvents[name]=fn;}, quit:() => {recorded.quit=true;}};
+  const protocol = {registerSchemesAsPrivileged:value => {recorded.scheme=value;},handle:(name,fn)=>{recorded.handler=[name,fn];}};
+  const defaultSession = {setPermissionRequestHandler:fn=>{recorded.session.permission=fn;},setPermissionCheckHandler:fn=>{recorded.session.check=fn;},webRequest:{onBeforeRequest:fn=>{recorded.session.request=fn;}}};
+  install({app,BrowserWindow,protocol,session:{defaultSession}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(recorded.sandbox,true);
+  assert.deepEqual(recorded.options.webPreferences,{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false});
+  assert.equal(recorded.url,indexUrl); assert.deepEqual(recorded.open(),{action:'deny'});
+  let prevented=0; recorded.contentEvents['will-navigate']({preventDefault:()=>prevented++}); recorded.contentEvents['will-attach-webview']({preventDefault:()=>prevented++}); assert.equal(prevented,2);
+  let allowed; recorded.session.permission(null,'notifications',result=>{allowed=result;}); assert.equal(allowed,false); assert.equal(recorded.session.check(),false);
+  for(const [url,cancel] of [[indexUrl,false],['https://example.com',true],['file:///etc/passwd',true],['kitsadmin://ui/secret',true]]){let result;recorded.session.request({url},x=>result=x);assert.equal(result.cancel,cancel)}
+  callbacks['ready-to-show'](); assert.equal(recorded.shown,true);
+  recorded.appEvents['window-all-closed'](); assert.equal(recorded.quit,true);
+});
