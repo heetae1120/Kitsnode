@@ -28,3 +28,10 @@ test('an adapter that returns an ambiguous result is not treated as accepted or 
  const f=fixture();let sends=0;f.deps.adapterFor=async()=>({changeAndVerify:async()=>{sends++;return {status:'unconfirmed',reason:'timeout',retry:'disabled'}}});
  const app=createAutobidCoreAssembly(f.deps);assert.equal((await app.execute({ruleId,slotId,ruleVersion:1})).status,'unconfirmed');assert.equal((await app.execute({ruleId,slotId,ruleVersion:1})).status,'skipped');assert.equal(sends,1);
 });
+test('intent revoked after final core check cannot cross the adapter write boundary',async()=>{
+ const f=fixture();let gets=0,puts=0;
+ const fetcher=async(_url,opts)=>{if(opts.method==='PUT')puts++;else gets++;return new Response(JSON.stringify({customerId:'123',nccAdId:'nad-1',nccAdgroupId:'grp-1',type:'SHOPPING_PRODUCT_AD',adAttr:{bidAmt:600,useGroupBidAmt:false}}),{status:200,headers:{'content-type':'application/json'}})};
+ f.deps.adapterFor=async()=>createNaverProductBidAdapter({enabled:true,apiKey:'synthetic',secretKey:'synthetic',customerId:'123',fetcher,now:()=>now,verifyIntent:async()=>false});
+ const r=await createAutobidCoreAssembly(f.deps).execute({ruleId,slotId,ruleVersion:1});
+ assert.equal(r.status,'unconfirmed');assert.equal(gets,1);assert.equal(puts,0);assert.equal(f.done.status,'unconfirmed');
+});
