@@ -1,0 +1,28 @@
+DO $$
+DECLARE u uuid:='11111111-1111-4111-8111-111111111111';v uuid:='22222222-2222-4222-8222-222222222222';sess uuid:='33333333-3333-4333-8333-333333333333';conn uuid:='44444444-4444-4444-8444-444444444444';rid uuid:='55555555-5555-4555-8555-555555555555';op uuid:=gen_random_uuid();t jsonb;res jsonb;w jsonb:='[{"day":0,"startMinute":0,"endMinute":1440,"pcRank":1,"mobileRank":2,"maxBid":900}]';pv text:='autobid-live-draft-v2';ph text:='f652e2edc24bfdd5c3ade674e7a91a14cedf692a7e44a0049f48bffdaeb8450c';
+BEGIN
+ IF kits_live_consent_candidate.valid_windows('{}'::jsonb,50,1000) OR kits_live_consent_candidate.valid_windows('[{"day":0,"startMinute":0,"endMinute":60,"pcRank":1,"mobileRank":1,"maxBid":50},{"day":0,"startMinute":30,"endMinute":120,"pcRank":1,"mobileRank":1,"maxBid":50}]'::jsonb,50,1000) OR kits_live_consent_candidate.valid_windows('[{"day":0,"startMinute":0,"endMinute":60,"pcRank":1,"mobileRank":1,"maxBid":55}]'::jsonb,50,1000) THEN RAISE EXCEPTION 'invalid_window_accepted'; END IF;
+ IF has_function_privilege('anon','public.kits_autobid_live_consent_change_candidate(uuid,uuid,uuid,text,uuid,jsonb,text,text)','execute') OR has_function_privilege('authenticated','public.kits_autobid_live_consent_view_candidate(uuid,uuid,uuid)','execute') OR NOT has_function_privilege('service_role','public.kits_autobid_live_consent_change_candidate(uuid,uuid,uuid,text,uuid,jsonb,text,text)','execute') THEN RAISE EXCEPTION 'privileges';END IF;
+ INSERT INTO auth.users(id,aud) VALUES(u,'authenticated'),(v,'authenticated');INSERT INTO auth.sessions(id,user_id) VALUES(sess,u);
+ INSERT INTO kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) VALUES(conn,u,'read_connected',1,'123');
+ INSERT INTO kits_live_consent_candidate.rule(id,owner_id,connection_id,connection_revision,account,campaign,ad_group,product,min_bid,max_bid,max_change,windows) VALUES(rid,u,conn,1,'123','cmp-fixture','grp-fixture','nad-fixture',50,1000,10,w);
+ IF (public.kits_autobid_live_consent_list_candidate(u,sess)->'scopes')<>'[]'::jsonb OR public.kits_autobid_live_consent_view_candidate(u,sess,rid) IS NOT NULL THEN RAISE EXCEPTION 'default_off'; END IF;
+ UPDATE kits_live_consent_candidate.control SET enabled=true; IF (public.kits_autobid_live_consent_list_candidate(u,sess)->'scopes')<>'[]'::jsonb THEN RAISE EXCEPTION 'inactive_rule_listed'; END IF;
+ UPDATE kits_live_consent_candidate.rule SET active=true,revision=revision+1 WHERE id=rid;
+ BEGIN UPDATE kits_live_consent_candidate.rule SET max_change=20 WHERE id=rid; RAISE EXCEPTION 'missing_revision_accepted'; EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'revision_required' THEN RAISE; END IF; END;
+ IF jsonb_array_length(public.kits_autobid_live_consent_list_candidate(u,sess)->'scopes')<>1 OR public.kits_autobid_live_consent_view_candidate(v,sess,rid) IS NOT NULL THEN RAISE EXCEPTION 'ownership'; END IF;
+ t:=public.kits_autobid_live_consent_view_candidate(u,sess,rid)->'terms'; IF t->>'product'<>'nad-fixture' THEN RAISE EXCEPTION 'wrong_terms';END IF;
+ IF public.kits_autobid_live_consent_change_candidate(u,sess,rid,'accept',op,jsonb_set(t,'{maxBid}','900'),pv,ph) IS NOT NULL THEN RAISE EXCEPTION 'modified_terms_accepted';END IF;
+ res:=public.kits_autobid_live_consent_change_candidate(u,sess,rid,'accept',op,t,pv,ph);IF res->>'ok'<>'true' OR res->>'execution'<>'disabled' THEN RAISE EXCEPTION 'accept';END IF;
+ IF (SELECT terms FROM kits_live_consent_candidate.event WHERE operation_id=op) IS DISTINCT FROM t OR NOT public.kits_autobid_live_consent_guard_candidate(rid,1) THEN RAISE EXCEPTION 'missing_terms';END IF;
+ UPDATE kits_live_consent_candidate.consent SET policy_version='old-policy' WHERE scope_id=rid; IF public.kits_autobid_live_consent_guard_candidate(rid,1) THEN RAISE EXCEPTION 'obsolete_policy_accepted'; END IF;
+ UPDATE kits_live_consent_candidate.consent SET policy_version=pv,policy_hash=repeat('0',64) WHERE scope_id=rid; IF public.kits_autobid_live_consent_guard_candidate(rid,1) THEN RAISE EXCEPTION 'obsolete_hash_accepted'; END IF;
+ UPDATE kits_live_consent_candidate.consent SET policy_hash=ph WHERE scope_id=rid; IF NOT public.kits_autobid_live_consent_guard_candidate(rid,1) THEN RAISE EXCEPTION 'current_policy_denied'; END IF;
+ UPDATE kits_live_consent_candidate.rule SET max_change=20,revision=revision+1 WHERE id=rid;
+ IF public.kits_autobid_live_consent_change_candidate(u,sess,rid,'accept',gen_random_uuid(),t,pv,ph) IS NOT NULL OR public.kits_autobid_live_consent_guard_candidate(rid,1) OR public.kits_autobid_live_consent_guard_candidate(rid,2) THEN RAISE EXCEPTION 'stale_terms_accepted';END IF;
+ UPDATE kits_live_consent_candidate.control SET enabled=false; UPDATE kits_live_consent_candidate.rule SET active=false,revision=revision+1 WHERE id=rid; UPDATE kitsnode_ads_private.connections SET status='disconnected' WHERE id=conn;
+ IF jsonb_array_length(public.kits_autobid_live_consent_list_candidate(u,sess)->'scopes')<>1 THEN RAISE EXCEPTION 'revoke_scope_missing'; END IF;
+ res:=public.kits_autobid_live_consent_change_candidate(u,sess,rid,'revoke',gen_random_uuid(),NULL,pv,ph); IF res->>'ok'<>'true' OR (SELECT active FROM kits_live_consent_candidate.consent WHERE scope_id=rid) THEN RAISE EXCEPTION 'revoke';END IF;
+ res:=public.kits_autobid_live_consent_change_candidate(u,sess,rid,'accept',op,t,pv,ph); IF res->>'replayed'<>'true' OR (SELECT active FROM kits_live_consent_candidate.consent WHERE scope_id=rid) THEN RAISE EXCEPTION 'old_replay';END IF;
+ UPDATE auth.sessions SET not_after=clock_timestamp()-interval '1 second' WHERE id=sess; IF public.kits_autobid_live_consent_list_candidate(u,sess) IS NOT NULL THEN RAISE EXCEPTION 'expired_session';END IF;
+END $$;
