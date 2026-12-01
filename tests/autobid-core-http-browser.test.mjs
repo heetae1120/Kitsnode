@@ -15,7 +15,7 @@ async function setup(t,{holdView,failView=false,stopFlight=false,malformedStop=f
  const ok={ok:true,mode:'review',execution:'disabled'};
  const authorized=a=>a.actor.id===owner&&a.actor.sessionId===sid&&a.productId===productId;
  const store={
-  view:async a=>{calls.push(['view',a]);if(holdView)await holdView();if(failView||!authorized(a))return null;return {...ok,product,rule,controlVersion:7,status:'stopped',canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'모의 판단'}}},
+  view:async a=>{calls.push(['view',a]);if(holdView)await holdView();if(failView||!authorized(a))return null;return {...ok,product,rule,controlVersion:7,status:'stopped',running:false,inFlight:false,canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'모의 판단',afterStop:false,attemptRuleRevision:4,attemptControlVersion:7,attemptProduct:'시험 상품',matchesCurrentRule:true}}},
   save:async a=>{calls.push(['save',a]);if(!authorized(a)||a.expectedRevision!==rule.revision)return null;rule={...a.rule,revision:rule.revision+1};return ok},
   stop:async a=>{calls.push(['stop',a]);return authorized(a)?{...ok,...(malformedStop?{}:{inFlight:stopFlight})}:null}
  };

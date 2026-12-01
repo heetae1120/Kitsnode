@@ -8,8 +8,8 @@ const amount=v=>Number.isSafeInteger(v)&&v>=50&&v<=100000&&v%10===0;
 const change=v=>Number.isSafeInteger(v)&&v>=10&&v<=100000&&v%10===0;
 const name=v=>typeof v==='string'&&v.trim().length>0&&v.length<=100&&!/[\u0000-\u001f\u007f]/.test(v);
 const ruleOK=r=>exact(r,['revision','minBid','maxBid','maxChange','windows'])&&revision(r.revision)&&amount(r.minBid)&&amount(r.maxBid)&&r.minBid<=r.maxBid&&change(r.maxChange)&&validTimeWindows(r.windows,r.minBid,r.maxBid);
-const resultOK=x=>x===null||(exact(x,['at','currentBid','proposedBid','outcome','reason'])&&Number.isSafeInteger(x.at)&&x.at>=0&&x.at<=8640000000000000&&(x.currentBid===null||amount(x.currentBid))&&(x.proposedBid===null||amount(x.proposedBid))&&['calculated','blocked','uncertain'].includes(x.outcome)&&typeof x.reason==='string'&&x.reason.length<=300&&!/[\u0000-\u001f\u007f]/.test(x.reason));
-const dashboardOK=(d,id)=>d&&d.ok===true&&d.mode==='review'&&d.execution==='disabled'&&d.canStart===false&&revision(d.controlVersion)&&['stopped','attention'].includes(d.status)&&exact(d.product,['id','account','campaign','group','product'])&&d.product.id===id&&[d.product.account,d.product.campaign,d.product.group,d.product.product].every(name)&&ruleOK(d.rule)&&resultOK(d.result);
+const resultOK=x=>x===null||(exact(x,['at','currentBid','proposedBid','outcome','reason','afterStop','attemptRuleRevision','attemptControlVersion','attemptProduct','matchesCurrentRule'])&&Number.isSafeInteger(x.at)&&x.at>=0&&x.at<=8640000000000000&&(x.currentBid===null||amount(x.currentBid))&&(x.proposedBid===null||amount(x.proposedBid))&&['calculated','blocked','uncertain','applied'].includes(x.outcome)&&typeof x.reason==='string'&&x.reason.length<=300&&!/[\u0000-\u001f\u007f]/.test(x.reason)&&(x.afterStop===null||typeof x.afterStop==='boolean')&&revision(x.attemptRuleRevision)&&revision(x.attemptControlVersion)&&name(x.attemptProduct)&&typeof x.matchesCurrentRule==='boolean');
+const dashboardOK=(d,id)=>d&&d.ok===true&&d.mode==='review'&&d.execution==='disabled'&&d.canStart===false&&revision(d.controlVersion)&&typeof d.running==='boolean'&&typeof d.inFlight==='boolean'&&['stopped','running','attention'].includes(d.status)&&(d.status==='running')===d.running&&(!d.inFlight||d.status!=='stopped')&&exact(d.product,['id','account','campaign','group','product'])&&d.product.id===id&&[d.product.account,d.product.campaign,d.product.group,d.product.product].every(name)&&ruleOK(d.rule)&&resultOK(d.result);
 const responseOK=d=>d?.ok===true&&d.mode==='review'&&d.execution==='disabled';
 
 /**
@@ -47,7 +47,7 @@ export function createAutobidCoreHttp({enabled=false,origin,verifySession,allowR
     const d=await store.view({actor:{id:actor.id,sessionId:actor.sessionId},productId:b.productId});
     if(!dashboardOK(d,b.productId))return reply(409,{ok:false});
     const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId)return reply(401,{ok:false});
-    return reply(200,{ok:true,mode:'review',execution:'disabled',product:d.product,rule:d.rule,controlVersion:d.controlVersion,status:d.status,canStart:false,result:d.result});
+    return reply(200,{ok:true,mode:'review',execution:'disabled',product:d.product,rule:d.rule,controlVersion:d.controlVersion,status:d.status,running:d.running,inFlight:d.inFlight,canStart:false,result:d.result});
    }
    const identity={actor:{id:actor.id,sessionId:actor.sessionId},productId:b.productId,operationId:b.operationId};
    const d=save?await store.save({...identity,expectedRevision:b.expectedRevision,rule:b.rule}):await store.stop(identity);

@@ -7,7 +7,7 @@ const rule={revision:4,minBid:50,maxBid:1000,maxChange:100,windows:[{day:0,start
 const calls:unknown[]=[];let token='one';let finishStart:(x:unknown)=>void=()=>{};
 const client={getSession:async()=>({userId:'member',accessToken:token}),request:async(_token:string,body:unknown)=>{
  calls.push(body);const action=(body as {action:string}).action;
- if(action==='view')return {ok:true,mode:'review',execution:'disabled',product,rule,controlVersion:9,status:'stopped',canStart:true,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:''}};
+ if(action==='view')return {ok:true,mode:'review',execution:'disabled',product,rule,controlVersion:9,status:'stopped',running:false,inFlight:false,canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'',afterStop:false,attemptRuleRevision:1,attemptControlVersion:8,attemptProduct:'상품 A',matchesCurrentRule:true}};
  if(action==='start')return await new Promise(resolve=>{finishStart=resolve});
  if(action==='stop')return {ok:true,mode:'review',execution:'disabled',inFlight:true};
  return {ok:true,mode:'review',execution:'disabled'};
