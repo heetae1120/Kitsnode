@@ -44,3 +44,25 @@ test('opens one sandboxed local window and denies navigation, webviews and reque
   callbacks['ready-to-show'](); assert.equal(recorded.shown,true);
   recorded.appEvents['window-all-closed'](); assert.equal(recorded.quit,true);
 });
+
+test('quits when Electron initialization fails and destroys a window whose local page cannot load', async () => {
+  let quit = 0;
+  const badApp = {enableSandbox(){},whenReady:()=>Promise.reject(Error('initialization failed')),on(){},quit(){quit++}};
+  install({app:badApp,protocol:{registerSchemesAsPrivileged(){}},BrowserWindow:class{},session:{}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(quit,1);
+  let destroyed=0;
+  class Window {
+    constructor(){this.webContents={setWindowOpenHandler(){},on(){}}}
+    once(){}
+    loadURL(){return Promise.reject(Error('local page missing'))}
+    destroy(){destroyed++}
+    static getAllWindows(){return []}
+  }
+  const app={enableSandbox(){},whenReady:()=>Promise.resolve(),on(){},quit(){}};
+  const protocol={registerSchemesAsPrivileged(){},handle(){}};
+  const defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}};
+  install({app,protocol,BrowserWindow:Window,session:{defaultSession}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(destroyed,1);
+});
