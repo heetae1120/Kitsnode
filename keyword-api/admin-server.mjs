@@ -7,6 +7,7 @@ import {createAutobidPersistentAdminService} from './src/autobid-persistent-admi
 import {createAutobidNodeServer} from './src/autobid-node-server.mjs';
 import {createAutobidRetentionMaintenance} from './src/autobid-retention-maintenance.mjs';
 import {createAdminDatabasePoolConfig} from './src/autobid-database-pool-config.mjs';
+import {inspectAdminReadiness} from './src/autobid-admin-readiness.mjs';
 
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 /** Explicit configuration only. No .env or credential file is auto-discovered.
@@ -35,9 +36,9 @@ export function readAdminServerConfig(env) {
   if(config.databaseCertificatePath!==undefined||config.databaseCertificateSha256!==undefined){if(typeof config.databaseCertificatePath!=='string'||!path.isAbsolute(config.databaseCertificatePath)||typeof config.databaseCertificateSha256!=='string'||!/^[a-f0-9]{64}$/i.test(config.databaseCertificateSha256))throw Error('invalid_server_configuration');}
   return Object.freeze(config);
 }
-export async function startAdminServer({env=process.env,transport=fetch}={}) {
+export async function startAdminServer({env=process.env,transport=fetch,createPool=options=>new pg.Pool(options),inspectReadiness=inspectAdminReadiness}={}) {
   const config=readAdminServerConfig(env);if(!config)return null;
-  const pool=new pg.Pool(createAdminDatabasePoolConfig(config));
+  const pool=createPool(createAdminDatabasePoolConfig(config));
   try{
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
     const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,
@@ -48,10 +49,11 @@ export async function startAdminServer({env=process.env,transport=fetch}={}) {
       const [cert,key]=await Promise.all([readPem(config.certificatePath),readPem(config.privateKeyPath)]);tls={cert,key};
     }
     const server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,...(tls?{tls}:{})});
-    // Verify schema presence, not initialize or change any authority/connection.
-    const readiness=await pool.query("SELECT to_regclass('kitsnode_autobid_admin.connections') IS NOT NULL AND to_regclass('kitsnode_autobid_admin.retained_archives') IS NOT NULL AND to_regclass('kitsnode_autobid_execution.reconciliations') IS NOT NULL AS ready");
-    if(readiness.rows[0]?.ready!==true)throw Error('server_schema_not_ready');
-    await pool.query('SELECT singleton FROM kitsnode_member_private.protected_admin_registry_state LIMIT 1');
+    // A privileged installer connection must not become the application pool.
+    // This probe is read-only and never initializes authority or starts work.
+    const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId});
+    if(readiness?.ready!==true)throw Error('server_readiness_failed');
+    if(config.retentionEnabled)throw Error('separate_maintenance_role_required');
     const port=await server.listen(config.port);
     const maintenance=createAutobidRetentionMaintenance({enabled:config.retentionEnabled,pool});maintenance.start();
     return {port,close:async()=>{await maintenance.stop();await server.close();await pool.end();}};

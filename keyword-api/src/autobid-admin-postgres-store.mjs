@@ -13,30 +13,33 @@ const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Obje
 const json=x=>JSON.stringify(canonical(x));
 function authorityGeneration(registry){const bytes=createHash('sha256').update('kitsnode-admin-registry\0').update(JSON.stringify({version:String(registry.version),ids:registry.ids.map(x=>x.toLowerCase()).sort()})).digest().subarray(0,16);bytes[6]=(bytes[6]&15)|128;bytes[8]=(bytes[8]&63)|128;const hex=bytes.toString('hex');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;}
 async function activeSession(client,actor){
-  return (await client.query('SELECT id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND (not_after IS NULL OR not_after>clock_timestamp()) AND ($3::bigint IS NULL OR $3::bigint>extract(epoch FROM clock_timestamp())*1000)',[actor.sessionId,actor.id,actor.expiresAtMs??null])).rows.length===1;
+  return (await client.query('SELECT kitsnode_autobid_admin.session_active($1,$2,$3) AS active',[actor.id,actor.sessionId,actor.expiresAtMs??null])).rows[0]?.active===true;
 }
 async function lockAdministrator(client,actor,trustedAdminActorId){
   if(!validActor(actor)||!uuid(trustedAdminActorId)||actor.id.toLowerCase()!==trustedAdminActorId.toLowerCase())return null;
-  const registry=(await client.query('SELECT ready, version FROM kitsnode_member_private.protected_admin_registry_state WHERE singleton FOR SHARE')).rows[0];
-  if(registry?.ready!==true||!/^(0|[1-9][0-9]*)$/.test(String(registry.version)))return null;
-  const subjects=(await client.query('SELECT subject_id FROM kitsnode_member_private.protected_admin_subjects ORDER BY subject_id FOR SHARE')).rows;
-  if(!subjects.some(row=>row.subject_id.toLowerCase()===actor.id.toLowerCase()))return null;
-  if((await client.query("SELECT id FROM auth.users WHERE id=$1 AND aud='authenticated' AND deleted_at IS NULL AND is_anonymous IS NOT TRUE AND (banned_until IS NULL OR banned_until<=clock_timestamp()) FOR SHARE",[actor.id])).rows.length!==1)return null;
-  if((await client.query('SELECT id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND (not_after IS NULL OR not_after>clock_timestamp()) AND ($3::bigint IS NULL OR $3::bigint>extract(epoch FROM clock_timestamp())*1000) FOR SHARE',[actor.sessionId,actor.id,actor.expiresAtMs??null])).rows.length!==1)return null;
-  return {...registry,ids:subjects.map(row=>row.subject_id)};
+  // Narrow private functions own the Auth/registry locks. The configuration
+  // server never receives direct Auth UPDATE or protected-registry access.
+  const registry=(await client.query('SELECT * FROM kitsnode_autobid_admin.lock_registry()')).rows[0];
+  if(registry?.ready!==true||!/^(0|[1-9][0-9]*)$/.test(String(registry.version))||!Array.isArray(registry.ids)||!registry.ids.every(uuid))return null;
+  if(!registry.ids.some(id=>id.toLowerCase()===actor.id.toLowerCase()))return null;
+  const subject=(await client.query('SELECT * FROM kitsnode_autobid_admin.lock_subject($1)',[actor.id])).rows[0];
+  if(subject?.present!==true||subject.healthy!==true)return null;
+  if((await client.query('SELECT kitsnode_autobid_admin.lock_session($1,$2,$3) AS active',[actor.id,actor.sessionId,actor.expiresAtMs??null])).rows[0]?.active!==true)return null;
+  return registry;
 }
 /** Shared with existing withdrawal reservation: owner Auth row, then its same
  * advisory lock, then marker rows. Call BEFORE locking advertiser connection. */
 export async function lockPersistentOwnerLifecycle(client,ownerId,{allowBlocked=false}={}){
   if(!uuid(ownerId))return false;
-  const owner=(await client.query('SELECT id,aud,deleted_at,is_anonymous,banned_until FROM auth.users WHERE id=$1 FOR SHARE',[ownerId])).rows[0];
-  if(!owner)return false;
-  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[ownerId]);
-  const legacy=(await client.query('SELECT subject_id FROM kitsnode_member_private.deletion_access_blocks WHERE subject_id=$1 FOR SHARE',[ownerId])).rows.length>0;
-  const current=(await client.query('SELECT subject_id FROM kitsnode_autobid_admin.member_lifecycle_blocks WHERE subject_id=$1 FOR SHARE',[ownerId])).rows.length>0;
+  const owner=(await client.query('SELECT * FROM kitsnode_autobid_admin.lock_subject($1)',[ownerId])).rows[0];
+  if(owner?.present!==true)return false;
+  const blocks=(await client.query('SELECT * FROM kitsnode_autobid_admin.lock_lifecycle($1)',[ownerId])).rows[0];
+  if(!blocks||typeof blocks.legacy_blocked!=='boolean'||typeof blocks.current_blocked!=='boolean')return false;
   if(allowBlocked)return true;
-  const healthy=(await client.query("SELECT id FROM auth.users WHERE id=$1 AND aud='authenticated' AND deleted_at IS NULL AND is_anonymous IS NOT TRUE AND (banned_until IS NULL OR banned_until<=clock_timestamp())",[ownerId])).rows.length===1;
-  return healthy&&!legacy&&!current;
+  // Re-read health after the advisory/marker wait; a wall-clock ban can expire
+  // or a withdrawal can settle while this transaction waits for a lock.
+  const healthy=(await client.query('SELECT kitsnode_autobid_admin.subject_health($1) AS healthy',[ownerId])).rows[0]?.healthy===true;
+  return healthy&&!blocks.legacy_blocked&&!blocks.current_blocked;
 }
 /** Inside caller BEGIN only. Fixed lock order: registry, subject, user, session,
  * connection. Execution callers must use this order and recheck time-dependent
@@ -47,7 +50,7 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
   const registry=await lockAdministrator(client,actor,trustedAdminActorId);if(!registry)return null;
   const ref=(await client.query('SELECT owner_id FROM kitsnode_autobid_admin.connections WHERE id=$1',[connectionId])).rows[0];
   if(!ref||ref.owner_id!==null&&!await lockPersistentOwnerLifecycle(client,ref.owner_id,{allowBlocked:capability==='stop'}))return null;
-  const row=(await client.query('SELECT *, delegation_expires_at>clock_timestamp() AS delegation_current FROM kitsnode_autobid_admin.connections WHERE id=$1 FOR UPDATE',[connectionId])).rows[0];
+  const row=(await client.query('SELECT *, delegation_expires_at>clock_timestamp() AS delegation_current FROM kitsnode_autobid_admin.lock_connection($1)',[connectionId])).rows[0];
   if(!row||row.owner_id!==ref.owner_id||!await activeSession(client,actor))return null;
   if(capability!=='stop'&&(!row.active||!row.delegation_current||row[`${capability}_allowed`]!==true))return null;
   if(capability!=='stop'&&(await client.query('SELECT id FROM kitsnode_autobid_admin.connections WHERE id=$1 AND delegation_expires_at>clock_timestamp()',[connectionId])).rows.length!==1)return null;
@@ -152,9 +155,8 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
       const result=await client.query(`SELECT c.id,c.owner_id,c.customer_id,c.ad_account_id,c.revision,c.connection_generation,c.delegation_generation,c.active,c.read_allowed,c.configure_allowed,c.write_allowed,c.evidence_ref,c.terms_version,c.delegation_scope,c.delegation_expires_at
         FROM kitsnode_autobid_admin.connections c
         WHERE NOT $1::boolean OR (c.active AND c.read_allowed AND c.delegation_expires_at>clock_timestamp()
-          AND EXISTS(SELECT 1 FROM auth.users u WHERE u.id=c.owner_id AND u.aud='authenticated' AND u.deleted_at IS NULL AND u.is_anonymous IS NOT TRUE AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp()))
-          AND NOT EXISTS(SELECT 1 FROM kitsnode_member_private.deletion_access_blocks b WHERE b.subject_id=c.owner_id)
-          AND NOT EXISTS(SELECT 1 FROM kitsnode_autobid_admin.member_lifecycle_blocks b WHERE b.subject_id=c.owner_id))
+          AND kitsnode_autobid_admin.subject_health(c.owner_id)
+          AND NOT kitsnode_autobid_admin.lifecycle_blocked(c.owner_id))
         ORDER BY c.id LIMIT 1001`,[accessibleOnly]);
       if(result.rows.length>1000)throw Error('too_many_connections');return {ok:true,items:result.rows.map(row=>({...row,revision:toRevision(row.revision)}))};
     });},
@@ -197,11 +199,13 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
         const c=await guard(client,actor,input.connectionId,'stop');if(!c)return null;
         const result=await operation(client,{actor,connectionId:input.connectionId,operationId:input.operationId,kind:'disconnect'},{expectedRevision:input.expectedRevision},async()=>{
           if(toRevision(c.revision)!==input.expectedRevision)return {ok:false,reason:'version_conflict'};
-          await client.query('UPDATE kitsnode_autobid_admin.connections SET active=false,read_allowed=false,configure_allowed=false,write_allowed=false,revision=revision+1,connection_generation=$2,delegation_generation=$3,updated_at=clock_timestamp() WHERE id=$1',[input.connectionId,randomUUID(),randomUUID()]);
-          return {ok:true,revision:input.expectedRevision+1};
+          const disconnected=(await client.query('SELECT * FROM kitsnode_autobid_admin.disconnect_connection($1,$2)',[input.connectionId,input.expectedRevision])).rows[0];
+          if(disconnected?.ok!==true)return {ok:false,reason:'version_conflict'};
+          const revision=toRevision(disconnected.revision);
+          if(revision!==input.expectedRevision+1||!['retained','pending'].includes(disconnected.lifecycle))throw Error('invalid_disconnect_result');
+          return {ok:true,revision,lifecycle:disconnected.lifecycle};
         });
         if(result?.ok===true&&(await client.query('SELECT id FROM kitsnode_autobid_admin.connections WHERE id=$1 AND NOT active AND revision=$2',[input.connectionId,result.revision])).rows.length!==1)return {ok:false,reason:'version_conflict'};
-        if(result?.ok===true){const lifecycle=(await client.query("SELECT kitsnode_autobid_admin.retain_connection($1,'disconnect') AS status",[input.connectionId])).rows[0]?.status;return {...result,lifecycle};}
         return result;
       });
     },

@@ -18,7 +18,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     ||![getOperatorCredentials,fetcher,now].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
   const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId});
   const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
-    (await pool.query('SELECT id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND (not_after IS NULL OR not_after>clock_timestamp())',[sessionId,userId])).rows.length===1});
+    (await pool.query('SELECT kitsnode_autobid_admin.session_active($1,$2,NULL) AS active',[userId,sessionId])).rows[0]?.active===true});
   const verifySession=async token=>{
     const value=await active(token);if(!value||value.id.toLowerCase()!==trustedAdminActorId.toLowerCase())return null;
     const payload=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));

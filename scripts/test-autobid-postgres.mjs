@@ -11,6 +11,8 @@ import {randomUUID} from 'node:crypto';
 // Throwaway localhost database only. Never reads DATABASE_URL, .env, Supabase
 // links, credentials or a caller-supplied remote connection string.
 const root=fileURLToPath(new URL('../',import.meta.url));
+const standalone=process.argv.includes('--standalone');
+const provision=process.argv.includes('--provision');
 const bin=process.env.KITS_POSTGRES_BIN || (process.platform==='win32'
   ? 'C:\\Users\\Public\\kitsnode-autobid-test-tools\\pgsql\\bin' : '');
 const exe=name=>bin?path.join(bin,name+(process.platform==='win32'?'.exe':'')):name;
@@ -38,9 +40,10 @@ try {
   await pool.query('CREATE SCHEMA kitsnode_autobid_test_guard; CREATE TABLE kitsnode_autobid_test_guard.marker(value uuid NOT NULL)');
   await pool.query('INSERT INTO kitsnode_autobid_test_guard.marker(value) VALUES($1)',[testMarker]);
   await pool.query(`CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
-    CREATE SCHEMA auth; CREATE SCHEMA kitsnode_member_private;
+    CREATE SCHEMA auth;
     CREATE TABLE auth.users(id uuid PRIMARY KEY, aud text DEFAULT 'authenticated', is_anonymous boolean DEFAULT false, banned_until timestamptz, deleted_at timestamptz,raw_app_meta_data jsonb DEFAULT '{}'::jsonb);
-    CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users(id),not_after timestamptz);
+    CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users(id),not_after timestamptz);`);
+  if(!standalone&&!provision)await pool.query(`CREATE SCHEMA kitsnode_member_private;
     CREATE TABLE kitsnode_member_private.protected_admin_subjects(subject_id uuid PRIMARY KEY REFERENCES auth.users(id),created_at timestamptz DEFAULT now());
     CREATE TABLE kitsnode_member_private.protected_admin_registry_state(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),ready boolean NOT NULL DEFAULT false,version bigint NOT NULL DEFAULT 0);
     INSERT INTO kitsnode_member_private.protected_admin_registry_state(singleton) VALUES(true);
@@ -49,7 +52,8 @@ try {
       SELECT EXISTS(SELECT 1 FROM auth.sessions WHERE id=p_session AND user_id=p_user AND (not_after IS NULL OR not_after>now())) $$;
     REVOKE ALL ON FUNCTION public.kits_invite_active_session(uuid,uuid) FROM PUBLIC,anon,authenticated;
     GRANT EXECUTE ON FUNCTION public.kits_invite_active_session(uuid,uuid) TO service_role;`);
-  for(const file of ['supabase/migrations/20261201124325_autobid_admin_persistent_store.sql','supabase/migrations/20261201125651_autobid_persistent_execution_ledger.sql','tests/fixtures/autobid-existing-withdrawal-bootstrap.sql','supabase/migrations/20261201130302_autobid_member_retention_lifecycle.sql','supabase/migrations/20261201131013_autobid_attempt_reconciliation.sql']) {
+  const sources=[...(standalone?['keyword-api/sql/autobid-standalone-bootstrap.sql']:[]),'supabase/migrations/20261201124325_autobid_admin_persistent_store.sql','supabase/migrations/20261201125651_autobid_persistent_execution_ledger.sql',...(!standalone?['tests/fixtures/autobid-existing-withdrawal-bootstrap.sql']:[]),'supabase/migrations/20261201130302_autobid_member_retention_lifecycle.sql','supabase/migrations/20261201131013_autobid_attempt_reconciliation.sql','supabase/migrations/20261201144336_autobid_configuration_server_role.sql'];
+  for(const file of provision?[]:sources) {
     const target=path.join(root,file);
     if(!existsSync(target))throw Error(`Required source SQL missing: ${file}`);
     const sql=await readFile(target,'utf8');if(!sql.trim())throw Error(`Required source SQL empty: ${file}`);
@@ -57,11 +61,11 @@ try {
   }
   // Mirror the existing member migrations' RLS flags as well as column shape.
   // This synthetic bootstrap is not a production migration or deployment proof.
-  await pool.query(`ALTER TABLE kitsnode_member_private.protected_admin_subjects ENABLE ROW LEVEL SECURITY;
+  if(!standalone&&!provision)await pool.query(`ALTER TABLE kitsnode_member_private.protected_admin_subjects ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.protected_admin_registry_state ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.deletion_access_blocks ENABLE ROW LEVEL SECURITY;`);
-  const testFiles=process.argv.slice(2);
-  const defaults=['keyword-api/src/autobid-admin-readiness.postgres.test.mjs','keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
+  const testFiles=process.argv.slice(2).filter(value=>!['--standalone','--provision'].includes(value));
+  const defaults=provision?['keyword-api/src/autobid-standalone-provision.postgres.test.mjs']:standalone?['keyword-api/src/autobid-standalone.postgres.test.mjs']:['keyword-api/src/autobid-admin-inventory.postgres.test.mjs','keyword-api/src/autobid-admin-readiness.postgres.test.mjs','keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-config-role.postgres.test.mjs','keyword-api/src/autobid-config-server-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
   const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...(testFiles.length?testFiles:defaults)],{
     cwd:root,env:{...process.env,KITS_AUTOBID_TEST_DB_URL:connectionString,KITS_AUTOBID_ISOLATED_TEST_MARKER:testMarker},stdio:'inherit',windowsHide:true,timeout:180000});
   if(result.error)throw result.error;

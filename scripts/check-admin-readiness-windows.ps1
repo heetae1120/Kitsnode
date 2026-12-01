@@ -1,7 +1,29 @@
 #requires -Version 7.0
-param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [Alias('?')][switch]$Help)
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [switch]$Inventory, [Alias('?')][switch]$Help)
 $ErrorActionPreference = 'Stop'
-if ($Help) { Write-Host 'check-admin-readiness-windows.cmd [-SettingsDirectory <absolute directory>]'; Write-Host 'Read-only DB checks only. No login, provider request, server startup or migration.'; exit 0 }
+if ($Help) { Write-Host 'check-admin-readiness-windows.cmd [-SettingsDirectory <absolute directory>] [-Inventory]'; Write-Host 'Read-only DB checks only. No login, provider request, server startup or migration.'; exit 0 }
+
+function ConvertTo-KitsnodeAdminInventory($Value) {
+  # Mirror the Node contract rather than print arbitrary child-supplied names.
+  $sections = [ordered]@{
+    schemas = @('auth','kitsnode_member_private','kitsnode_autobid_admin','kitsnode_autobid_execution')
+    tables = @('kitsnode_autobid_admin.connections','kitsnode_autobid_admin.product_targets','kitsnode_autobid_admin.preferences','kitsnode_autobid_admin.product_drafts','kitsnode_autobid_admin.operations','kitsnode_autobid_admin.request_limits','kitsnode_autobid_admin.retained_archives','kitsnode_autobid_admin.retained_entries','kitsnode_autobid_admin.member_lifecycle_blocks','kitsnode_autobid_execution.gate','kitsnode_autobid_execution.rules','kitsnode_autobid_execution.spend','kitsnode_autobid_execution.rule_approvals','kitsnode_autobid_execution.attempts','kitsnode_autobid_execution.warnings','kitsnode_autobid_execution.control_operations','kitsnode_autobid_execution.observations','kitsnode_autobid_execution.reconciliations','kitsnode_member_private.protected_admin_registry_state','kitsnode_member_private.protected_admin_subjects','kitsnode_member_private.deletion_access_blocks','kitsnode_member_private.deployment_profile','auth.users','auth.sessions')
+    functions = @('kitsnode_autobid_admin.valid_preferences(jsonb)','kitsnode_autobid_admin.valid_settings(jsonb)','kitsnode_autobid_admin.valid_windows(jsonb,integer,integer)','kitsnode_autobid_admin.retain_connection(uuid,text)','kitsnode_autobid_admin.prepare_member_retention(uuid)','kitsnode_autobid_admin.purge_expired_retention()','public.kits_customer_withdraw_direct(uuid,uuid[])','public.kits_customer_withdraw_before_autobid_retention(uuid,uuid[])','public.kits_member_deletion_step(text,uuid,uuid)','kitsnode_member_private.cleanup_customer_ads_direct(uuid,uuid)','kitsnode_autobid_admin.registry_snapshot()','kitsnode_autobid_admin.subject_health(uuid)','kitsnode_autobid_admin.session_active(uuid,uuid,bigint)','kitsnode_autobid_admin.lock_registry()','kitsnode_autobid_admin.lock_subject(uuid)','kitsnode_autobid_admin.lock_session(uuid,uuid,bigint)','kitsnode_autobid_admin.lock_lifecycle(uuid)','kitsnode_autobid_admin.lifecycle_blocked(uuid)','kitsnode_autobid_admin.lock_connection(uuid)','kitsnode_autobid_admin.disconnect_connection(uuid,bigint)')
+    migrations = @('20261201124325_autobid_admin_persistent_store.sql','20261201125651_autobid_persistent_execution_ledger.sql','20261201130302_autobid_member_retention_lifecycle.sql','20261201131013_autobid_attempt_reconciliation.sql','20261201144336_autobid_configuration_server_role.sql')
+    roleChecks = @('configuration_role_exists','configuration_role_restricted','current_role_isolated','current_role_configuration_member')
+  }
+  $fields = @{ schemas=@('present','usage'); tables=@('present','columns','types','rls','select','update','insert','delete'); functions=@('present','securityDefiner','execute'); migrations=@('present'); roleChecks=@('ok') }
+  $result = [ordered]@{ok=($Value.ok -is [bool] -and $Value.ok -and $Value.readOnly -is [bool] -and $Value.readOnly);readOnly=($Value.readOnly -is [bool] -and $Value.readOnly);historyAvailable=($Value.historyAvailable -is [bool] -and $Value.historyAvailable)}
+  foreach ($section in $sections.Keys) {
+    $result[$section] = @($sections[$section] | ForEach-Object {
+      $name = $_; $items = @($Value.$section | Where-Object { $_.name -ceq $name }); $row = [ordered]@{name=$name}
+      foreach ($field in $fields[$section]) { $row[$field] = ($items.Count -eq 1 -and $items[0].$field -is [bool] -and $items[0].$field -eq $true) }
+      [pscustomobject]$row
+    })
+  }
+  if (-not $result.ok) { $result.code='inventory_check_failed' }
+  return [pscustomobject]$result
+}
 $checkProcess = $null
 try {
   if (-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($SettingsDirectory)) { throw 'invalid' }
@@ -19,6 +41,8 @@ try {
   # credentials are never decrypted or forwarded by this command.
   foreach ($name in @('KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID','NODE_OPTIONS','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED')) { $processInfo.Environment.Remove($name) | Out-Null }
   $processInfo.Environment['KITS_ADMIN_READINESS_ENABLED'] = 'read_only'
+  $processInfo.Environment.Remove('KITS_ADMIN_READINESS_INVENTORY') | Out-Null
+  if ($Inventory) { $processInfo.Environment['KITS_ADMIN_READINESS_INVENTORY'] = 'metadata' }
   $processInfo.Environment['KITS_ADMIN_REQUEST_ORIGIN'] = $settings.requestOrigin
   $processInfo.Environment['KITS_ADMIN_PUBLIC_ORIGIN'] = $settings.publicOrigin
   $processInfo.Environment['KITS_ADMIN_SUPABASE_REF'] = $settings.projectRef
@@ -75,11 +99,12 @@ public static class KitsnodeReadinessCapture {
   $checks = @($checkIds | ForEach-Object { $id = $_; $item = @($incoming.checks | Where-Object { $_.id -ceq $id }); [pscustomobject]@{ id=$id; ok=($item.Count -eq 1 -and $item[0].ok -is [bool] -and $item[0].ok -eq $true) } })
   $ready = $incoming.ready -is [bool] -and $incoming.ready -eq $true -and @($checks | Where-Object { -not $_.ok }).Count -eq 0 -and $checkProcess.ExitCode -eq 0
   $report = [ordered]@{ ready=$ready; checks=$checks }
+  if ($Inventory) { $report.inventory = ConvertTo-KitsnodeAdminInventory $incoming.inventory }
   if (-not $ready) {
     $safeCodes = @('invalid_configuration','readiness_disabled','readiness_not_ready','database_authentication_failed','database_dns_failed','database_connection_failed','database_tls_failed','readiness_check_failed')
     $report.code = if ($incoming.code -is [string] -and $incoming.code -cin $safeCodes) { $incoming.code } else { 'readiness_check_failed' }
   }
-  Write-Output ($report | ConvertTo-Json -Depth 4 -Compress)
+  Write-Output ($report | ConvertTo-Json -Depth 6 -Compress)
   if ($ready) { exit 0 } else { exit 1 }
 } catch {
   Write-Host 'Readiness check failed. Check local configuration and DB connectivity. No secret values are displayed.'

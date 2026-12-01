@@ -24,3 +24,13 @@ test('explicit server setup pins local listener configuration and remote databas
  assert.throws(()=>readAdminServerConfig({...env,KITS_AUTOBID_DATABASE_URL:'postgresql://fixture@db.example/fixture?sslmode=disable'}),/invalid_server_configuration/);
  assert.throws(()=>readAdminServerConfig({...env,KITS_ADMIN_TLS_CERTIFICATE_PATH:'/missing.pem'}),/invalid_server_configuration/);
 });
+
+test('server refuses an unready role or configuration-role maintenance before listening and closes its pool',async()=>{
+ const env={KITS_ADMIN_SERVER_ENABLED:'configuration_only',KITS_AUTOBID_DATABASE_URL:'postgresql://fixture@127.0.0.1/fixture',KITS_ADMIN_REQUEST_ORIGIN:'https://desktop.invalid',KITS_ADMIN_PUBLIC_ORIGIN:'https://127.0.0.1:8790',KITS_ADMIN_SUPABASE_REF:'example',KITS_ADMIN_PUBLISHABLE_KEY:'sb_publishable_abcdefghij',KITS_ADMIN_ACTOR_ID:'11111111-1111-4111-8111-111111111111'};
+ for(const ready of [false,true]){
+  let ended=0,probed=0;
+  const pool={connect(){throw Error('unexpected connection')},query(){throw Error('unexpected query')},async end(){ended++}};
+  await assert.rejects(startAdminServer({env:{...env,KITS_ADMIN_RETENTION_ENABLED:ready?'true':'false'},createPool:()=>pool,transport:()=>{throw Error('unexpected provider request')},inspectReadiness:async input=>{probed++;assert.equal(input.pool,pool);assert.equal(input.trustedAdminActorId,env.KITS_ADMIN_ACTOR_ID);return {ready};}}),ready?/separate_maintenance_role_required/:/server_readiness_failed/);
+  assert.equal(ended,1);assert.equal(probed,1);
+ }
+});

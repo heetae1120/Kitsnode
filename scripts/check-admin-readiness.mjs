@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import pg from 'pg';
 import {readAdminServerConfig} from '../keyword-api/admin-server.mjs';
 import {createAdminDatabasePoolConfig} from '../keyword-api/src/autobid-database-pool-config.mjs';
+import {inspectAdminInventory,sanitizeAdminInventory} from '../keyword-api/src/autobid-admin-inventory.mjs';
 
 const checkIds=['database_read_only','schema_contract','server_role_isolated','server_privileges','administrator_active','execution_disabled'];
 const probeFailureCodes=['invalid_configuration','database_authentication_failed','database_dns_failed','database_connection_failed','database_tls_failed','readiness_check_failed'];
@@ -16,7 +17,7 @@ const failureCode=error=>{
 };
 /** Explicit read-only DB inspection. Importing this file performs no I/O.
  * No Auth client calls, provider requests, listener, migration or worker. */
-export async function checkAdminReadiness({env=process.env,createPool=options=>new pg.Pool(options),inspect}={}) {
+export async function checkAdminReadiness({env=process.env,createPool=options=>new pg.Pool(options),inspect,inventoryInspect=inspectAdminInventory}={}) {
   if(env.KITS_ADMIN_READINESS_ENABLED!=='read_only')return failed('readiness_disabled');
   let pool,report;
   try {
@@ -29,6 +30,7 @@ export async function checkAdminReadiness({env=process.env,createPool=options=>n
     const checks=checkIds.map(id=>({id,ok:result?.checks?.find(check=>check?.id===id)?.ok===true}));
     report={ready:result?.ready===true&&checks.every(check=>check.ok),checks};
     if(!report.ready)report.code=probeFailureCodes.includes(result?.code)?result.code:'readiness_not_ready';
+    if(env.KITS_ADMIN_READINESS_INVENTORY==='metadata')report.inventory=sanitizeAdminInventory(await inventoryInspect({pool}));
   }catch(error) {report=failed(failureCode(error));}
   finally {if(pool){try{await pool.end();}catch{report=failed('readiness_check_failed');}}}
   return report;

@@ -29,6 +29,11 @@ test('readiness checks real source migrations without treating privileged fixtur
  assert.equal(result.ready,false);
  assert.equal(JSON.stringify(result).includes(administrator),false);
  assert.equal((await pool.query('SHOW transaction_read_only')).rows[0].transaction_read_only,'off');
+ const runtimePool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:1,options:'-c role=kitsnode_autobid_config_server'});
+ try{
+  const dedicated=await inspectAdminReadiness({pool:runtimePool,trustedAdminActorId:administrator});
+  assert.equal(dedicated.ready,true,JSON.stringify(dedicated));
+ }finally{await runtimePool.end();}
  await pool.query('UPDATE auth.users SET banned_until=clock_timestamp()+interval \'1 hour\' WHERE id=$1',[administrator]);
  const banned=await inspectAdminReadiness({pool,trustedAdminActorId:administrator});
  assert.equal(banned.checks.find(x=>x.id==='administrator_active').ok,false);
