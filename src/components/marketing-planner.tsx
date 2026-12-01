@@ -17,7 +17,7 @@ import {plannerExamples} from '@/lib/planner-examples';
 import {plannerMarketFees} from '@/lib/planner-market-fees';
 import {plannerLiveCosts} from '@/lib/planner-live-costs';
 import {useDiagnosisInputGuide} from './use-diagnosis-input-guide';
-import {PlayerIntroduction} from './player-introduction';
+import {PlayerStory} from './player-story/player-story';
 import '@/app/tools/marketing-planner.css';
 import '@/app/tools/diagnosis-studio.css';
 import '@/app/tools/selling-diagnosis.css';
@@ -235,7 +235,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   </main>
  </div>;
  if(selectedMode==='player'&&showPlayerIntro&&!previewStage){
-  return <div className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn="" data-kn-player=""><DiagnosisHeader mode="player" onChoose={backToChoice}/><PlayerIntroduction onStart={()=>{setShowPlayerIntro(false);requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});}}/></div>;
+  return <div className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn="" data-kn-player=""><DiagnosisHeader mode="player" onChoose={backToChoice}/><PlayerStory onStart={()=>{setShowPlayerIntro(false);requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});}}/></div>;
  }
  const completedReport=step>=3?report:null;
  const summaryInput=completedReport?.input;

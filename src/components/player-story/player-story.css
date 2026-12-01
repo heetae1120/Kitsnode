@@ -1,0 +1,131 @@
+/* ==========================================================================
+   Player story (/tools/player/ and the player choice on /tools/).
+   Scoped to .kn-ps and to the player page that contains it; nothing here reaches the
+   home hero, the starter diagnosis or the player diagnosis that follows. The doubled
+   :is(…,#id) raises these rules above the player layer in kn-system.css without editing it.
+   Motion values are the home hero's: copy enters in .9s cubic-bezier(.2,.75,.12,1) with
+   70ms between lines and leaves in .42s cubic-bezier(.55,0,.75,.2).
+   ========================================================================== */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b){
+  --ps-bg:#f5f1e8;--ps-bg2:#fcfbf7;--ps-ink:#171717;--ps-sub:#5e5a51;--ps-line:#d8d3c8;
+  --ps-cx:80vw;--ps-cy:60vh;--ps-r:36vh;
+  --ps-gutter:clamp(20px,4.6vw,76px);
+  display:block!important;max-width:none!important;margin:0!important;padding:0!important;background:none!important;
+  color:var(--ps-ink);font-family:var(--font-pretendard),system-ui,sans-serif;word-break:keep-all;
+}
+/* The tools layout animates every child of main on arrival; the story keeps still. */
+html body .profit-tool .tools-route-content .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b)>*{animation:none!important;transform:none!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-story{position:relative;height:var(--ps-height,760svh);margin:0;padding:0;border:0!important;background:none!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-stage{
+  position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;
+  background:linear-gradient(180deg,var(--ps-bg) 30%,var(--ps-bg2) 100%)!important;color:var(--ps-ink);
+}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-canvas{position:absolute;inset:0;z-index:1;width:100%;height:100%;display:block;pointer-events:none}
+/* The same film grain as the hero, over the whole room. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-grain{
+  position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.32;mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.6 -.3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+/* Without WebGL: a quiet ring in the same place, so the copy still has its figure. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-fallback{position:absolute;z-index:1;left:calc(var(--ps-cx) - var(--ps-r));top:calc(var(--ps-cy) - var(--ps-r));width:calc(var(--ps-r) * 2);height:calc(var(--ps-r) * 2);border-radius:50%;border:clamp(14px,2vw,28px) solid color-mix(in srgb,var(--ps-ink) 14%,transparent);pointer-events:none}
+
+
+/* The value words appear inside the ring, in the hollow the dial leaves for them. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-words{position:absolute;z-index:3;left:var(--ps-cx);top:var(--ps-cy);width:0;height:0;pointer-events:none}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word-mask{position:absolute;left:0;top:0;transform:translate(-50%,-50%);overflow:hidden;padding:.06em .04em .1em}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word{
+  display:block;font-size:calc(var(--ps-r) * .42);font-weight:760;line-height:1;letter-spacing:-.06em;white-space:nowrap;
+  color:var(--ps-ink)!important;transform:translateY(110%);transition:transform .42s cubic-bezier(.55,0,.75,.2);
+}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word[data-pos=before]{transform:translateY(-110%)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word[data-pos=active]{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1) .18s}
+
+/* Copy: the hero's layout and reveal, scene by scene. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{position:absolute;z-index:4;left:var(--ps-gutter);right:var(--ps-gutter);top:calc(76px + 24px);bottom:calc(104px + 6vh);pointer-events:none}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene{position:absolute;left:0;bottom:0;width:min(720px,46vw);margin:0;padding:0;border:0!important;background:none!important;pointer-events:none}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true]{pointer-events:auto}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=density]{width:min(560px,36vw)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=value]{width:min(560px,38vw)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-title{margin:0;font-size:clamp(36px,4.7vw,80px);font-weight:720;line-height:1.12;letter-spacing:-.055em;color:var(--ps-ink)!important;text-wrap:balance;outline:none}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=limit] .kn-ps-title{font-size:clamp(34px,4.3vw,72px)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene:is([data-chapter=density],[data-chapter=value]) .kn-ps-title{font-size:clamp(32px,3.9vw,64px)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-mask{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em;color:inherit!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-line{display:inline-block;color:inherit!important;transform:translateY(105%);transition:transform .42s cubic-bezier(.55,0,.75,.2)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-pos=before] .kn-ps-line{transform:translateY(-105%)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-pos=active] .kn-ps-line{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1);transition-delay:calc(300ms + var(--line) * 70ms)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-note{margin:clamp(20px,3vh,32px) 0 0 .15em;max-width:36ch;font-size:clamp(16px,1.3vw,20px);line-height:1.6;font-weight:500;letter-spacing:-.015em;color:var(--ps-sub)!important;opacity:0;transition:opacity .25s ease}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true] .kn-ps-note{opacity:1;transition:opacity .5s ease .55s}
+
+/* The four values: a quiet index beside the word that fills the dial. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values{display:grid;gap:0;margin:clamp(22px,3.4vh,36px) 0 0 .15em;padding:0;list-style:none;border-top:1px solid color-mix(in srgb,var(--ps-ink) 22%,transparent);opacity:0;transition:opacity .25s ease}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true] .kn-ps-values{opacity:1;transition:opacity .5s ease .7s}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li{display:grid;grid-template-columns:3.4em 1fr;align-items:baseline;gap:12px;padding:12px 0;border-bottom:1px solid color-mix(in srgb,var(--ps-ink) 22%,transparent);color:var(--ps-sub)!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values :is(b,span){color:var(--ps-sub)!important;transition:color .5s ease}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values b{font-size:17px;font-weight:700;letter-spacing:-.02em}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values span{font-size:15px;line-height:1.5;letter-spacing:-.01em}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li[data-current] :is(b,span){color:var(--ps-ink)!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li[data-current] b{box-shadow:inset 0 -2px 0 var(--ps-ink)}
+
+/* Closing actions: the consultation in Action Blue, the diagnosis as a quiet second choice. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:clamp(24px,4vh,40px) 0 0 .15em;opacity:0;transform:translateY(12px);transition:opacity .25s ease,transform .3s ease}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-active=true] .kn-ps-actions{opacity:1;transform:none;transition:opacity .5s ease .6s,transform .6s cubic-bezier(.2,.75,.12,1) .6s}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta{
+  display:inline-flex;align-items:center;gap:10px;min-height:56px;padding:0 26px 0 28px;border-radius:999px;border:0!important;
+  background:#3448df!important;color:#fff!important;font-size:17px;font-weight:650;letter-spacing:-.01em;text-decoration:none;transition:background-color .25s;
+}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta :is(svg){color:#fff!important;transition:transform .3s cubic-bezier(.2,.75,.12,1)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta:hover{background:#2638c0!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta:hover svg{transform:translate(3px,-3px)}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-start{
+  display:inline-flex;align-items:center;min-height:56px;padding:0 24px;border-radius:999px;
+  border:1px solid color-mix(in srgb,var(--ps-ink) 55%,transparent)!important;background:transparent!important;color:var(--ps-ink)!important;
+  font:inherit;font-size:16px;font-weight:600;cursor:pointer;transition:border-color .25s,background-color .25s;
+}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-start:hover{border-color:var(--ps-ink)!important;background:color-mix(in srgb,var(--ps-ink) 6%,transparent)!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) :is(.kn-ps-cta,.kn-ps-start,.kn-ps-controls button):focus-visible{outline:2px solid var(--ps-ink)!important;outline-offset:4px!important}
+
+/* Chapter controls, as on the hero, with a way straight into the diagnosis. */
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls{position:absolute;z-index:5;right:var(--ps-gutter);bottom:clamp(24px,4.4vh,44px);display:flex;align-items:center;gap:8px;margin:0;padding:0;background:none!important;border:0!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button{
+  display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;
+  border:1px solid color-mix(in srgb,var(--ps-ink) 35%,transparent)!important;background:color-mix(in srgb,var(--ps-bg) 60%,transparent)!important;
+  color:var(--ps-ink)!important;cursor:pointer;transition:border-color .25s;
+}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button :is(svg){color:var(--ps-ink)!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button:hover{border-color:var(--ps-ink)!important}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button[aria-disabled=true]{opacity:.35;cursor:default}
+html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls .kn-ps-skip{width:auto;padding:0 18px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;margin-right:6px}
+
+/* The header above the story follows the same time of day, as the home masthead does. */
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header{background:color-mix(in srgb,var(--ps-bg,#f5f1e8) 86%,transparent)!important;border-bottom-color:color-mix(in srgb,var(--ps-line,#d8d3c8) 70%,transparent)!important;--menu-ink:var(--ps-ink,#171717);--menu-paper:var(--ps-bg,#f5f1e8);transition:background-color .2s}
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header .ds-mode-label{background:color-mix(in srgb,var(--ps-ink,#171717) 9%,transparent)!important}
+
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header :is(a,button,span,.ds-wordmark,.ds-wordmark *,svg){color:var(--menu-ink)!important}
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header .ds-header-login{border-color:var(--menu-ink)!important}
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header .ds-header-login:is(:hover,:active,:focus-visible){background:var(--menu-ink)!important;color:var(--menu-paper)!important}
+html body .mp-shell[data-kn-player]:has(.kn-ps):is(.mp-shell,#kn-ps-a):is(.mp-shell,#kn-ps-b) .ds-header :is(a,button):focus-visible{outline-color:var(--menu-ink)!important}
+
+@media (max-width:760px){
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-copy{top:calc(64px + 16px);bottom:calc(84px + 3vh)}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=density],html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=value]{width:100%}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene[data-chapter=limit] .kn-ps-title,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene:is([data-chapter=density],[data-chapter=value]) .kn-ps-title{font-size:clamp(28px,8vw,42px);line-height:1.18;letter-spacing:-.05em}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-note{font-size:15px;margin-top:16px}
+  /* Phones show the four words in one row and only the current description. */
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values{position:relative;grid-template-columns:repeat(4,1fr);margin-top:18px;padding-bottom:2.6em}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li{grid-template-columns:1fr;padding:10px 0 0;border-bottom:0}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li span{display:none}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li b{justify-self:start}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-values li[data-current] span{display:block;position:absolute;left:0;right:0;bottom:0;font-size:14px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-actions{margin-top:22px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta,html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-start{min-height:50px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-cta{font-size:16px;padding:0 22px 0 24px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls{bottom:20px}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-controls button{width:40px;height:40px}
+}
+@media (prefers-reduced-motion:reduce){
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) :is(.kn-ps-line,.kn-ps-note,.kn-ps-values,.kn-ps-actions,.kn-ps-word,.kn-ps-cta svg){transition:none!important;transition-delay:0s!important}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-line{transform:none}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-scene:not([data-active=true]){visibility:hidden}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word:not([data-pos=active]){visibility:hidden}
+  html body .kn-ps:is(.kn-ps,#kn-ps-a):is(.kn-ps,#kn-ps-b) .kn-ps-word{transform:none}
+}
