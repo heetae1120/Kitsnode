@@ -2,6 +2,25 @@
 DO $$ BEGIN IF current_setting('kits.autobid_isolated_fixture',true) IS DISTINCT FROM 'yes' THEN RAISE EXCEPTION 'isolated_test_only'; END IF; END $$;
 CREATE TABLE kits_exec_review.discovery_clock(id boolean PRIMARY KEY DEFAULT true CHECK(id),last_ms bigint NOT NULL);
 REVOKE ALL ON kits_exec_review.discovery_clock FROM PUBLIC,anon,authenticated,service_role;
+INSERT INTO kits_exec_review.discovery_clock(id,last_ms) VALUES(true,0);
+-- Acquire all locks that eligible/guard/canonical would otherwise turn into
+-- NULL on NOWAIT conflicts. They remain held through eligible in this transaction.
+CREATE FUNCTION kits_exec_review.discovery_lock_scope(p_scope uuid) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE own uuid; conn uuid; locked_conn uuid;
+BEGIN
+ SELECT owner_id,connection_id INTO own,conn FROM kits_live_consent_candidate.rule WHERE id=p_scope;
+ IF own IS NULL THEN RETURN; END IF;
+ IF NOT pg_try_advisory_xact_lock(hashtextextended(own::text,0)) THEN RAISE EXCEPTION 'discovery_lock_conflict' USING ERRCODE='55P03'; END IF;
+ PERFORM 1 FROM auth.users WHERE id=own FOR UPDATE NOWAIT;
+ PERFORM 1 FROM kits_live_consent_candidate.control WHERE id FOR SHARE NOWAIT;
+ PERFORM 1 FROM kitsnode_ads_private.connections WHERE id=conn FOR UPDATE NOWAIT;
+ SELECT connection_id INTO locked_conn FROM kits_live_consent_candidate.rule WHERE id=p_scope AND owner_id=own FOR UPDATE NOWAIT;
+ IF FOUND AND locked_conn IS DISTINCT FROM conn THEN RAISE EXCEPTION 'discovery_scope_changed' USING ERRCODE='40001'; END IF;
+ PERFORM 1 FROM kits_live_consent_candidate.consent WHERE scope_id=p_scope FOR SHARE NOWAIT;
+ PERFORM 1 FROM kits_live_consent_candidate.core_state WHERE scope_id=p_scope FOR UPDATE NOWAIT;
+ PERFORM 1 FROM kits_live_consent_candidate.core_gate WHERE id FOR SHARE NOWAIT;
+END $$;
+REVOKE ALL ON FUNCTION kits_exec_review.discovery_lock_scope(uuid) FROM PUBLIC,anon,authenticated,service_role;
 -- Cursor holds the initial UUID high-water mark and the last scanned UUID.
 -- Its caller is trusted; it is not a client-facing authorization token.
 CREATE FUNCTION public.kits_exec_discover_review(p_slot bigint,p_cursor text,p_limit integer) RETURNS jsonb
@@ -11,8 +30,7 @@ BEGIN
  IF p_slot IS NULL OR p_slot<0 OR p_slot%600000<>0 OR p_limit IS NULL OR p_limit<1 OR p_limit>100 THEN RAISE EXCEPTION 'invalid_discovery_request'; END IF;
  n:=floor(extract(epoch FROM clock_timestamp())*1000)::bigint;
  -- Serialize successful pages; a backwards clock is rejected until caught up.
- INSERT INTO kits_exec_review.discovery_clock(id,last_ms) VALUES(true,n) ON CONFLICT DO NOTHING;
- SELECT last_ms INTO previous FROM kits_exec_review.discovery_clock WHERE id FOR UPDATE;
+ SELECT last_ms INTO previous FROM kits_exec_review.discovery_clock WHERE id FOR UPDATE NOWAIT;
  IF n<previous OR n<p_slot OR n>=p_slot+60000 OR (n/600000)*600000<>p_slot THEN RAISE EXCEPTION 'discovery_clock_or_slot_invalid'; END IF;
  IF p_cursor IS NULL THEN
   SELECT id INTO high_id FROM kits_live_consent_candidate.rule ORDER BY id DESC LIMIT 1;
@@ -27,6 +45,7 @@ BEGIN
    scanned:=scanned+1;last_id:=r.id;
    -- Reuse claim's owner, connection, consent, rule, gate, time/window and
    -- state checks. Claim repeats all checks before an actual write.
+   PERFORM kits_exec_review.discovery_lock_scope(r.id);
    x:=kits_exec_review.eligible(r.id,r.revision);
    IF x IS NOT NULL AND (x->>'slotMs')::bigint=p_slot
       AND (x->>'before')::int BETWEEN (x->>'min')::int AND (x->'window'->>'maxBid')::int

@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {randomUUID} from 'node:crypto';
+import test from 'node:test';import assert from 'node:assert/strict';import {execFile,spawn} from 'node:child_process';import {promisify} from 'node:util';import {randomUUID} from 'node:crypto';
 import {createAutobidSchedulerCore} from '../../keyword-api/src/autobid-scheduler-core.mjs';
 import {createAutobidCoreAssembly} from '../../keyword-api/src/autobid-execution-core-integration.mjs';
 import {createNaverProductBidAdapter} from '../../keyword-api/src/autobid-naver-product-adapter.mjs';
@@ -23,7 +23,7 @@ async function fixture({timeout=false,stopDuringWrite=false,changeRuleDuringWrit
    if(opts.method==='PUT'){writes++;if(stopDuringWrite)stopResult=await core.stop({ruleId:scope,actorId:user,operationId:randomUUID()});if(changeRuleDuringWrite)await sql(`update kits_live_consent_candidate.rule set product='nad-new-${suffix}',revision=revision+1 where id='${scope}'`);if(timeout)throw Error('timeout');price=JSON.parse(opts.body).adAttr.bidAmt}
    return new Response(JSON.stringify({customerId:account,nccAdId:product,nccAdgroupId:group,type:'SHOPPING_PRODUCT_AD',adAttr:{bidAmt:price,useGroupBidAmt:false}}),{status:200,headers:{'content-type':'application/json'}});
   }})};
- core=createAutobidCoreAssembly(deps);const expectedSlotMs=Number(await sql("select (floor(extract(epoch from clock_timestamp())/600)*600000)::bigint"));return {core,scope,user,slotId,expectedSlotMs,get writes(){return writes},get stopResult(){return stopResult}};
+ core=createAutobidCoreAssembly(deps);const expectedSlotMs=Number(await sql("select (floor(extract(epoch from clock_timestamp())/600)*600000)::bigint"));return {core,scope,user,conn,slotId,expectedSlotMs,get writes(){return writes},get stopResult(){return stopResult}};
 }
 
 
@@ -45,6 +45,26 @@ test('DB discovery applies consent, state, pending fence, bounds and determinist
  assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope));
  for(const state of ['unconfirmed','paused']){await sql(`update kits_exec_review.attempt set state='${state}',slot_ms=${slot-600000} where scope_id='${g.scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope))}
  await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[4].scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
+ // Hold a later product's row lock in a separate transaction. Discovery must
+ // fail instead of returning a partial successful page, and its earlier writes
+ // must roll back. Once released, the valid product is discoverable again.
+ await sql(`update kits_live_consent_candidate.core_state set running=true,last_observed_ms=null where scope_id='${sorted[0].scope}';update kits_live_consent_candidate.core_state set running=true where scope_id='${sorted[4].scope}'`);
+ const lockQueries=[`select 1 from auth.users where id='${sorted[4].user}' for update`,`select 1 from kitsnode_ads_private.connections where id='${sorted[4].conn}' for update`,`select 1 from kits_live_consent_candidate.rule where id='${sorted[4].scope}' for update`,`select 1 from kits_live_consent_candidate.consent where scope_id='${sorted[4].scope}' for update`,`select 1 from kits_live_consent_candidate.core_state where scope_id='${sorted[4].scope}' for update`,`select pg_advisory_xact_lock(hashtextextended('${sorted[4].user}',0))`];
+ for(const lockQuery of lockQueries){
+ const client=spawn('psql',['-X','-qAt','-h',socket,'-p','56577','-d','postgres','-v','ON_ERROR_STOP=1'],{stdio:['pipe','pipe','pipe']});
+ const ready=new Promise((resolve,reject)=>{let text='';client.stdout.on('data',chunk=>{text+=chunk;if(text.includes('LOCK_READY'))resolve()});client.on('error',reject);client.on('exit',code=>reject(Error(`lock client exited ${code}`)))});
+ client.stdin.write(`begin;${lockQuery};\n\\echo LOCK_READY\n`);
+ try{
+  await ready;
+  await assert.rejects(page(slot),e=>/could not obtain lock|discovery_lock_conflict/.test(e.stderr));
+  assert.equal(await sql(`select last_observed_ms is null from kits_live_consent_candidate.core_state where scope_id='${sorted[0].scope}'`),'t');
+  const scheduler=createAutobidSchedulerCore({enabled:true,store:{listDue:({scheduledAtMs,cursor,limit})=>page(scheduledAtMs,cursor,limit)},execute:async()=>({status:'skipped',retry:'disabled'}),observe:async()=>{},now:()=>slot+1000});
+  const result=await scheduler.run({scheduledAtMs:slot});assert.equal(result.status,'attention');assert.equal(result.reason,'discovery_unavailable');
+ }finally{client.stdin.write('rollback;\n\\q\n');client.stdin.end()}
+ await new Promise(resolve=>client.once('exit',resolve));
+ assert.ok((await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
+ await sql(`update kits_live_consent_candidate.core_state set last_observed_ms=null where scope_id='${sorted[0].scope}'`);
+ }
  await assert.rejects(page(slot-600000));await assert.rejects(page(slot+600000));
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+999}`);await assert.rejects(page(slot));
  await sql(`update kits_exec_review.discovery_test_time set ms=${slot+60000}`);await assert.rejects(page(slot));
