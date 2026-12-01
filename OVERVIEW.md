@@ -8,6 +8,14 @@
 
 이 저장소는 기존 키츠노드 웹사이트와 자동입찰 후보를 함께 포함한다. **Windows 설치형 자동입찰 앱은 아직 없으며**, 아래 명령은 소스 개발과 합성 테스트를 위한 것이다. Mac과 Windows PC에서 Node.js `24.14.1`을 사용해 기본 테스트를 확인했다. Windows PC의 Node.js는 사용자 폴더의 `node24-kits/node-v24.14.1-win-x64`에 준비했으며, 현재 PowerShell 세션에만 PATH가 설정되어 있다. 새 터미널에서는 해당 폴더를 PATH에 추가하거나 Node.js를 별도로 설정해야 한다. Windows 설치형 앱과 DB 격리 테스트는 아직 검증하지 않았다.
 
+현재 Windows PC에서 새 PowerShell을 열면 아래 명령으로 해당 세션에 Node.js를 연결할 수 있다. 시스템 전체 PATH는 바꾸지 않는다.
+
+```powershell
+$env:Path += ";$env:USERPROFILE\node24-kits\node-v24.14.1-win-x64"
+node --version
+npm.cmd --version
+```
+
 1. Git, Node.js 24와 npm을 준비하고 GitHub 저장소에 접근 가능한지 확인한다. PowerShell에서 처음 받는다면 다음을 실행한다.
 
    ```powershell
