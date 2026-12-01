@@ -74,3 +74,11 @@ test('estimate basis lost after durable intent never invokes writer',async()=>{
  const f=fixture();const phases=[];f.deps.verifyEstimateBasis=async({phase})=>{phases.push(phase);return phase!=='before_write'};
  const r=await createAutobidExecutionCore(f.deps).execute(context);assert.equal(r.status,'unconfirmed');assert.equal(r.reason,'authority_changed_after_intent');assert.equal(f.writes,0);assert.deepEqual(phases,['proposal','before_send','before_write']);
 });
+test('durable ledger may downgrade stale-target success but never upgrade a result',async()=>{
+ const f=fixture();f.store.finish=async()=>({recorded:true,controlState:'stopped',status:'unconfirmed',reason:'target_or_rule_changed_after_send'});
+ const downgraded=await createAutobidExecutionCore(f.deps).execute(context);assert.equal(downgraded.status,'unconfirmed');assert.equal(downgraded.reason,'target_or_rule_changed_after_send');assert.equal(f.writes,1);
+ const g=fixture();g.deps.verifyAuthority=async()=>false;g.store.finish=async()=>({recorded:true,controlState:'running',status:'applied',reason:'verified_observation'});
+ const invalid=await createAutobidExecutionCore(g.deps).execute(context);assert.equal(invalid.status,'unconfirmed');assert.equal(invalid.reason,'audit_unavailable');assert.equal(g.writes,0);
+ const h=fixture();h.store.finish=async()=>({recorded:true,controlState:'running',status:'unconfirmed',reason:'target_or_rule_changed_after_send'});
+ assert.equal((await createAutobidExecutionCore(h.deps).execute(context)).reason,'audit_unavailable');
+});

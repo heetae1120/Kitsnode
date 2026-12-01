@@ -16,9 +16,12 @@ if psqlx -f "$root/tests/autobid-prod-db/list.review.sql" >"$dir/refused.log" 2>
 grep -q isolated_test_only "$dir/refused.log"
 PGOPTIONS='-c kits.autobid_isolated_fixture=yes' psqlx -f "$root/tests/autobid-prod-db/list.review.sql"
 PGOPTIONS='-c kits.autobid_isolated_fixture=yes' psqlx -f "$root/tests/autobid-live-rule-candidate/live-rule.review.sql"
-if psqlx -f "$root/tests/autobid-core-execution-db/execution.review.sql" >"$dir/refused.log" 2>&1;then echo 'guard missing' >&2;exit 1;fi
+head -26 "$root/supabase/migrations/20261121180901_prepare_operator_registry_guard.sql" | psqlx
+awk '/^CREATE OR REPLACE FUNCTION kitsnode_member_private.assert_ads_operator\(/ {on=1} on{print} on && /^END \$\$;/ {exit}' "$root/supabase/migrations/20261121180901_prepare_operator_registry_guard.sql" | psqlx
+PGOPTIONS='-c kits.autobid_isolated_fixture=yes' psqlx -f "$root/tests/autobid-core-control-db/control.review.sql"
+if psqlx -f "$root/tests/autobid-core-execution-db/execution-unified.review.sql" >"$dir/refused.log" 2>&1;then echo 'guard missing' >&2;exit 1;fi
 grep -q isolated_test_only "$dir/refused.log"
-PGOPTIONS='-c kits.autobid_isolated_fixture=yes' psqlx -f "$root/tests/autobid-core-execution-db/execution.review.sql"
+PGOPTIONS='-c kits.autobid_isolated_fixture=yes' psqlx -f "$root/tests/autobid-core-execution-db/execution-unified.review.sql"
 AUTOBID_EXEC_CORE_SOCKET="$dir" node --test "$root/tests/autobid-core-execution-db/execution.test.mjs"
 AUTOBID_EXEC_CORE_SOCKET="$dir" node --test "$root/tests/autobid-core-execution-db/core-integration.test.mjs"
 echo 'Isolated execution ledger candidate passed.'

@@ -41,6 +41,11 @@ export function createAutobidExecutionCore({enabled=false,store,read,plan,write,
   const finish=async(status,reason)=>{
    try{const saved=await store.finish({attemptId:c.attemptId,ruleId,slotId,ruleVersion,status,reason});
     if(!saved||saved.recorded!==true||!['running','stopped'].includes(saved.controlState))return result('unconfirmed','audit_unavailable');
+    // A target/rule changed while the already-sent request was in flight.
+    // The ledger may conservatively downgrade the observed old-target success;
+    // it must never upgrade an uncertain result or substitute arbitrary codes.
+    if(saved.status==='unconfirmed'&&saved.reason==='target_or_rule_changed_after_send'&&status==='applied'&&saved.controlState==='stopped')return result('unconfirmed',saved.reason,{controlState:'stopped'});
+    if((saved.status!==undefined&&saved.status!==status)||(saved.reason!==undefined&&saved.reason!==reason))return result('unconfirmed','audit_unavailable');
     return result(status,reason,{controlState:saved.controlState});
    }catch{return result('unconfirmed','audit_unavailable')}
   };
