@@ -12,7 +12,7 @@ test('journal requires an exclusive caller lease and persists only exact nonsecr
  const f=fixture(t);assert.throws(()=>createFileSessionJournal({directory:f.directory}),/invalid_configuration/);
  const journal=f.open();assert.throws(f.open,/journal_locked/);assert.equal(journal.read(),null);
  const operationId=journal.begin({kind:'login',actorId:null,sessionId:null});journal.identify(operationId,{actorId,sessionId});
- assert.deepEqual(journal.read(),{operationId,kind:'login',actorId,sessionId});
+ assert.deepEqual(journal.read(),{operationId,kind:'active',actorId,sessionId});
  assert.throws(()=>journal.identify(operationId,{actorId,sessionId,token:'secret'}),/journal_unavailable/);
  const data=fs.readFileSync(path.join(f.directory,'session-journal.json'),'utf8');assert.equal(data.includes('token'),false);assert.equal(data.includes('password'),false);
  journal.close();const restarted=f.open();assert.equal(restarted.read().operationId,operationId);restarted.close();

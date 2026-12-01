@@ -7,9 +7,11 @@ const {installAdminDataBridge}=require('./admin-data-bridge.cjs');
 const {installProductDataBridge}=require('./product-data-bridge.cjs');
 const {installPerformanceReportBridge}=require('./performance-report-bridge.cjs');
 const {installDailyBudgetBridge}=require('./daily-budget-bridge.cjs');
+const {installExecutionControlBridge}=require('./execution-control-bridge.cjs');
 const {createNativePerformanceReportExport}=require('./performance-report-export.cjs');
 const {createPerformanceCollectionHost}=require('./performance-collection-host.cjs');
 const {createSessionLifecycle}=require('./session-lifecycle.cjs');
+const {createSessionRenewalHost}=require('./session-renewal-host.cjs');
 const {installSessionIpc}=require('./session-ipc.cjs');
 const {createCredentialBroker}=require('./credential-broker.cjs');
 const assets = Object.freeze({
@@ -41,6 +43,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isol
   const broker=isolatedSession?createCredentialBroker():null;
   const provider=broker?isolatedSession.providerFactory({getCredentials:broker.consume}):null;
   const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider,now:isolatedSession.now,journal:isolatedSession.journal,confirmJournalRevoked:isolatedSession.confirmJournalRevoked}) : null;
+  const renewalHost=lifecycle?createSessionRenewalHost({getSession:lifecycle.getSession,refreshSession:lifecycle.refresh,...(isolatedSession.now?{now:isolatedSession.now}:{}),...(isolatedSession.renewalTimers??{})}):null;
   protocol.registerSchemesAsPrivileged([{scheme:'kitsadmin', privileges:{standard:true, secure:true, supportFetchAPI:true}}]);
   app.enableSandbox();
   function makeWindow() {
@@ -50,10 +53,10 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isol
       const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle,...(broker?{loginWithCredentials:input=>broker.run(input,lifecycle.login)}:{})});
       const bridgeOptions={enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport,serverOrigin:isolatedSession.serverOrigin,requestOrigin:isolatedSession.requestOrigin};
       const exportReport=isolatedSession.exportReport??createNativePerformanceReportExport({enabled:typeof dialog?.showSaveDialog==='function',dialog,ownerWindow:win});
-      let disposeBridge,disposeAccounts,disposeProducts,disposeReports,disposeBudgets,collectionHost;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);disposeReports=installPerformanceReportBridge({...bridgeOptions,exportReport,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeBudgets=installDailyBudgetBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
+      let disposeBridge,disposeAccounts,disposeProducts,disposeReports,disposeBudgets,disposeControls,collectionHost;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);disposeReports=installPerformanceReportBridge({...bridgeOptions,exportReport,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeBudgets=installDailyBudgetBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeControls=installExecutionControlBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
         if(isolatedSession.performanceCollectionEnabled===true){collectionHost=createPerformanceCollectionHost({...bridgeOptions,refreshSession:lifecycle.refresh,...(isolatedSession.now?{now:isolatedSession.now}:{}),...(isolatedSession.collectionTimers??{})});if(!collectionHost.start())throw Error('collection_host_unavailable');collectionHosts.add(collectionHost);}
-      }catch(error){collectionHost?.stop();disposeSession();disposeBridge?.();disposeAccounts?.();disposeProducts?.();disposeReports?.();disposeBudgets?.();throw error}
-      win.once('closed',()=>{collectionHost?.stop();collectionHosts.delete(collectionHost);disposeSession();disposeBridge();disposeAccounts();disposeProducts();disposeReports();disposeBudgets();});
+      }catch(error){collectionHost?.stop();disposeSession();disposeBridge?.();disposeAccounts?.();disposeProducts?.();disposeReports?.();disposeBudgets?.();disposeControls?.();throw error}
+      win.once('closed',()=>{collectionHost?.stop();collectionHosts.delete(collectionHost);disposeSession();disposeBridge();disposeAccounts();disposeProducts();disposeReports();disposeBudgets();disposeControls();});
     }
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});
@@ -75,6 +78,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isol
       const allowed = parsed.protocol === 'kitsadmin:' && parsed.host === 'ui' && !parsed.username && !parsed.password && !parsed.search && !parsed.hash && Object.hasOwn(assets, parsed.pathname);
       done({cancel: !allowed});
     });
+    renewalHost?.start();
     makeWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) makeWindow(); });
   }).catch(() => app.quit());
@@ -85,6 +89,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isol
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<10||timeoutMs>30000)throw Error('invalid_configuration');
   const deadline=async(promise)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),timeoutMs);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value)},()=>{clearTimeout(timer);resolve(null)})});
   app.on('before-quit',event=>{
+    renewalHost?.stop();
     for(const host of collectionHosts)host.stop();collectionHosts.clear();
     if(!lifecycle||quitAllowed)return;
     event.preventDefault();if(quitting)return;quitting=true;

@@ -5,7 +5,7 @@
 const fs=require('node:fs'),path=require('node:path'),{randomUUID}=require('node:crypto');
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
-const valid=r=>exact(r,['operationId','kind','actorId','sessionId'])&&uuid(r.operationId)&&['login','refresh'].includes(r.kind)&&((r.actorId===null&&r.sessionId===null)||(uuid(r.actorId)&&uuid(r.sessionId)));
+const valid=r=>exact(r,['operationId','kind','actorId','sessionId'])&&uuid(r.operationId)&&['login','refresh','active'].includes(r.kind)&&((r.kind!=='active'&&r.actorId===null&&r.sessionId===null)||(uuid(r.actorId)&&uuid(r.sessionId)));
 function createFileSessionJournal({directory,acquireLease}={}){
  if(typeof directory!=='string'||!path.isAbsolute(directory)||typeof acquireLease!=='function')throw Error('invalid_configuration');
  const release=acquireLease();if(typeof release!=='function')throw Error('journal_locked');
@@ -35,8 +35,8 @@ function createFileSessionJournal({directory,acquireLease}={}){
  }catch{closed=true;try{release()}catch{}throw Error('journal_unavailable')}
  return Object.freeze({
   read(){available();return pending?{...pending}:null},
-  begin(input){available();if(!exact(input,['kind','actorId','sessionId'])||(pending&&!(input.kind==='refresh'&&uuid(input.actorId)&&pending.actorId===input.actorId&&pending.sessionId===input.sessionId)))throw Error('journal_unavailable');const record={operationId:randomUUID(),kind:input.kind,actorId:input.actorId,sessionId:input.sessionId};if(!valid(record))throw Error('invalid_journal_record');write(record);return record.operationId},
-  identify(operationId,identity){available();if(!pending||pending.operationId!==operationId||!exact(identity,['actorId','sessionId'])||!uuid(identity.actorId)||!uuid(identity.sessionId))throw Error('journal_unavailable');if(pending.actorId!==null&&(pending.actorId!==identity.actorId||pending.sessionId!==identity.sessionId))throw Error('journal_unavailable');write({...pending,...identity});return true},
+  begin(input){available();if(!exact(input,['kind','actorId','sessionId'])||!['login','refresh'].includes(input.kind)||(pending&&!(input.kind==='refresh'&&uuid(input.actorId)&&pending.actorId===input.actorId&&pending.sessionId===input.sessionId)))throw Error('journal_unavailable');const record={operationId:randomUUID(),kind:input.kind,actorId:input.actorId,sessionId:input.sessionId};if(!valid(record))throw Error('invalid_journal_record');write(record);return record.operationId},
+  identify(operationId,identity){available();if(!pending||pending.operationId!==operationId||!exact(identity,['actorId','sessionId'])||!uuid(identity.actorId)||!uuid(identity.sessionId))throw Error('journal_unavailable');if(pending.actorId!==null&&(pending.actorId!==identity.actorId||pending.sessionId!==identity.sessionId))throw Error('journal_unavailable');write({...pending,...identity,kind:'active'});return true},
   clear(operationId){available();if(!pending||pending.operationId!==operationId)throw Error('journal_unavailable');write(null);return true},
   close(){if(closed)return;closed=true;release()},
  });

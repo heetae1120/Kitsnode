@@ -17,6 +17,8 @@
     "test:autobid:cleanup": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-performance-cleanup.postgres.test.mjs",
     "test:autobid:daily-budget": "node scripts/test-autobid-postgres.mjs --standalone --performance-history --daily-budget keyword-api/src/autobid-daily-budget-store.postgres.test.mjs keyword-api/src/autobid-daily-budget-service.postgres.test.mjs",
     "test:autobid:daily-budget-install": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-daily-budget-install.postgres.test.mjs",
+    "test:autobid:execution-control": "node scripts/test-autobid-postgres.mjs --standalone --performance-history --daily-budget --execution-control keyword-api/src/autobid-execution-control.postgres.test.mjs keyword-api/src/autobid-session-recovery.postgres.test.mjs",
+    "test:autobid:admin-controls-install": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-admin-controls-install.postgres.test.mjs",
     "test:autobid:activation": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-registry-activation.postgres.test.mjs",
     "test:autobid:provision": "node scripts/test-autobid-postgres.mjs --provision",
     "autobid:provision:review": "scripts\\provision-admin-standalone-windows.cmd",

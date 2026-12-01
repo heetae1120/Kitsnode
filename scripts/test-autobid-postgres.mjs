@@ -15,6 +15,8 @@ const standalone=process.argv.includes('--standalone');
 const provision=process.argv.includes('--provision');
 const performanceHistory=process.argv.includes('--performance-history');
 const dailyBudget=process.argv.includes('--daily-budget');
+const executionControl=process.argv.includes('--execution-control');
+if(executionControl&&(!standalone||!dailyBudget||!performanceHistory||provision))throw Error('Execution control requires standalone history and daily budget fixtures.');
 if(performanceHistory&&(!standalone||provision))throw Error('Performance history requires an isolated standalone fixture.');
 if(dailyBudget&&(!standalone||provision))throw Error('Daily budget requires an isolated standalone fixture.');
 const bin=process.env.KITS_POSTGRES_BIN || (process.platform==='win32'
@@ -65,12 +67,13 @@ try {
   }
   if(performanceHistory)await pool.query(await readFile(path.join(root,'supabase/migrations/20261201155955_autobid_performance_history.sql'),'utf8'));
   if(dailyBudget)await pool.query(await readFile(path.join(root,'supabase/migrations/20261201164202_autobid_daily_reported_budget.sql'),'utf8'));
+  if(executionControl)for(const name of ['20261201171741_autobid_execution_control.sql','20261201171840_autobid_exact_session_recovery.sql','20261201172800_autobid_execution_control_budget_latch.sql'])await pool.query(await readFile(path.join(root,'supabase/migrations',name),'utf8'));
   // Mirror the existing member migrations' RLS flags as well as column shape.
   // This synthetic bootstrap is not a production migration or deployment proof.
   if(!standalone&&!provision)await pool.query(`ALTER TABLE kitsnode_member_private.protected_admin_subjects ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.protected_admin_registry_state ENABLE ROW LEVEL SECURITY;
     ALTER TABLE kitsnode_member_private.deletion_access_blocks ENABLE ROW LEVEL SECURITY;`);
-  const testFiles=process.argv.slice(2).filter(value=>!['--standalone','--provision','--performance-history','--daily-budget'].includes(value));
+  const testFiles=process.argv.slice(2).filter(value=>!['--standalone','--provision','--performance-history','--daily-budget','--execution-control'].includes(value));
   const defaults=provision?['keyword-api/src/autobid-standalone-provision.postgres.test.mjs']:standalone?['keyword-api/src/autobid-installation-verification.postgres.test.mjs','keyword-api/src/autobid-standalone.postgres.test.mjs']:['keyword-api/src/autobid-admin-inventory.postgres.test.mjs','keyword-api/src/autobid-admin-readiness.postgres.test.mjs','keyword-api/src/autobid-admin-postgres-store.postgres.test.mjs','keyword-api/src/autobid-config-role.postgres.test.mjs','keyword-api/src/autobid-config-server-store.postgres.test.mjs','keyword-api/src/autobid-execution-postgres-store.postgres.test.mjs','keyword-api/src/autobid-persistent-server-runtime.postgres.test.mjs','keyword-api/src/autobid-persistent-admin-service.postgres.test.mjs','keyword-api/src/autobid-reconciliation-service.postgres.test.mjs','keyword-api/src/autobid-retention.postgres.test.mjs','keyword-api/src/autobid-retention-maintenance.postgres.test.mjs'];
   const result=spawnSync(process.execPath,['--test','--test-concurrency=1',...(testFiles.length?testFiles:defaults)],{
     cwd:root,env:{...process.env,KITS_AUTOBID_TEST_DB_URL:connectionString,KITS_AUTOBID_ISOLATED_TEST_MARKER:testMarker},stdio:'inherit',windowsHide:true,timeout:180000});

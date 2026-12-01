@@ -62,6 +62,7 @@ async function state(client,{sourceSha256,engine,lock=false}){
  ].join('\n'))).rows[0]?.ok===true;
  const valid=exact&&shape&&receipt.schema_sha256===await fingerprint(client);return {valid,installed:valid};
 }
+export {state as inspectDailyBudgetInstallation};
 export async function installDailyBudget({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSource=readDailyBudgetSource,loadHistorySource=readPerformanceHistorySource,loadCleanupSource=readCleanupSource,loadManifest=readStandaloneSourceManifest,probeCron=inspectCronEngine}={}){
  let client,begun=false,committing=false,checks=empty(),sourceSha256=null,stage='load_source',diagnostics;
  const result=(phase,code)=>({ok:['preview','applied','verified'].includes(phase),phase,checks,sourceSha256,...(code?{code}:{}),...(diagnostics?{diagnostics}:{})});

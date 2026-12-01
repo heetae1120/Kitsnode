@@ -219,7 +219,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
         const x=await locked(db,ruleId,actor,'stop');if(!x)return null;
         const {rows:[old]}=await db.query(`SELECT * FROM ${S}.control_operations WHERE operation_id=$1`,[operationId]);
         if(old)return old.rule_id===ruleId&&old.actor_id===actor.id&&old.session_id===actor.sessionId&&old.kind==='stop'&&!x.r.running&&Number(x.r.control_version)===old.result.controlVersion?old.result:null;
-        const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason='admin_stopped' WHERE id=$1 RETURNING control_version`,[ruleId]);
+        const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason=CASE WHEN stop_reason='daily_budget_reached' AND stop_day=(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date THEN stop_reason ELSE 'admin_stopped' END WHERE id=$1 RETURNING control_version`,[ruleId]);
         const {rows:[flight]}=await db.query(`SELECT EXISTS(SELECT FROM ${S}.attempts WHERE rule_id=$1 AND state IN('sending','consumed','unconfirmed')) AS value`,[ruleId]);
         const result={stopped:true,inFlight:flight.value,controlVersion:Number(stopped.control_version)};
         await db.query(`INSERT INTO ${S}.control_operations(operation_id,rule_id,actor_id,session_id,kind,payload,result) VALUES($1,$2,$3,$4,'stop','{}'::jsonb,$5::jsonb)`,[operationId,ruleId,actor.id,actor.sessionId,JSON.stringify(result)]);
