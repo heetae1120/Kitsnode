@@ -1,7 +1,8 @@
 'use strict';
-// Desktop review shell only: no IPC, credentials, database, scheduler or API.
+// Desktop review shell only. Main never enables the isolated IPC candidate.
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
+const {installAdvertiserBridge}=require('./advertiser-bridge.cjs');
 const assets = Object.freeze({
   '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -21,12 +22,16 @@ function createHandler(read = readFile) {
     } catch { return new Response(null, {status: 500}); }
   };
 }
-function install({app, BrowserWindow, protocol, session}) {
+function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBridge} = {}) {
   protocol.registerSchemesAsPrivileged([{scheme:'kitsadmin', privileges:{standard:true, secure:true, supportFetchAPI:true}}]);
   app.enableSandbox();
   function makeWindow() {
     const win = new BrowserWindow({width:1180, height:800, minWidth:800, minHeight:600, show:false,
-      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false}});
+      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
+    if (isolatedBridge) {
+      const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,transport:isolatedBridge.transport});
+      win.once('closed',dispose);
+    }
     win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     win.webContents.on('will-navigate', event => event.preventDefault());
     win.webContents.on('will-attach-webview', event => event.preventDefault());
