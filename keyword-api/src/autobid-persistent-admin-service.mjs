@@ -11,6 +11,10 @@ import {createAutobidPeriodicCollection} from './autobid-periodic-collection.mjs
 import {createAutobidPeriodicCollectionHttp} from './autobid-periodic-collection-http.mjs';
 import {createAutobidPerformanceCollectionService} from './autobid-performance-collection.mjs';
 import {createAutobidDelegatedNaverCatalog} from './autobid-delegated-naver-catalog.mjs';
+import {createAutobidDailyBudgetStore} from './autobid-daily-budget-store.mjs';
+import {createBoundDailySpendReaderFactory} from './autobid-daily-spend-reader.mjs';
+import {createAutobidDailyBudgetMonitor} from './autobid-daily-budget-monitor.mjs';
+import {createAutobidDailyBudgetHttp} from './autobid-daily-budget-http.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 
@@ -19,9 +23,9 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
  * Every HTTP request owns its session context; concurrent calls cannot replace
  * the actor used to resolve a catalog binding. */
 export function createAutobidPersistentAdminService({enabled=false,pool,authClient,origin,
-  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false}={}) {
+  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false,dailyBudgetEnabled=false}={}) {
   if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
-  if(typeof performanceCollectionEnabled!=='boolean'||performanceCollectionEnabled&&!performanceHistoryEnabled||typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
+  if(typeof dailyBudgetEnabled!=='boolean'||dailyBudgetEnabled&&!performanceCollectionEnabled||typeof performanceCollectionEnabled!=='boolean'||performanceCollectionEnabled&&!performanceHistoryEnabled||typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
     ||![getOperatorCredentials,fetcher,now].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
   const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId});
   const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
@@ -46,7 +50,12 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     readerForTarget:createBoundPerformanceReaderFactory({enabled:performanceReportsEnabled,resolveTarget,getOperatorCredentials,fetcher,now}),now,...(history?{history}:{})};
   const reports=createAutobidPerformanceHttp(reportDependencies),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify'});
   const collection=createAutobidPerformanceCollectionService({...reportDependencies,enabled:performanceCollectionEnabled});
+  const budgetStore=createAutobidDailyBudgetStore({enabled:dailyBudgetEnabled,pool,trustedAdminActorId});
+  const budgetMonitor=createAutobidDailyBudgetMonitor({enabled:dailyBudgetEnabled,store:budgetStore,now,
+    readerForTarget:createBoundDailySpendReaderFactory({enabled:dailyBudgetEnabled,resolveTarget,getOperatorCredentials,fetcher,now})});
+  const budgetHttp=createAutobidDailyBudgetHttp({...dependencies,enabled:dailyBudgetEnabled,store:budgetStore,now,resolveTarget:input=>store.resolveBudgetTarget(input)});
   const periodic=createAutobidPeriodicCollection({enabled:performanceCollectionEnabled,verifySession,now,
+    ...(dailyBudgetEnabled?{checkBudget:input=>budgetMonitor.check(input)}:{}),
     listTargets:input=>store.listCollectionTargets(input),isDue:input=>store.collectionDue(input),collect:collection.collect,
     acquireLease:async({signal})=>{
       const db=await pool.connect();let locked=false,released=false;
@@ -61,12 +70,13 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     },
     refreshTarget:async({actor,target,token,signal})=>{
       const verify=async supplied=>{const current=await verifySession(supplied);return current&&['id','sessionId','expiresAtMs','generation'].every(key=>current[key]===actor[key])?current:null;};
-      let rateLimited=false;
-      const transport=async(...args)=>{const response=await fetcher(...args);if(response?.status===429)rateLimited=true;return response;};
+      let rateLimited=false,accessDenied=false;
+      const transport=async(...args)=>{const response=await fetcher(...args);if(response?.status===429)rateLimited=true;if(response?.status===401||response?.status===403)accessDenied=true;return response;};
       const catalog=createAutobidDelegatedNaverCatalog({enabled:true,verifySession:verify,
         authorize:input=>store.authorize({...input,expiresAtMs:actor.expiresAtMs}),resolveConnection:binding=>store.resolveConnection(binding,{actor}),getOperatorCredentials,fetcher:transport,now,
         onProductsVerified:async value=>!signal.aborted&&await store.recordCatalogTargets({...value,actor:{...actor},verifiedUntil:new Date(now()+300000).toISOString()})===true});
       const result=await catalog(token,{action:'products',connectionId:target.connectionId,campaignId:target.campaignId,groupId:target.groupId},{signal});
+      if(accessDenied)return {reason:'access_denied'};
       if(rateLimited)return {reason:'rate_limited'};
       if(result?.ok!==true||!result.items.some(row=>row.id===target.productId)||signal.aborted)return false;
       const current=await store.resolveReportTarget({actor,connectionId:target.connectionId,productId:target.productId});
@@ -86,6 +96,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     if(target.pathname==='/api/admin/performance-report')return reports(request);
     if(target.pathname==='/api/admin/performance-report-verify')return verifyReport(request);
     if(target.pathname==='/api/admin/performance-collection')return periodicHttp(request);
+    if(target.pathname==='/api/admin/daily-budget')return budgetHttp(request);
     if(['/api/admin/session','/api/admin/catalog'].includes(target.pathname)) {
       let actor;
       const verify=async token=>{const value=await verifySession(token);actor=value?{...value}:null;return value;};

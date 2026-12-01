@@ -1,8 +1,8 @@
 #requires -Version 7.0
 param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
 $ErrorActionPreference = 'Stop'
-$serverProcess = $null
-try {
+function New-KitsnodeAdminServerProcessInfo {
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
 $settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
 $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
 . (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
@@ -42,12 +42,19 @@ foreach ($field in @{ naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKe
   if ($secureValue -isnot [Security.SecureString]) { throw 'Invalid encrypted server configuration.' }
   $processInfo.Environment[$field.Value] = [Net.NetworkCredential]::new('', $secureValue).Password
 }
-$serverProcess = [Diagnostics.Process]::Start($processInfo)
-$processInfo.Environment.Remove('KITS_AUTOBID_DATABASE_URL') | Out-Null
-$serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed.' }
+return $processInfo
+}
+if ($MyInvocation.InvocationName -ne '.') {
+$serverProcess = $null
+try {
+  $processInfo = New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory
+  $serverProcess = [Diagnostics.Process]::Start($processInfo)
+  foreach ($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')) { $processInfo.Environment.Remove($secretName) | Out-Null }
+  $serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed.' }
 } catch {
   Write-Host 'Administrator server did not start. A verified active runtime credential and ready configuration are required. No secret values are displayed.'
   exit 1
 } finally {
   if ($null -ne $serverProcess) { if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }; $serverProcess.Dispose() }
+}
 }

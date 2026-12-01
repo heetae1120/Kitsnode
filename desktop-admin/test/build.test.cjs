@@ -16,7 +16,7 @@ test('packaging stage includes only executable assets and excludes local secrets
   for(const dir of ['node_modules','test','dist']) {await fs.mkdir(path.join(src,dir));await fs.writeFile(path.join(src,dir,'secret.txt'),'SECRET_SHOULD_NOT_SHIP');}
   await fs.writeFile(path.join(src,'ui','.env'),'SECRET_SHOULD_NOT_SHIP');
   await stage(src,out);
-  assert.deepEqual((await fs.readdir(out)).sort(),['admin-data-bridge.cjs','admin-session-client.cjs','advertiser-bridge.cjs','advertiser-preload.cjs','configured-main.cjs','configured-transport.cjs','credential-broker.cjs','main.cjs','package.json','performance-collection-host.cjs','performance-report-bridge.cjs','performance-report-export.cjs','performance-report-schema.cjs','product-data-bridge.cjs','report-html.cjs','runtime.cjs','session-ipc.cjs','session-journal.cjs','session-lifecycle.cjs','session-preload.cjs','supabase-auth-provider.cjs','ui']);
+  assert.deepEqual((await fs.readdir(out)).sort(),['admin-data-bridge.cjs','admin-session-client.cjs','advertiser-bridge.cjs','advertiser-preload.cjs','configured-main.cjs','configured-transport.cjs','credential-broker.cjs','daily-budget-bridge.cjs','main.cjs','package.json','performance-collection-host.cjs','performance-report-bridge.cjs','performance-report-export.cjs','performance-report-schema.cjs','product-data-bridge.cjs','report-html.cjs','runtime.cjs','session-ipc.cjs','session-journal.cjs','session-lifecycle.cjs','session-preload.cjs','supabase-auth-provider.cjs','ui']);
   assert.deepEqual((await fs.readdir(path.join(out,'ui'))).sort(),['app.js','autobid-product-settings-panel.css','index.html','request.bundle.js','style.css']);
   assert.doesNotMatch(await fs.readFile(path.join(out,'package.json'),'utf8'),/SECRET_SHOULD_NOT_SHIP/);
 });

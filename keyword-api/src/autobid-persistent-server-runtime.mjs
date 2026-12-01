@@ -11,16 +11,16 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}
 export function createAutobidPersistentServerRuntime({enabled=false,pool,trustedAdminActorId,
   resolveActor,getOperatorCredentials,fetcher,read,estimate,verifyEstimateBasis,
   verifyFinalBidLimit,refreshTargetProofs,now=Date.now,setTimer=setTimeout,
-  clearTimer=clearTimeout,newId,pageSize=100,maxRules=1000,maxLatenessMs=60000}={}) {
+  clearTimer=clearTimeout,newId,pageSize=100,maxRules=1000,maxLatenessMs=60000,reportedBudgetEnabled=false}={}) {
   if(enabled!==true){
     // Keep authenticated persistent stopping available when a stop store can
     // be constructed. Construction opens no pool connection or transport.
     const executionStore=typeof pool?.connect==='function'&&uuid(trustedAdminActorId)&&typeof resolveActor==='function'
-      ?createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId,maxLatenessMs}):undefined;
+      ?createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId,maxLatenessMs,reportedBudgetEnabled}):undefined;
     return createAutobidServerRuntime({executionStore});
   }
   if(![getOperatorCredentials,fetcher,read,estimate,verifyEstimateBasis,verifyFinalBidLimit,refreshTargetProofs].every(fn=>typeof fn==='function'))throw new TypeError('invalid_dependencies');
-  const store=createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId,maxLatenessMs});
+  const store=createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId,maxLatenessMs,reportedBudgetEnabled});
   const discovery={async listDue(input) {
     // Proofs commonly expire before the next ten-minute boundary. Refresh the
     // trusted catalog first; DB eligibility additionally requires verified_at

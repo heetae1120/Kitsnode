@@ -22,8 +22,8 @@ const pairs = {
 // This store uses one connection→rule→attempt lock order for every state change.
 // Credentials and HTTP transport are deliberately absent. Pool must connect as
 // an internal least-privilege server role; no browser Data API grants are added.
-export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId=randomUUID,maxLatenessMs=60000}={}) {
-  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||typeof resolveActor!=='function'||typeof newId!=='function'||!integer(maxLatenessMs,1,599999)) throw new TypeError('invalid_dependencies');
+export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,resolveActor,newId=randomUUID,maxLatenessMs=60000,reportedBudgetEnabled=false}={}) {
+  if(typeof reportedBudgetEnabled!=='boolean'||typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||typeof resolveActor!=='function'||typeof newId!=='function'||!integer(maxLatenessMs,1,599999)) throw new TypeError('invalid_dependencies');
   async function tx(fn) {
     const db=await pool.connect();
     try {await db.query('BEGIN');await db.query("SET LOCAL lock_timeout='5s'");await db.query("SET LOCAL statement_timeout='10s'");const out=await fn(db);await db.query('COMMIT');return out;}
@@ -69,10 +69,19 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
     const {rows:[a]}=await db.query(`SELECT * FROM ${S}.rule_approvals WHERE rule_id=$1 AND active FOR SHARE`,[r.id]);
     return a?.active===true&&a.approved_by===trustedAdminActorId&&Number(a.rule_version)===Number(r.rule_version)&&a.connection_generation===r.connection_generation&&a.delegation_generation===r.delegation_generation&&a.settings_fingerprint===fingerprint(ruleSettings(r))&&Date.parse(a.expires_at)>n.ms;
   }
-  async function budget(db,r,n) {
+  async function spendEvidence(db,r,n,c) {
+    const {rows:[e]}=reportedBudgetEnabled
+      ?await db.query(`SELECT *,day_kst::text AS date FROM ${S}.reported_daily_spend WHERE connection_id=$1 AND product_id=$2`,[r.connection_id,r.product_id])
+      :await db.query(`SELECT *,day_kst::text AS date FROM ${S}.spend WHERE rule_id=$1`,[r.id]);
+    const common=e&&e.customer_id===r.customer_id&&e.product_id===r.product_id&&e.connection_generation===r.connection_generation&&e.delegation_generation===r.delegation_generation&&e.date===n.day&&safeN(e.observed_at_ms)<=n.ms;
+    const valid=common&&(reportedBudgetEnabled
+      ?c&&e.owner_id===c.owner_id&&e.ad_account_id===c.ad_account_id&&String(e.connection_revision)===String(c.revision)&&String(e.registry_version)===String(r.admin_registry_version)&&e.campaign_id===r.campaign_id&&e.group_id===r.group_id&&safeN(e.observed_at_ms)>=n.startMs
+      :safeN(e.data_through_ms)>=n.startMs&&safeN(e.data_through_ms)<=safeN(e.observed_at_ms));
+    return {e,valid:Boolean(valid)};
+  }
+  async function budget(db,r,n,c) {
     if(!r.running)return {allowed:false,reason:r.stop_reason||'stopped'};
-    const {rows:[e]}=await db.query(`SELECT *,day_kst::text AS date FROM ${S}.spend WHERE rule_id=$1`,[r.id]);
-    const valid=e&&e.customer_id===r.customer_id&&e.product_id===r.product_id&&e.connection_generation===r.connection_generation&&e.delegation_generation===r.delegation_generation&&e.date===n.day&&safeN(e.observed_at_ms)<=n.ms&&safeN(e.data_through_ms)>=n.startMs&&safeN(e.data_through_ms)<=safeN(e.observed_at_ms);
+    const {e,valid}=await spendEvidence(db,r,n,c);
     const reached=Number(r.daily_budget_won)===0||(valid&&Number(e.spend_won)>=Number(r.daily_budget_won));
     if(reached){
       const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason='daily_budget_reached',stop_day=$2,updated_at=clock_timestamp() WHERE id=$1 RETURNING control_version`,[r.id,n.day]);
@@ -98,7 +107,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
     if(!validTimeWindows(r.windows,r.min_bid,r.max_bid))return null;
     const w=r.windows.find(v=>v.day===n.weekday&&v.startMinute<=n.minute&&n.minute<v.endMinute);
     if(!w)return null;
-    const b=await budget(db,r,n);if(!b.allowed)return null;
+    const b=await budget(db,r,n,c);if(!b.allowed)return null;
     return {...x,n,w,slot,start:n.startMs+w.startMinute*60000,end:n.startMs+w.endMinute*60000};
   }
   function claimMatches(a,x) {
@@ -226,7 +235,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
         const {rows:[old]}=await db.query(`SELECT *,day_kst::text AS date FROM ${S}.spend WHERE rule_id=$1`,[r.id]);
         if(old&&(v.date<old.date||v.dataThroughMs<Number(old.data_through_ms)||v.observedAtMs<Number(old.observed_at_ms)||(v.dataThroughMs===Number(old.data_through_ms)&&v.spendWon!==Number(old.spend_won))))return false;
         await db.query(`INSERT INTO ${S}.spend(rule_id,customer_id,product_id,connection_generation,delegation_generation,day_kst,spend_won,observed_at_ms,data_through_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(rule_id) DO UPDATE SET customer_id=excluded.customer_id,product_id=excluded.product_id,connection_generation=excluded.connection_generation,delegation_generation=excluded.delegation_generation,day_kst=excluded.day_kst,spend_won=excluded.spend_won,observed_at_ms=excluded.observed_at_ms,data_through_ms=excluded.data_through_ms`,[r.id,r.customer_id,r.product_id,r.connection_generation,r.delegation_generation,v.date,v.spendWon,v.observedAtMs,v.dataThroughMs]);
-        await budget(db,r,n);return true;
+        await budget(db,r,n,c);return true;
       });
     },
     async saveRule({actor,ruleId,connectionId,expectedRuleVersion,productId,campaignId,groupId,minBid,maxBid,maxChange,dailyBudgetWon,windows,confirmedBid,singleWriterAgreement}={}) {
@@ -248,18 +257,19 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
     },
     async startRule({actor,ruleId,operationId,expectedRuleVersion,expectedControlVersion,reviewedSpend}={}) {
       if(!uuid(ruleId)||!uuid(operationId)||!integer(expectedRuleVersion,0,Number.MAX_SAFE_INTEGER)||!integer(expectedControlVersion,0,Number.MAX_SAFE_INTEGER)||!reviewedSpend)return null;
-      actor={...actor};reviewedSpend={date:reviewedSpend.date,spendWon:reviewedSpend.spendWon,dataThroughMs:reviewedSpend.dataThroughMs};
+      actor={...actor};reviewedSpend=reportedBudgetEnabled?{date:reviewedSpend.date,spendWon:reviewedSpend.spendWon,observedAtMs:reviewedSpend.observedAtMs,basis:reviewedSpend.basis}:{date:reviewedSpend.date,spendWon:reviewedSpend.spendWon,dataThroughMs:reviewedSpend.dataThroughMs};
       const payload={expectedRuleVersion,expectedControlVersion,reviewedSpend};
       return tx(async db=>{
         const x=await locked(db,ruleId,actor,'write');if(!x)return null;const {r,c}=x,n=await clock(db);
         const {rows:[old]}=await db.query(`SELECT * FROM ${S}.control_operations WHERE operation_id=$1`,[operationId]);
         if(old)return old.rule_id===ruleId&&old.actor_id===actor.id&&old.session_id===actor.sessionId&&old.kind==='start'&&isDeepStrictEqual(old.payload,payload)&&r.running&&Number(r.control_version)===old.result.controlVersion&&x.authority!==null&&String(r.admin_registry_version)===x.authority&&identity(r,c,n)&&await targetCurrent(db,r,c,n)&&await approvalCurrent(db,r,n)?old.result:null;
         if(r.running||Number(r.rule_version)!==expectedRuleVersion||Number(r.control_version)!==expectedControlVersion||!r.single_writer_agreement||x.authority===null||String(r.admin_registry_version)!==x.authority||!identity(r,c,n)||!await targetCurrent(db,r,c,n)||!await approvalCurrent(db,r,n)||(r.stop_reason==='daily_budget_reached'&&r.stop_date===n.day))return null;
-        const {rows:[e]}=await db.query(`SELECT *,day_kst::text AS date FROM ${S}.spend WHERE rule_id=$1`,[ruleId]);
-        if(!e||e.date!==n.day||reviewedSpend.date!==e.date||reviewedSpend.spendWon!==Number(e.spend_won)||reviewedSpend.dataThroughMs!==Number(e.data_through_ms)||Number(e.spend_won)>=Number(r.daily_budget_won))return null;
+        const {e,valid}=await spendEvidence(db,r,n,c);
+        if(!valid||reviewedSpend.date!==e.date||reviewedSpend.spendWon!==Number(e.spend_won)||Number(e.spend_won)>=Number(r.daily_budget_won)
+          ||(reportedBudgetEnabled?reviewedSpend.basis!=='reported_cumulative'||reviewedSpend.observedAtMs!==Number(e.observed_at_ms):reviewedSpend.dataThroughMs!==Number(e.data_through_ms)))return null;
         const {rows:[busy]}=await db.query(`SELECT EXISTS(SELECT FROM ${S}.attempts WHERE customer_id=$1 AND product_id=$2 AND state IN ${unresolved}) AS value`,[r.customer_id,r.product_id]);if(busy.value)return null;
         await db.query(`UPDATE ${S}.rules SET running=true,control_version=control_version+1,stop_reason=NULL,updated_at=clock_timestamp() WHERE id=$1`,[ruleId]);
-        const b=await budget(db,{...r,running:true},n);if(!b.allowed){await db.query(`UPDATE ${S}.rules SET running=false WHERE id=$1`,[ruleId]);return null;}
+        const b=await budget(db,{...r,running:true},n,c);if(!b.allowed){await db.query(`UPDATE ${S}.rules SET running=false WHERE id=$1`,[ruleId]);return null;}
         const result={started:true,ruleId,controlVersion:expectedControlVersion+1};
         await db.query(`INSERT INTO ${S}.control_operations(operation_id,rule_id,actor_id,session_id,kind,payload,result) VALUES($1,$2,$3,$4,'start',$5::jsonb,$6::jsonb)`,[operationId,ruleId,actor.id,actor.sessionId,JSON.stringify(payload),JSON.stringify(result)]);
         if(!await authorizePersistentConnection(db,{actor,connectionId:c.id,capability:'write',trustedAdminActorId})||!await targetCurrent(db,r,c,await clock(db))||!await approvalCurrent(db,r,await clock(db)))throw Error('authority_expired');return result;

@@ -63,7 +63,7 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
  * never pass a service pool or this store into a renderer. */
 export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdminActorId}={}){
   const off={read:async()=>null,save:async()=>null};
-  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,listCollectionTargets:async()=>null,collectionDue:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
+  if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,resolveBudgetTarget:async()=>null,listCollectionTargets:async()=>null,collectionDue:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
   if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId))throw TypeError('invalid_dependencies');
   async function transaction(submittedActor,work){
     const actor=Object.freeze({...submittedActor});
@@ -161,6 +161,18 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
     },
     // Server-owned managed targets, not arbitrary desktop identifiers. A stale
     // catalog row identifies the hierarchy to REFRESH; it authorizes no read.
+    resolveBudgetTarget(input={}){
+      input={...input,actor:{...input.actor}};
+      if(!uuid(input.connectionId)||!product(input.productId))return Promise.resolve(null);
+      return transaction(input.actor,async(client,actor)=>{
+        const c=await guard(client,actor,input.connectionId,'read');if(!c)return null;
+        // A cached amount may stop a target after its short catalog proof has
+        // expired. Reading a new amount still requires a fresh provider proof.
+        const row=(await client.query('SELECT campaign_id,group_id FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1 AND product_id=$2 AND active AND connection_generation=$3 AND delegation_generation=$4 FOR SHARE',[c.id,input.productId,c.connection_generation,c.delegation_generation])).rows[0];
+        if(!row||!await current(client,c))return null;
+        return {...binding(c),adAccountId:c.ad_account_id,productId:input.productId,campaignId:row.campaign_id,groupId:row.group_id};
+      });
+    },
     listCollectionTargets({actor}={}){return transaction(actor,async(client,actor)=>{
       const registry=await lockAdministrator(client,actor,trustedAdminActorId);if(!registry)return null;
       const rows=(await client.query(`SELECT c.*,d.product_id,t.campaign_id,t.group_id

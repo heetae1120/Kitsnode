@@ -19,7 +19,7 @@ function accountsFrom(value:unknown,identity:Identity):Account[]|null {
 
 /** Configured desktop composition. Session/account changes unmount previous
  * drafts immediately; stale asynchronous lists never revive another session. */
-export function ConnectedAdminDesktop({session,accounts,requests,requestHost,productHost,catalog,drafts,performanceReports}:{session:Session;accounts:{list:()=>Promise<unknown>};requests:Requests;requestHost:Element;productHost?:Element;catalog?:Parameters<typeof ConnectedProductWorkspace>[0]['catalog'];drafts?:Parameters<typeof ConnectedProductWorkspace>[0]['drafts'];performanceReports?:Parameters<typeof ConnectedProductWorkspace>[0]['performanceReports']}) {
+export function ConnectedAdminDesktop({session,accounts,requests,requestHost,productHost,catalog,drafts,performanceReports,dailyBudgets}:{session:Session;accounts:{list:()=>Promise<unknown>};requests:Requests;requestHost:Element;productHost?:Element;catalog?:Parameters<typeof ConnectedProductWorkspace>[0]['catalog'];drafts?:Parameters<typeof ConnectedProductWorkspace>[0]['drafts'];performanceReports?:Parameters<typeof ConnectedProductWorkspace>[0]['performanceReports'];dailyBudgets?:Parameters<typeof ConnectedProductWorkspace>[0]['dailyBudgets']}) {
  const [identity,setIdentity]=useState<Identity|null>(null),[refresh,setRefresh]=useState(0),[loginEpoch,setLoginEpoch]=useState(0);
  const [listed,setListed]=useState<{key:string;items:Account[]|null}|null>(null);
  const onSession=useCallback((value:Identity|null)=>{setIdentity(previous=>previous?.actorId===value?.actorId&&previous?.sessionId===value?.sessionId?previous:value);if(value===null)setListed(null);},[]);
@@ -44,6 +44,6 @@ export function ConnectedAdminDesktop({session,accounts,requests,requestHost,pro
    {!currentList?<p role="status">위임된 광고계정을 확인하고 있습니다.</p>:currentList.items===null?<p role="status">광고계정을 확인하지 못했습니다. 다시 불러와 주세요.</p>
     :currentList.items.length===0?<p role="status">이용 가능한 위임 광고계정이 없습니다.</p>
     :<DesktopRequestRoot key={identityKey} enabled identity={identity} accounts={currentList.items} session={session} requests={requests}/>}</>;
- const productWorkspace=identity&&currentList?.items&&catalog&&drafts?<ConnectedProductWorkspace key={identityKey} identity={identity} accounts={currentList.items} session={session} catalog={catalog} drafts={drafts} requests={requests} performanceReports={performanceReports}/>:<p role="status">관리자로 로그인하고 위임된 광고계정을 확인해 주세요.</p>;
+ const productWorkspace=identity&&currentList?.items&&catalog&&drafts?<ConnectedProductWorkspace key={identityKey} identity={identity} accounts={currentList.items} session={session} catalog={catalog} drafts={drafts} requests={requests} performanceReports={performanceReports} dailyBudgets={dailyBudgets}/>:<p role="status">관리자로 로그인하고 위임된 광고계정을 확인해 주세요.</p>;
  return <><AdminLogin key={loginEpoch} enabled session={session} onSession={onSession}/>{createPortal(workspace,requestHost)}{productHost?createPortal(productWorkspace,productHost):null}</>;
 }

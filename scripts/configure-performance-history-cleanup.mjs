@@ -131,3 +131,6 @@ export async function runPerformanceHistoryCleanupConfiguration({env=process.env
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const result=await runPerformanceHistoryCleanupConfiguration();console.log(JSON.stringify(result));process.exitCode=result.ok?0:1;
 }
+
+// Reused inside a separately locked add-on deployment transaction.
+export {state as inspectPerformanceCleanupInstallation};
