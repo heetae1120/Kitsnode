@@ -1,0 +1,36 @@
+DO $$
+DECLARE actor uuid:='11111111-1111-4111-8111-111111111111'; owner uuid:='22222222-2222-4222-8222-222222222222'; sid uuid:='33333333-3333-4333-8333-333333333333'; conn uuid:='44444444-4444-4444-8444-444444444444'; target uuid:='55555555-5555-4555-8555-555555555555'; op uuid:='66666666-6666-4666-8666-666666666666'; w jsonb:='[{"day":0,"startMinute":0,"endMinute":1440,"pcRank":2,"mobileRank":3,"maxBid":1000}]'; res jsonb;
+BEGIN
+ IF has_schema_privilege('authenticated','kits_autobid_schedule_private','usage') OR has_function_privilege('authenticated','public.kits_autobid_mock_timetable(uuid,uuid,uuid[],uuid,text,uuid,bigint,jsonb)','execute') OR NOT has_function_privilege('service_role','public.kits_autobid_mock_timetable(uuid,uuid,uuid[],uuid,text,uuid,bigint,jsonb)','execute') THEN RAISE EXCEPTION 'privileges'; END IF;
+ INSERT INTO auth.users(id,aud) VALUES(actor,'authenticated'),(owner,'authenticated');
+ INSERT INTO auth.sessions VALUES(sid,actor,NULL);
+ INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES(actor);
+ UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true;
+ INSERT INTO kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) VALUES(conn,owner,'read_connected',1,'123');
+ INSERT INTO kits_autobid_schedule_private.scope(id,owner_id,connection_id,customer_id,connection_revision,campaign_id,group_id,product_id,max_bid,active) VALUES(target,owner,conn,'123',1,'cmp-test','grp-test','nad-test',1000,true);
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load') IS NOT NULL THEN RAISE EXCEPTION 'assignment missing'; END IF;
+ INSERT INTO kits_autobid_schedule_private.assignment VALUES(actor,target,true);
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,NULL) IS NOT NULL THEN RAISE EXCEPTION 'null action'; END IF;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save') IS NOT NULL THEN RAISE EXCEPTION 'missing save args'; END IF;
+ UPDATE auth.sessions SET not_after=clock_timestamp()-interval '1 second' WHERE id=sid;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load') IS NOT NULL THEN RAISE EXCEPTION 'expired session'; END IF;
+ UPDATE auth.sessions SET not_after=NULL WHERE id=sid;
+ res:=public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save',op,0,w);
+ IF res->>'ok'<>'true' OR res->>'revision'<>'1' THEN RAISE EXCEPTION 'save %',res; END IF;
+ res:=public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load');
+ IF res->>'revision'<>'1' OR res->'windows'->0->>'maxBid'<>'1000' THEN RAISE EXCEPTION 'load %',res; END IF;
+ res:=public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save',op,0,w);
+ IF res->>'replayed'<>'true' THEN RAISE EXCEPTION 'idempotency'; END IF;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save',gen_random_uuid(),1,jsonb_set(w,'{0,maxBid}','1010')) IS NOT NULL THEN RAISE EXCEPTION 'cap'; END IF;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save',gen_random_uuid(),1,w||w) IS NOT NULL THEN RAISE EXCEPTION 'overlap'; END IF;
+ res:=public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'save',gen_random_uuid(),0,w);
+ IF res->>'reason'<>'version_conflict' THEN RAISE EXCEPTION 'version'; END IF;
+ UPDATE kitsnode_ads_private.connections SET status='disconnected' WHERE id=conn;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load') IS NOT NULL THEN RAISE EXCEPTION 'disconnect'; END IF;
+ UPDATE kitsnode_ads_private.connections SET status='read_connected' WHERE id=conn;
+ INSERT INTO kitsnode_member_private.deletion_access_blocks(subject_id,request_id) VALUES(owner,gen_random_uuid());
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load') IS NOT NULL THEN RAISE EXCEPTION 'delete pending'; END IF;
+ DELETE FROM kitsnode_member_private.deletion_access_blocks WHERE subject_id=owner;
+ DELETE FROM auth.sessions WHERE id=sid;
+ IF public.kits_autobid_mock_timetable(actor,sid,ARRAY[actor],target,'load') IS NOT NULL THEN RAISE EXCEPTION 'revoked session'; END IF;
+END $$;
