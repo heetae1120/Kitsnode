@@ -22,7 +22,7 @@ const app=createAutobidCoreHttp({enabled:true,origin,verifySession,allowRequest:
 const request=(token,body)=>new Request(origin,{method:'POST',headers:{origin,authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify(body)});
 // Explicitly isolated start harness. Production HTTP remains default OFF and rejects start.
 async function isolatedStart(token,productId,ruleRevision,controlVersion,operationId){const actor=await verifySession(token);if(!actor)return null;return jq(`kits_target_review.member_start('${actor.id}','${actor.sessionId}',${ops},'${productId}','${operationId}',${ruleRevision},${controlVersion})`)}
-test('verified administrator configures and starts; member sees result and stops',async()=>{
+test('HTTP saves and displays; isolated member-start harness uses unified DB, then HTTP stops',async()=>{
  await sql(`insert into auth.users(id,aud) values('${admin}','authenticated'),('${owner}','authenticated');insert into auth.sessions(id,user_id) values('${sid}','${admin}'),('${ownerSid}','${owner}');insert into kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) values('${conn}','${owner}','read_connected',1,'123');insert into kitsnode_member_private.protected_admin_subjects values('${admin}',now());update kitsnode_member_private.protected_admin_registry_state set ready=true;update kits_live_consent_candidate.management_gate set enabled=true;update kits_target_review.gate set enabled=true;update kits_live_consent_candidate.control set enabled=true;update kits_live_consent_candidate.core_gate set enabled=true;insert into kits_target_review.assignment values('${admin}','${conn}',true);insert into kits_live_consent_candidate.rule(id,owner_id,connection_id,connection_revision,account,campaign,ad_group,product,min_bid,max_bid,max_change,windows,active) values('${scope}','${owner}','${conn}',1,'123','cmp-a','grp-b','nad-c',50,1000,10,'${JSON.stringify(windows)}',true);`);
  const before=await app(request('owner',{action:'view',productId:scope}));assert.equal(before.status,200);assert.equal((await before.json()).status,'stopped');
  const rule={revision:0,minBid:50,maxBid:1000,maxChange:20,windows};const saveOp=randomUUID();const save=await app(request('admin',{action:'save',productId:scope,operationId:saveOp,expectedRevision:0,rule}));assert.equal(save.status,200);const replay=await app(request('admin',{action:'save',productId:scope,operationId:saveOp,expectedRevision:0,rule}));assert.equal(replay.status,200);
@@ -35,11 +35,32 @@ test('verified administrator configures and starts; member sees result and stops
  await sql(`update kits_live_consent_candidate.target_attestation set product='nad-other' where id=(select attestation_id from kits_live_consent_candidate.management_event where operation_id='${saveOp}')`);
  assert.equal(await isolatedStart('owner',scope,1,after.controlVersion,randomUUID()),null);
  await sql(`update kits_live_consent_candidate.target_attestation set product='nad-c' where id=(select attestation_id from kits_live_consent_candidate.management_event where operation_id='${saveOp}')`);
- assert.equal((await isolatedStart('owner',scope,1,after.controlVersion,randomUUID())).ok,true);
+ const startOp=randomUUID();assert.equal((await isolatedStart('owner',scope,1,after.controlVersion,startOp)).ok,true);assert.equal((await isolatedStart('owner',scope,1,after.controlVersion,startOp)).replayed,true);
  const running=await (await app(request('owner',{action:'view',productId:scope}))).json();assert.equal(running.running,true);
  const slot=Number(await sql("select (floor(extract(epoch from clock_timestamp())/600)*600000)::bigint"));const attempt=randomUUID(),slotId=randomUUID();const claim=await jq(`public.kits_exec_claim_review('${scope}','${slotId}',1,'${attempt}',${slot})`);assert.ok(claim);assert.equal(await sql(`select public.kits_exec_finish_review('${scope}','${slotId}',1,'${attempt}','unchanged','within_target') is not null`),'t');
  const result=await (await app(request('owner',{action:'view',productId:scope}))).json();assert.equal(result.result.outcome,'calculated');
  const stopped=await app(request('owner',{action:'stop',productId:scope,operationId:randomUUID()}));assert.equal(stopped.status,200);assert.equal((await stopped.json()).inFlight,false);
  assert.equal((await (await app(request('owner',{action:'view',productId:scope}))).json()).running,false);
+ const replayAfterStop=await isolatedStart('owner',scope,1,after.controlVersion,startOp);assert.equal(replayAfterStop.replayed,true);assert.equal((await (await app(request('owner',{action:'view',productId:scope}))).json()).running,false);
  const disabled=await app(request('admin',{action:'start',productId:scope,operationId:randomUUID(),expectedRevision:1,expectedControlVersion:after.controlVersion}));assert.equal(disabled.status,409);
+ const pv='autobid-live-draft-v2',ph='f652e2edc24bfdd5c3ade674e7a91a14cedf692a7e44a0049f48bffdaeb8450c';
+ async function waitHold(name){for(let i=0;i<100;i++){if(await sql(`select count(*) from pg_stat_activity where application_name='${name}' and wait_event='PgSleep'`)==='1')return;await new Promise(r=>setTimeout(r,15))}throw Error('lock_not_acquired')}
+ const current=async()=>Number(await sql(`select control_version from kits_live_consent_candidate.core_state where scope_id='${scope}'`));
+ const revoke=sql(`set application_name='member_revoke_hold';begin;select public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','revoke',gen_random_uuid(),null,'${pv}','${ph}');select pg_sleep(0.6);commit`);await waitHold('member_revoke_hold');
+ const startWhileRevoking=isolatedStart('owner',scope,1,await current(),randomUUID());await revoke;assert.equal(await startWhileRevoking,null);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+ const freshTerms=await jq(`public.kits_autobid_live_consent_view_candidate('${owner}','${ownerSid}','${scope}')`);assert.equal((await jq(`public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','accept',gen_random_uuid(),'${JSON.stringify(freshTerms.terms)}'::jsonb,'${pv}','${ph}')`)).ok,true);
+ // A new consent never implicitly restarts the previously stopped control.
+ assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+ const startBeforeRevoke=await current();assert.equal((await isolatedStart('owner',scope,1,startBeforeRevoke,randomUUID())).ok,true);
+ assert.equal((await jq(`public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','revoke',gen_random_uuid(),null,'${pv}','${ph}')`)).ok,true);
+ assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');assert.ok(await current()>startBeforeRevoke);
+ const reTerms=await jq(`public.kits_autobid_live_consent_view_candidate('${owner}','${ownerSid}','${scope}')`);assert.equal((await jq(`public.kits_autobid_live_consent_change_candidate('${owner}','${ownerSid}','${scope}','accept',gen_random_uuid(),'${JSON.stringify(reTerms.terms)}'::jsonb,'${pv}','${ph}')`)).ok,true);
+ assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+ const restartControl=await current();assert.equal((await isolatedStart('owner',scope,1,restartControl,randomUUID())).ok,true);
+ const disconnect=sql(`set application_name='member_disconnect_hold';begin;select public.kits_ads_disconnect('${owner}','${conn}');select pg_sleep(0.6);commit`);await waitHold('member_disconnect_hold');
+ const startWhileDisconnecting=isolatedStart('owner',scope,1,await current(),randomUUID());await disconnect;assert.equal(await startWhileDisconnecting,null);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+ assert.ok(await current()>restartControl);assert.equal(await sql(`select confirmed_bid is null and not single_writer_agreement from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'t');
+ // Restoring a connection cannot resurrect a previously running control.
+ await sql(`update kitsnode_ads_private.connections set status='read_connected',revision=revision+1 where id='${conn}'`);assert.equal(await sql(`select running from kits_live_consent_candidate.core_state where scope_id='${scope}'`),'f');
+
 });
