@@ -1,5 +1,5 @@
 // Review-only transactional boundary; not mounted to an HTTP route or a database.
-// transaction must lock and revalidate session, operator, assignment, connection
+// transaction must lock and revalidate session, operator, scope, connection
 // and delegation in the same DB transaction as the operation. It must roll back
 // on error; browser claims or an in-memory mutex are not authority.
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -13,10 +13,11 @@ export function createAutobidAdminAccess({enabled=false,transaction}={}){
    return await transaction(async tx=>{
     if(typeof tx?.lockAuthority!=='function'||typeof tx?.perform!=='function')throw Error('invalid_transaction');
     // The authority row must be resolved and locked by server-side identities;
-    // it may never be supplied by the caller. Stop remains available to an
-    // assigned administrator after delegation is revoked or connection lost.
+    // it may never be supplied by the caller. Any active KITSNODE operator may
+    // access a delegated scope; no per-operator assignment is required. Stop is
+    // allowed for a known managed scope even after revocation or disconnection.
     const auth=await tx.lockAuthority({actorId:actor.id,sessionId:actor.sessionId,scopeId});
-    if(!auth||auth.sessionActive!==true||auth.operatorActive!==true||auth.assignmentActive!==true)return {ok:false,reason:'not_authorized'};
+    if(!auth||auth.sessionActive!==true||auth.operatorActive!==true||auth.scopeKnown!==true)return {ok:false,reason:'not_authorized'};
     if(action!=='stop'&&(auth.connectionActive!==true||auth.delegationActive!==true||!Array.isArray(auth.permissions)||!auth.permissions.includes(permissions[action])))return {ok:false,reason:'not_authorized'};
     // perform must implement its own input validation, idempotency and fences;
     // it executes with the same locked authority and no outside network calls.
