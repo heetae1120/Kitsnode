@@ -1,8 +1,79 @@
 # 키츠노드 관리자 자동입찰 프로그램 개요
 
-최종 업데이트: 2026-12-01
+최종 업데이트: 2026-12-01 · PC 개발 인계 보강
 
 전용 브랜치: `codex/autobid-windows-admin-server-20261201`
+
+## Windows PC에서 개발 이어가기
+
+이 저장소는 기존 키츠노드 웹사이트와 자동입찰 후보를 함께 포함한다. **Windows 설치형 자동입찰 앱은 아직 없으며**, 아래 명령은 소스 개발과 합성 테스트를 위한 것이다. 최근 Mac 개발 환경은 Node.js `24.14.1`, npm `11.11.0`을 사용했다. Windows에서의 실행은 아직 검증하지 않았다.
+
+1. Git, Node.js 24와 npm을 준비하고 GitHub 저장소에 접근 가능한지 확인한다. PowerShell에서 처음 받는다면 다음을 실행한다.
+
+   ```powershell
+   git clone --branch codex/autobid-windows-admin-server-20261201 https://github.com/heetae1120/Kitsnode.git
+   cd Kitsnode
+   git status -sb
+   npm ci
+   ```
+
+2. 이미 받은 작업 폴더라면 기존 변경사항을 먼저 확인하고 보존한 뒤 전용 브랜치로 전환해 최신 커밋을 받는다. 다른 브랜치로 푸시하지 않는다.
+
+   ```powershell
+   git status -sb
+   git switch codex/autobid-windows-admin-server-20261201
+   git pull --ff-only origin codex/autobid-windows-admin-server-20261201
+   npm ci
+   ```
+
+   로컬 브랜치가 아직 없다면 `git fetch origin` 후 `git switch --track origin/codex/autobid-windows-admin-server-20261201`을 사용한다. 미커밋 작업이 있거나 fast-forward가 안 되면 내용을 확인하고 해결한 뒤 진행한다. Mac과 PC에서 같은 파일을 동시에 편집할 때는 한쪽을 커밋·푸시하고 다른 쪽에서 먼저 받는다.
+
+3. 기존 웹사이트 개발 서버와 정적 빌드는 다음과 같다. `npm run dev`는 기존 사이트이며 설치형 관리자 프로그램이나 자동입찰 서버가 아니다.
+
+   ```powershell
+   npm run dev
+   # 별도 터미널에서 검증
+   npm test
+   npm run build
+   npm run typecheck
+   ```
+
+   기본 개발 주소는 `http://localhost:3000`이다. 프로젝트의 `AGENTS.md`는 Next.js 변경 작업 전에 `node_modules/next/dist/docs/`의 해당 문서를 읽도록 안내한다.
+
+4. 자동입찰 관련 독립 단위·컴포넌트 시험은 별도로 실행한다. `npm test`는 `tests/*.test.ts`만 대상으로 하므로 아래 TSX·서버 MJS 시험을 포함하지 않는다.
+
+   ```powershell
+   node --test keyword-api/src/autobid-server-host.test.mjs keyword-api/src/autobid-admin-access.test.mjs keyword-api/src/autobid-hourly-collection-plan.test.mjs
+   npx tsx --test tests/admin-hourly-report.test.ts tests/admin-hourly-report-component.test.tsx tests/autobid-admin-workspace-candidate.test.tsx
+   ```
+
+   이 시험은 합성 데이터로 동작하고 실제 광고 계정이나 운영 DB에 입찰 요청을 보내지 않는다. `tests/autobid-*/run-isolated.sh` 계열의 격리 DB 시험은 셸, PostgreSQL 실행 도구와 Unix 소켓에 의존하므로 PowerShell에서 바로 실행할 수 없다. 별도 격리 Linux/WSL 및 PostgreSQL 환경이 필요하며 WSL에서는 아직 검증하지 않았다. 브라우저 시험은 Playwright와 Chromium 실행 경로가 필요하고 현재 기본 Chrome 경로가 macOS용이다. Windows 경로와 의존성을 준비해 별도로 검증한다.
+
+5. 작업을 단계별로 검증하고 이 전용 브랜치에 커밋·푸시한다.
+
+   ```powershell
+   git status -sb
+   git add <변경한-파일>
+   git commit -m "설명하는 커밋 메시지"
+   git push origin codex/autobid-windows-admin-server-20261201
+   ```
+
+   위 `<변경한-파일>`은 실제 파일 경로로 바꾸며 꺾쇠 괄호는 입력하지 않는다.
+
+### 환경 설정과 운영 연결
+
+- 위 합성 시험에는 실제 네이버 키나 운영 DB 접속 정보가 필요 없다. 실제 연결에 필요한 서버 전용 설정값과 보관 방식은 연결 구현 시 확정한다. 비밀키·토큰·실제 회원 데이터·`.env` 파일은 커밋하거나 프로그램의 화면 번들에 포함하지 않는다.
+- 현재 관리자 인증·광고주별 배정·위임 원장, 실제 광고 조회·변경, 운영 DB, Windows 설치/서비스/자동 시작, 보고서 전달은 연결되지 않았다. 격리 후보를 운영 데이터에 적용하거나 실행 호스트를 활성화한 것으로 간주하지 않는다.
+- 관리자의 광고주별 권한과 위임을 서버에서 재검증하고, 실제 계정은 읽기와 입찰 변경 권한을 구분한다. 합의된 자율 조정 범위와 문안은 별도 확정이 필요하다.
+
+### 다음 개발 시작점
+
+화면은 **광고주 관리 → 광고 분석 → 자동입찰 설정 → 실행 결과 → 보고서** 순서로 구성한다. 광고주가 전달한 운영 시간·금액을 요청사항으로 기록하고, 관리자가 이를 검토해 실제 설정을 정한다. 입찰가 상한은 클릭당 상한이며 일일 광고비 예산과 별도로 관리한다.
+
+1. 설치형 Windows 관리자 셸과 상시 실행 프로세스의 연결 방식을 정하고, 실제 Windows에서 시작·종료·재부팅을 검증한다.
+2. 서버의 관리자 인증과 광고주별 배정·위임을 연결한 뒤 실제 네이버 상품·키워드와 성과를 읽는 경로를 검증한다. 조회 가능 여부와 입찰 변경 가능 여부는 별도로 확인한다.
+3. 관리자가 시간·목표·금액을 설정하고 결과를 확인하도록 연결한 뒤, 10분 실행기와 영속 원장의 중지·철회·중복·장애 복구를 격리 검증한다.
+4. 시간별 광고비·ROAS의 수집과 보관을 연결하고 보고서를 생성해 관리자가 검토·수동 전달하도록 완성한다.
 
 ## 목표와 운영 방식
 
