@@ -1,0 +1,54 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {randomUUID} from 'node:crypto';
+import {createAutobidSchedulerCore} from '../../keyword-api/src/autobid-scheduler-core.mjs';
+import {createAutobidCoreAssembly} from '../../keyword-api/src/autobid-execution-core-integration.mjs';
+import {createNaverProductBidAdapter} from '../../keyword-api/src/autobid-naver-product-adapter.mjs';
+const socket=process.env.AUTOBID_DISCOVERY_SOCKET;if(!socket?.includes('/autobid-discovery-db.'))throw Error('isolated_database_required');
+const run=promisify(execFile),args=['-X','-qAt','-h',socket,'-p','56577','-d','postgres','-v','ON_ERROR_STOP=1','-c'];
+const sql=async q=>(await run('psql',[...args,q],{timeout:10000})).stdout.trim();
+const pv='autobid-live-draft-v2',ph='f652e2edc24bfdd5c3ade674e7a91a14cedf692a7e44a0049f48bffdaeb8450c';
+async function fixture({timeout=false,stopDuringWrite=false,changeRuleDuringWrite=false,outsideWindow=false}={}){
+ const user=randomUUID(),sid=randomUUID(),conn=randomUUID(),scope=randomUUID(),slotId=randomUUID(),suffix=randomUUID();let price=600,writes=0,stopResult;
+ const product=`nad-${suffix}`,group=`grp-${suffix}`,campaign=`cmp-${suffix}`,account=String(Math.floor(Math.random()*899999999)+100000000);
+ await sql(`insert into auth.users(id,aud) values('${user}','authenticated');insert into auth.sessions(id,user_id) values('${sid}','${user}');insert into kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) values('${conn}','${user}','read_connected',1,'${account}');insert into kits_live_consent_candidate.rule(id,owner_id,connection_id,connection_revision,account,campaign,ad_group,product,min_bid,max_bid,max_change,windows,active) select '${scope}','${user}','${conn}',1,'${account}','${campaign}','${group}','${product}',50,1000,10,jsonb_agg(jsonb_build_object('day',d,'startMinute',0,'endMinute',1440,'pcRank',1,'mobileRank',2,'maxBid',900) order by d),true from generate_series(0,6) d ${outsideWindow?"where d<>(extract(isodow from clock_timestamp() at time zone 'Asia/Seoul')::int-1)":""};insert into kits_live_consent_candidate.core_state(scope_id,rule_revision,confirmed_bid,running,single_writer_agreement) values('${scope}',0,600,true,true);update kits_live_consent_candidate.core_gate set enabled=true;update kits_live_consent_candidate.control set enabled=true;select public.kits_autobid_live_consent_change_candidate('${user}','${sid}','${scope}','accept',gen_random_uuid(),public.kits_autobid_live_consent_view_candidate('${user}','${sid}','${scope}')->'terms','${pv}','${ph}')`);
+ const store={
+  async claim(x){return JSON.parse(await sql(`select coalesce(public.kits_exec_claim_review('${x.ruleId}','${x.slotId}',${x.ruleVersion},'${randomUUID()}',${x.expectedSlotMs})::text,'null')`))},
+  async markSending(x){return await sql(`select public.kits_exec_mark_review('${x.ruleId}','${x.slotId}',${x.ruleVersion},'${x.attemptId}',${x.beforeBid},${x.proposedBid})`)==='t'},
+  async finish(x){return JSON.parse(await sql(`select coalesce(public.kits_exec_finish_review('${x.ruleId}','${x.slotId}',${x.ruleVersion},'${x.attemptId}','${x.status}','${x.reason}')::text,'null')`))},
+  async stop(x){if(x.actorId!==user)return null;return JSON.parse(await sql(`select coalesce(public.kits_exec_stop_review('${x.ruleId}','${user}','${sid}',ARRAY[]::uuid[],'${x.operationId}')::text,'null')`))},
+ };
+ const snapshot=async()=>({customerId:account,campaignId:campaign,groupId:group,productId:product,groupCampaignId:campaign,productGroupId:group,productType:'SHOPPING_PRODUCT_AD',campaignActive:true,groupActive:true,productActive:true,naverAutoBidInactive:true,useGroupBid:false,bid:price,observedAt:Date.now()});
+ const quote=(device,position,bid)=>({ok:true,kind:'product',targetId:product,device,deviceEchoed:true,execution:'disabled',position,bid,fetchedAt:Date.now()});
+ let core;const deps={enabled:true,store,read:snapshot,estimate:async()=>({pc:quote('PC',1,800),mobile:quote('MOBILE',2,700)}),verifyAuthority:async()=>true,verifyEstimateBasis:async()=>true,verifyFinalBidLimit:async()=>true,
+  adapterFor:async()=>createNaverProductBidAdapter({enabled:true,apiKey:'synthetic',secretKey:'synthetic',customerId:account,verifyIntent:async x=>await sql(`select public.kits_exec_consume_review('${scope}','${x.intentId}','${x.customerId}','${x.groupId}','${x.targetId}',${x.expectedBid},${x.desiredBid})`)==='t',fetcher:async(_url,opts)=>{
+   if(opts.method==='PUT'){writes++;if(stopDuringWrite)stopResult=await core.stop({ruleId:scope,actorId:user,operationId:randomUUID()});if(changeRuleDuringWrite)await sql(`update kits_live_consent_candidate.rule set product='nad-new-${suffix}',revision=revision+1 where id='${scope}'`);if(timeout)throw Error('timeout');price=JSON.parse(opts.body).adAttr.bidAmt}
+   return new Response(JSON.stringify({customerId:account,nccAdId:product,nccAdgroupId:group,type:'SHOPPING_PRODUCT_AD',adAttr:{bidAmt:price,useGroupBidAmt:false}}),{status:200,headers:{'content-type':'application/json'}});
+  }})};
+ core=createAutobidCoreAssembly(deps);const expectedSlotMs=Number(await sql("select (floor(extract(epoch from clock_timestamp())/600)*600000)::bigint"));return {core,scope,user,slotId,expectedSlotMs,get writes(){return writes},get stopResult(){return stopResult}};
+}
+
+
+async function page(slot,cursor=null,limit=100){return JSON.parse(await sql(`select public.kits_exec_discover_review(${slot},${cursor?`'${cursor}'`:'null'},${limit})::text`))}
+test('DB discovery applies consent, state, pending fence, bounds and deterministic cursor',async()=>{
+ const fixtures=[];for(let i=0;i<5;i++)fixtures.push(await fixture());const outside=await fixture({outsideWindow:true});
+ const sorted=fixtures.sort((a,b)=>a.scope.localeCompare(b.scope)),slot=sorted[0].expectedSlotMs;
+ await sql(`create table kits_exec_review.discovery_test_time(ms bigint not null);insert into kits_exec_review.discovery_test_time values(${slot+1000});create function kits_exec_review.discovery_test_now() returns timestamptz language sql as $$select to_timestamp(ms/1000.0) from kits_exec_review.discovery_test_time$$`);
+ for(const fn of ['kits_exec_review.eligible(uuid,bigint)','public.kits_exec_discover_review(bigint,text,integer)']){let d=await sql(`select pg_get_functiondef('${fn}'::regprocedure)`);await sql(d.replaceAll('clock_timestamp()','kits_exec_review.discovery_test_now()'))}
+ await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[1].scope}';update kits_live_consent_candidate.consent set active=false where scope_id='${sorted[2].scope}'`);
+ assert.ok(!(await page(slot)).items.some(x=>x.ruleId===outside.scope));
+ const a=await page(slot,null,1);assert.deepEqual(a.items.map(x=>x.ruleId),[sorted[0].scope]);assert.ok(a.nextCursor);
+ const b=await page(slot,a.nextCursor,1);assert.deepEqual(b.items.map(x=>x.ruleId),[sorted[3].scope]);assert.ok(b.nextCursor);
+ const c=await page(slot,b.nextCursor,1);assert.deepEqual(c.items.map(x=>x.ruleId),[sorted[4].scope]);if(c.nextCursor)assert.deepEqual((await page(slot,c.nextCursor,1)).items,[]);
+ assert.equal(new Set([...a.items,...b.items,...c.items].map(x=>x.ruleId)).size,3);
+ await assert.rejects(page(slot,null,101));await assert.rejects(page(slot,'invalid',1));
+ assert.equal(await sql("select has_function_privilege('anon','public.kits_exec_discover_review(bigint,text,integer)','execute') or has_function_privilege('authenticated','public.kits_exec_discover_review(bigint,text,integer)','execute') or has_function_privilege('service_role','public.kits_exec_discover_review(bigint,text,integer)','execute')"),'f');
+ const g=sorted[3];assert.ok(await sql(`select public.kits_exec_claim_review('${g.scope}','${randomUUID()}',0,'${randomUUID()}',${slot}) is not null`) === 't');
+ assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope));
+ for(const state of ['unconfirmed','paused']){await sql(`update kits_exec_review.attempt set state='${state}',slot_ms=${slot-600000} where scope_id='${g.scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===g.scope))}
+ await sql(`update kits_live_consent_candidate.core_state set running=false where scope_id='${sorted[4].scope}'`);assert.ok(!(await page(slot)).items.some(x=>x.ruleId===sorted[4].scope));
+ await assert.rejects(page(slot-600000));await assert.rejects(page(slot+600000));
+ await sql(`update kits_exec_review.discovery_test_time set ms=${slot+999}`);await assert.rejects(page(slot));
+ await sql(`update kits_exec_review.discovery_test_time set ms=${slot+60000}`);await assert.rejects(page(slot));
+ await sql(`update kits_exec_review.discovery_test_time set ms=${slot+600000}`);await assert.rejects(page(slot));
+ // Simulate the database clock crossing the deadline while scanning.
+ await sql(`update kits_exec_review.discovery_test_time set ms=${slot+1000};create or replace function kits_exec_review.discovery_test_now() returns timestamptz language plpgsql volatile as $$ declare t bigint;begin update kits_exec_review.discovery_test_time set ms=ms+30000 returning ms into t;return to_timestamp(t/1000.0);end $$`);await assert.rejects(page(slot));
+});

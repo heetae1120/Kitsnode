@@ -18,7 +18,7 @@ test('pages through bounded due targets and isolates failures without leaking ru
  const f=fixture([{slotMs:tick,items:[item(1),item(2)],nextCursor:'next'},{slotMs:tick,items:[item(3)],nextCursor:null}],{pageSize:2});
  f.args.execute=async x=>{f.executed.push(x);if(x.ruleId===id(2))throw Error('secret');return done(x.ruleId===id(1)?'applied':'unchanged')};
  const out=await f.run();assert.equal(out.status,'attention');assert.equal(out.reason,'results_need_attention');assert.deepEqual(out.counts,{discovered:3,attempted:3,applied:1,unchanged:1,skipped:0,blocked:0,paused:0,unconfirmed:1,duplicates:0});
- assert.deepEqual(f.queries.map(x=>x.cursor),[null,'next']);assert.equal(f.executed.length,3);assert.equal(JSON.stringify(f.observations).includes(id(1)),false);
+ assert.deepEqual(f.queries.map(x=>x.cursor),[null,'next']);assert.equal(f.executed.length,3);assert.ok(f.executed.every(x=>x.expectedSlotMs===tick));assert.equal(JSON.stringify(f.observations).includes(id(1)),false);
 });
 test('a stale boundary or backwards clock stops later dispatch instead of catching up',async()=>{
  const f=fixture([{slotMs:tick,items:[item(1),item(2)],nextCursor:null}]);f.args.execute=async x=>{f.executed.push(x);f.clock(tick+600000);return done('applied')};
