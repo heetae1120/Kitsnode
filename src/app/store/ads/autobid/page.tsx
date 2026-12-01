@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { StoreBadge, StoreCard, StoreHeading } from "@/components/store/store-ui";
 import { AutobidAdminConsoleCandidate } from "@/components/store/autobid-admin-console-candidate";
+import { AutobidMemberConsent } from "@/components/store/autobid-member-consent";
 
 export const metadata = { title: "자동입찰 | KITSNODE", robots: { index: false, follow: false } };
 
@@ -8,6 +9,10 @@ export default function AutobidPage() {
   if (process.env.NEXT_PUBLIC_AUTOBID_ADMIN_MOCK_ENABLED === "true") return <>
     <StoreHeading title="자동입찰" description="관리자 모의 시간표와 운영 상태를 확인합니다." />
     <AutobidAdminConsoleCandidate />
+  </>;
+  if (process.env.NEXT_PUBLIC_AUTOBID_LIVE_CONSENT_ENABLED === "true") return <>
+    <StoreHeading title="자동입찰" description="상품별 자동입찰 조건과 동의 상태를 확인합니다." />
+    <AutobidMemberConsent />
   </>;
   return <>
     <StoreHeading title="자동입찰" description="시간대별 자동입찰을 준비하고 있어요." />
