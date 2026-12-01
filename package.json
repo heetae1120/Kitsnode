@@ -8,6 +8,10 @@
     "start": "serve out --listen tcp://0.0.0.0:3000",
     "test": "tsx --test tests/*.test.ts",
     "test:autobid:offline": "node --test keyword-api/src/autobid-*.test.mjs desktop-admin/test/*.test.cjs",
+    "test:autobid:postgres": "node scripts/test-autobid-postgres.mjs",
+    "autobid:admin:server": "node keyword-api/admin-server.mjs",
+    "autobid:configure": "scripts\\configure-admin-windows.cmd",
+    "test:autobid:package": "node scripts/verify-admin-package.mjs",
     "typecheck": "tsc --noEmit",
     "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"
   },
@@ -24,6 +28,7 @@
     "lucide-react": "^0.468.0",
     "next": "16.4.6",
     "pdf-lib": "^1.17.1",
+    "pg": "8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "recharts": "^3.10.1",

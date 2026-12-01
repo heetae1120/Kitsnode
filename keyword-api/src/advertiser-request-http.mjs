@@ -34,17 +34,18 @@ export function createAdvertiserRequestHttp({enabled=false,origin,verifySession,
   if((!read&&!save)||!uuid(b.scopeId)||(save&&(!uuid(b.operationId)||!uuid(b.generation)||!writableRevision(b.expectedRevision)||!validAdvertiserPreferences(b.preferences))))return reply(400,{ok:false});
   try{
    const actor=await verifySession(token);if(!uuid(actor?.id)||!uuid(actor?.sessionId))return reply(401,{ok:false});
+   const identity={id:actor.id,sessionId:actor.sessionId,...(Number.isSafeInteger(actor.expiresAtMs)?{expiresAtMs:actor.expiresAtMs}:{})};
    if(await verifyOperator(actor.id)!==true)return reply(403,{ok:false});
    if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
    if(read){
-    const result=await store.read({actor:{id:actor.id,sessionId:actor.sessionId},scopeId:b.scopeId});
+    const result=await store.read({actor:identity,scopeId:b.scopeId});
     if(!result||result.ok!==true||!revision(result.revision)||!uuid(result.generation)||(result.preferences!==null&&!validAdvertiserPreferences(result.preferences)))return reply(409,{ok:false});
     const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId||await verifyOperator(actor.id)!==true)return reply(401,{ok:false});
-    const latest=await store.read({actor:{id:actor.id,sessionId:actor.sessionId},scopeId:b.scopeId});
+    const latest=await store.read({actor:identity,scopeId:b.scopeId});
     if(!latest||latest.ok!==true||latest.revision!==result.revision||latest.generation!==result.generation||JSON.stringify(latest.preferences)!==JSON.stringify(result.preferences))return reply(409,{ok:false});
     return reply(200,{ok:true,revision:result.revision,generation:result.generation,preferences:result.preferences});
    }
-   const result=await store.save({actor:{id:actor.id,sessionId:actor.sessionId},scopeId:b.scopeId,operationId:b.operationId,expectedRevision:b.expectedRevision,generation:b.generation,preferences:b.preferences});
+   const result=await store.save({actor:identity,scopeId:b.scopeId,operationId:b.operationId,expectedRevision:b.expectedRevision,generation:b.generation,preferences:b.preferences});
    if(result?.ok===false&&result.reason==='version_conflict')return reply(409,{ok:false,reason:'version_conflict'});
    if(result?.ok!==true||!revision(result.revision)||result.revision!==b.expectedRevision+1||typeof result.replayed!=='boolean')return reply(409,{ok:false});
    return reply(200,{ok:true,revision:result.revision,replayed:result.replayed});

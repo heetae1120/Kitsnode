@@ -1,4 +1,13 @@
 'use strict';
 const electron = require('electron');
 const { install } = require('./runtime.cjs');
-install(electron);
+const {createConfiguredDesktopSession}=require('./configured-main.cjs');
+let isolatedSession;
+try{
+ isolatedSession=createConfiguredDesktopSession({app:electron.app,configPath:process.env.KITS_ADMIN_CONFIG,transport:globalThis.fetch});
+ install(electron,isolatedSession?{isolatedSession}:{});
+}catch{
+ try{isolatedSession?.journal?.close()}catch{}
+ console.error('관리자 프로그램 설정 또는 세션 복구 상태를 확인할 수 없습니다.');
+ electron.app.quit();
+}

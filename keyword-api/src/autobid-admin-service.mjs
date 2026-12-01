@@ -25,7 +25,7 @@ export function createAutobidAdminSupabaseService(options={}) {
  */
 export function createAutobidAdminService({enabled=false, origin, trustedAdminActorId,
   verifySession, administratorState, allowRequest, authorize, resolveConnection,
-  getOperatorCredentials, fetcher, now=Date.now}={}) {
+  getOperatorCredentials, fetcher, now=Date.now,onProductsVerified}={}) {
   if (enabled !== true) return async () => new Response(null, {status:404, headers:{'cache-control':'no-store'}});
   let url; try { url = new URL(origin); } catch { throw TypeError('invalid_configuration'); }
   if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password || !uuid(trustedAdminActorId)
@@ -43,7 +43,7 @@ export function createAutobidAdminService({enabled=false, origin, trustedAdminAc
     return {...actor, generation:authority.generation};
   };
   const catalog = createAutobidDelegatedNaverCatalog({enabled:true, verifySession:verifiedAdmin,
-    authorize, resolveConnection, getOperatorCredentials, fetcher, now});
+    authorize, resolveConnection, getOperatorCredentials, fetcher, now,onProductsVerified});
   return async request => {
     const headers = {'content-type':'application/json', 'cache-control':'no-store',
       'x-content-type-options':'nosniff', 'access-control-allow-origin':origin, vary:'Origin'};

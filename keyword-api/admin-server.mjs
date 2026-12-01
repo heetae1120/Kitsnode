@@ -1,0 +1,67 @@
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import {readFile,lstat} from 'node:fs/promises';
+import pg from 'pg';
+import {createClient} from '@supabase/supabase-js';
+import {createAutobidPersistentAdminService} from './src/autobid-persistent-admin-service.mjs';
+import {createAutobidNodeServer} from './src/autobid-node-server.mjs';
+import {createAutobidRetentionMaintenance} from './src/autobid-retention-maintenance.mjs';
+
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
+/** Explicit configuration only. No .env or credential file is auto-discovered.
+ * This server exposes configuration/read APIs, never starts a bid scheduler. */
+export function readAdminServerConfig(env) {
+  if(env.KITS_ADMIN_SERVER_ENABLED!=='configuration_only')return null;
+  const config={databaseUrl:env.KITS_AUTOBID_DATABASE_URL,origin:env.KITS_ADMIN_REQUEST_ORIGIN,
+    publicOrigin:env.KITS_ADMIN_PUBLIC_ORIGIN,trustedProjectRef:env.KITS_ADMIN_SUPABASE_REF,
+    publishableKey:env.KITS_ADMIN_PUBLISHABLE_KEY,trustedAdminActorId:env.KITS_ADMIN_ACTOR_ID,
+    port:env.KITS_ADMIN_SERVER_PORT===undefined?8790:Number(env.KITS_ADMIN_SERVER_PORT),retentionEnabled:env.KITS_ADMIN_RETENTION_ENABLED==='true',
+    certificatePath:env.KITS_ADMIN_TLS_CERTIFICATE_PATH,privateKeyPath:env.KITS_ADMIN_TLS_PRIVATE_KEY_PATH};
+  if(typeof config.databaseUrl!=='string'||!/^postgres(?:ql)?:\/\//.test(config.databaseUrl)||!uuid(config.trustedAdminActorId)
+    ||typeof config.trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(config.trustedProjectRef)
+    ||typeof config.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(config.publishableKey)
+    ||!Number.isInteger(config.port)||config.port<1||config.port>65535)throw Error('invalid_server_configuration');
+  let database;try{database=new URL(config.databaseUrl);}catch{throw Error('invalid_server_configuration');}
+  if(!database.hostname)throw Error('invalid_server_configuration');
+  if(!['127.0.0.1','localhost','[::1]'].includes(database.hostname)){
+    const sslmode=database.searchParams.get('sslmode');
+    if(sslmode!==null&&sslmode!=='verify-full')throw Error('invalid_server_configuration');
+    database.searchParams.set('sslmode','verify-full');config.databaseUrl=database.href;
+  }
+  for(const value of [config.origin,config.publicOrigin]){let u;try{u=new URL(value);}catch{throw Error('invalid_server_configuration');}if(u.protocol!=='https:'||u.origin!==value||u.username||u.password)throw Error('invalid_server_configuration');}
+  if(config.certificatePath!==undefined||config.privateKeyPath!==undefined){const local=new URL(config.publicOrigin);if(![config.certificatePath,config.privateKeyPath].every(x=>typeof x==='string'&&path.isAbsolute(x))||!['localhost','127.0.0.1'].includes(local.hostname)||Number(local.port||443)!==config.port)throw Error('invalid_server_configuration');}
+  return Object.freeze(config);
+}
+export async function startAdminServer({env=process.env,transport=fetch}={}) {
+  const config=readAdminServerConfig(env);if(!config)return null;
+  const pool=new pg.Pool({connectionString:config.databaseUrl,max:6,connectionTimeoutMillis:5000});
+  try{
+    const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:transport}});
+    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,
+      getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
+    let tls;
+    if(config.certificatePath){
+      const readPem=async file=>{const info=await lstat(file);if(!info.isFile()||info.isSymbolicLink()||info.size<1||info.size>32768)throw Error('invalid_tls_configuration');return readFile(file,'utf8');};
+      const [cert,key]=await Promise.all([readPem(config.certificatePath),readPem(config.privateKeyPath)]);tls={cert,key};
+    }
+    const server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,...(tls?{tls}:{})});
+    // Verify schema presence, not initialize or change any authority/connection.
+    const readiness=await pool.query("SELECT to_regclass('kitsnode_autobid_admin.connections') IS NOT NULL AND to_regclass('kitsnode_autobid_admin.retained_archives') IS NOT NULL AND to_regclass('kitsnode_autobid_execution.reconciliations') IS NOT NULL AS ready");
+    if(readiness.rows[0]?.ready!==true)throw Error('server_schema_not_ready');
+    await pool.query('SELECT singleton FROM kitsnode_member_private.protected_admin_registry_state LIMIT 1');
+    const port=await server.listen(config.port);
+    const maintenance=createAutobidRetentionMaintenance({enabled:config.retentionEnabled,pool});maintenance.start();
+    return {port,close:async()=>{await maintenance.stop();await server.close();await pool.end();}};
+  }catch(error){await pool.end();throw error;}
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  try{
+    const running=await startAdminServer();
+    if(!running)console.log('관리자 서버는 비활성 상태입니다. 명시적인 서버 설정이 필요합니다.');
+    else{
+      console.log(`관리자 서버가 127.0.0.1:${running.port}에서 실행 중입니다. 자동입찰 실행은 비활성입니다.`);
+      let closing=false;const close=()=>{if(closing)return;closing=true;void running.close().catch(()=>{process.exitCode=1;});};
+      process.once('SIGINT',close);process.once('SIGTERM',close);
+    }
+  }catch{console.error('관리자 서버를 시작하지 못했습니다. 서버 설정과 저장소 준비 상태를 확인해 주세요.');process.exitCode=1;}
+}

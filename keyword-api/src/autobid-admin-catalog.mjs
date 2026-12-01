@@ -30,9 +30,10 @@ async function waitFor(work,signal){
  * Existing Naver reader does not accept caller cancellation: its own 8-second
  * timeout remains in effect and its in-flight GET may finish in the background.
  * This service does not prove provider pagination is complete. */
-export function createAutobidAdminCatalog({enabled=false,verifySession,authorize,readerForBinding}={}){
+export function createAutobidAdminCatalog({enabled=false,verifySession,authorize,readerForBinding,onProductsVerified}={}){
  if(enabled!==true)return async()=>fail('disabled');
  if(![verifySession,authorize,readerForBinding].every(f=>typeof f==='function'))throw TypeError('invalid_dependencies');
+ if(onProductsVerified!==undefined&&typeof onProductsVerified!=='function')throw TypeError('invalid_dependencies');
  return async(token,input,{signal}={})=>{
   if(aborted(signal))return fail('cancelled');
   const keys={campaigns:['action','connectionId'],groups:['action','connectionId','campaignId'],products:['action','connectionId','campaignId','groupId'],keywords:['action','connectionId','campaignId','groupId']};
@@ -70,6 +71,11 @@ export function createAutobidAdminCatalog({enabled=false,verifySession,authorize
    const current=await waitFor(()=>verifySession(token),signal);if(current?.id!==actor.id||current?.sessionId!==actor.sessionId)return fail('unauthorized');
    const after=await waitFor(()=>authorize(request),signal);if(!binding(after,q.connectionId)||!same(before,after))return fail('authorization_changed');
    if(aborted(signal))return fail('cancelled');
+   if(q.action==='products'&&onProductsVerified){
+    if(await waitFor(()=>onProductsVerified({actor:{...actor},binding:{...before},campaignId:q.campaignId,groupId:q.groupId,productIds:items.map(x=>x.id)}),signal)!==true)return fail('unavailable');
+    const finalActor=await waitFor(()=>verifySession(token),signal),finalBinding=await waitFor(()=>authorize(request),signal);
+    if(finalActor?.id!==actor.id||finalActor?.sessionId!==actor.sessionId||!binding(finalBinding,q.connectionId)||!same(before,finalBinding))return fail('authorization_changed');
+   }
    return {ok:true,items,complete:'unknown'};
   }catch{return fail(aborted(signal)?'cancelled':'unavailable')}
  };

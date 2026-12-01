@@ -1,0 +1,8 @@
+{
+  "serverOrigin": "https://api.example.invalid",
+  "requestOrigin": "https://admin.example.invalid",
+  "supabaseOrigin": "https://example.supabase.co",
+  "trustedProjectRef": "example",
+  "publishableKey": "sb_publishable_REPLACE_WITH_PUBLIC_PROJECT_KEY",
+  "trustedAdminActorId": "00000000-0000-4000-8000-000000000000"
+}

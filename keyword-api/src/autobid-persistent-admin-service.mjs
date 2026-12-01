@@ -1,0 +1,80 @@
+import {createActiveSessionVerifier} from '../../supabase/functions/kitsnode-ad-api/src/invite-active-session.mjs';
+import {createAutobidAdminPostgresStore} from './autobid-admin-postgres-store.mjs';
+import {createAutobidAdminService} from './autobid-admin-service.mjs';
+import {createAdvertiserRequestHttp} from './advertiser-request-http.mjs';
+import {createAutobidProductDraftHttp} from './autobid-product-draft-http.mjs';
+import {readStrictRequestJson} from './advertiser-request-json.mjs';
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
+const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+
+/** Concrete persistent service. No listener, keys, migration or execution host
+ * is started implicitly. The pool and Auth client stay in the server process.
+ * Every HTTP request owns its session context; concurrent calls cannot replace
+ * the actor used to resolve a catalog binding. */
+export function createAutobidPersistentAdminService({enabled=false,pool,authClient,origin,
+  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now}={}) {
+  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
+  if(!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
+    ||![getOperatorCredentials,fetcher,now].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
+  const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId});
+  const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
+    (await pool.query('SELECT id FROM auth.sessions WHERE id=$1 AND user_id=$2 AND (not_after IS NULL OR not_after>clock_timestamp())',[sessionId,userId])).rows.length===1});
+  const verifySession=async token=>{
+    const value=await active(token);if(!value||value.id.toLowerCase()!==trustedAdminActorId.toLowerCase())return null;
+    const payload=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8'));
+    const expiresAtMs=payload.exp*1000,checkedAt=now();
+    if(!Number.isSafeInteger(expiresAtMs)||!Number.isSafeInteger(checkedAt)||checkedAt<0||checkedAt>=expiresAtMs)return null;
+    const authority=await store.administratorState({actorId:value.id,sessionId:value.sessionId});
+    const finalTime=now();
+    if(authority?.active!==true||!Number.isSafeInteger(finalTime)||finalTime<checkedAt||finalTime>=expiresAtMs)return null;
+    return {...value,expiresAtMs};
+  };
+  const verifyOperator=async id=>id.toLowerCase()===trustedAdminActorId.toLowerCase();
+  const dependencies={enabled:true,origin,verifySession,verifyOperator,allowRequest:store.allowRequest};
+  const requests=createAdvertiserRequestHttp({...dependencies,store:store.preferences});
+  const drafts=createAutobidProductDraftHttp({...dependencies,store:store.productDrafts});
+  // Validate all static service dependencies synchronously, before a listener.
+  createAutobidAdminService({...dependencies,trustedAdminActorId,administratorState:store.administratorState,
+    authorize:store.authorize,resolveConnection:store.resolveConnection,getOperatorCredentials,fetcher,now});
+  const headers={'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff','access-control-allow-origin':origin,vary:'Origin'};
+  const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});
+  return async request=>{
+    let target;try{target=new URL(request.url);}catch{return reply(404,{ok:false});}
+    if(target.search||target.hash)return reply(404,{ok:false});
+    if(target.pathname==='/api/advertiser-requests')return requests(request);
+    if(target.pathname==='/api/autobid-product-drafts')return drafts(request);
+    if(['/api/admin/session','/api/admin/catalog'].includes(target.pathname)) {
+      let actor;
+      const verify=async token=>{const value=await verifySession(token);actor=value?{...value}:null;return value;};
+      const service=createAutobidAdminService({...dependencies,trustedAdminActorId,verifySession:verify,
+        administratorState:store.administratorState,authorize:input=>store.authorize({...input,expiresAtMs:actor?.expiresAtMs}),
+        resolveConnection:binding=>store.resolveConnection(binding,{actor}),getOperatorCredentials,fetcher,now,
+        onProductsVerified:async value=>await store.recordCatalogTargets({...value,actor:{...actor},verifiedUntil:new Date(now()+300000).toISOString()})===true});
+      return service(request);
+    }
+    if(target.pathname!=='/api/advertiser-accounts')return reply(404,{ok:false});
+    if(request.headers.get('origin')!==origin)return reply(403,{ok:false});
+    if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'Authorization, Content-Type'}});
+    if(request.method!=='POST')return reply(405,{ok:false});
+    const token=/^Bearer ([A-Za-z0-9._-]{1,8192})$/.exec(request.headers.get('authorization')||'')?.[1];
+    if(!token)return reply(401,{ok:false});
+    if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')||''))return reply(400,{ok:false});
+    let body;try{body=await readStrictRequestJson(request,2048);}catch{return reply(400,{ok:false});}
+    if(!exact(body,['action','cursor'])||body.action!=='list'||body.cursor!==null)return reply(400,{ok:false});
+    try{
+      const actor=await verifySession(token);if(!actor)return reply(401,{ok:false});
+      if(await store.allowRequest(actor.id)!==true)return reply(429,{ok:false});
+      const before=await store.administratorState({actorId:actor.id,sessionId:actor.sessionId});
+      const rows=await store.listConnections({actor,accessibleOnly:true});if(rows?.ok!==true||!Array.isArray(rows.items))return reply(409,{ok:false});
+      const latest=await store.listConnections({actor,accessibleOnly:true});
+      if(latest?.ok!==true||JSON.stringify(latest.items)!==JSON.stringify(rows.items))return reply(409,{ok:false});
+      const current=await verifySession(token),after=await store.administratorState({actorId:actor.id,sessionId:actor.sessionId});
+      const finalTime=now();
+      if(!current||!Number.isSafeInteger(finalTime)||finalTime>=current.expiresAtMs||current.id!==actor.id||current.sessionId!==actor.sessionId||before?.active!==true||after?.active!==true||before.generation!==after.generation)return reply(401,{ok:false});
+      const items=rows.items.filter(row=>row.active===true&&row.read_allowed===true&&Date.parse(row.delegation_expires_at)>now())
+        .map(row=>({connectionId:row.id,accountSuffix:String(row.ad_account_id).padStart(4,'0').slice(-4)}));
+      if(items.length>100||items.some(row=>!uuid(row.connectionId)))return reply(409,{ok:false});
+      return reply(200,{ok:true,items,nextCursor:null});
+    }catch{return reply(503,{ok:false});}
+  };
+}

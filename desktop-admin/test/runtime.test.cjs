@@ -96,10 +96,23 @@ test('isolated lifecycle opt-in wires session and advertiser IPC and releases bo
  const app={enableSandbox(){},whenReady:()=>Promise.resolve(),on(){},quit(){}};const protocol={registerSchemesAsPrivileged(){},handle(){}};const defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}};const ipcMain={handle:(n,f)=>handlers.set(n,f),removeHandler:n=>handlers.delete(n)};
  const provider={signIn:async()=>null,renew:async()=>null,revoke:async()=>true};
  install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedSession:{providerFactory:()=>provider,transport:async()=>null}});await new Promise(resolve=>setImmediate(resolve));
- assert.match(recorded.options.webPreferences.preload,/session-preload\.cjs$/);assert.equal(recorded.options.webPreferences.sandbox,true);assert.equal(handlers.size,6);events.closed();assert.equal(handlers.size,0);
+ assert.match(recorded.options.webPreferences.preload,/session-preload\.cjs$/);assert.equal(recorded.options.webPreferences.sandbox,true);assert.equal(handlers.size,10);assert.equal(handlers.has('admin-accounts:list'),true);assert.equal(handlers.has('product-drafts:save'),true);assert.equal(handlers.has('admin-catalog:read'),true);events.closed();assert.equal(handlers.size,0);
 });
 
 test('isolated session rejects direct provider injection before creating any window or handler',()=>{let windows=0,handles=0;const provider={signIn(){},renew(){},revoke(){}};class Window{constructor(){windows++}}const ipcMain={handle(){handles++}};assert.throws(()=>install({app:{},BrowserWindow:Window,protocol:{},session:{},ipcMain},{isolatedSession:{provider,transport:()=>null}}),/invalid_configuration/);assert.equal(windows,0);assert.equal(handles,0)});
+
+test('injected durable recovery marker blocks IPC login and journal lease closes on quit',async()=>{
+ const handlers=new Map(),appEvents={},events={};let signIns=0,closed=0,quit=0;
+ class Window {constructor(){this.webContents={mainFrame:{url:'kitsadmin://ui/index.html'},isDestroyed:()=>false,setWindowOpenHandler(){},on(){}};events.window=this}once(){}loadURL(){return Promise.resolve()}show(){}destroy(){}static getAllWindows(){return []}}
+ const app={enableSandbox(){},whenReady:()=>Promise.resolve(),on(n,f){appEvents[n]=f},quit(){quit++;appEvents['before-quit']?.({preventDefault(){}})}};
+ const protocol={registerSchemesAsPrivileged(){},handle(){}},defaultSession={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}}};
+ const ipcMain={handle:(n,f)=>handlers.set(n,f),removeHandler:n=>handlers.delete(n)};
+ const journal={read:()=>({operationId:'33333333-3333-4333-8333-333333333333',kind:'login',actorId:null,sessionId:null}),begin(){throw Error('must not write')},identify(){throw Error('must not write')},clear(){throw Error('must not clear')},close(){closed++}};
+ install({app,protocol,BrowserWindow:Window,session:{defaultSession},ipcMain},{isolatedSession:{journal,providerFactory:()=>({signIn:async()=>{signIns++;return null},renew:async()=>null,revoke:async()=>true}),transport:async()=>null,now:()=>100}});
+ await new Promise(r=>setImmediate(r));const wc=events.window.webContents;
+ assert.deepEqual(await handlers.get('session:login')({sender:wc,senderFrame:wc.mainFrame},{email:'a@example.com',password:'fixture'}),{status:'unavailable'});assert.equal(signIns,0);
+ app.quit();await new Promise(r=>setImmediate(r));assert.equal(quit,2);assert.equal(closed,1);
+});
 
 test('normal quit waits for revocation and records only its nonsecret outcome',async()=>{
  const handlers=new Map(),events={},appEvents={},recorded=[],creds={email:'a@example.com',password:'test-password'};let release,quit=0,revokes=0,prevented=0;const hold=new Promise(r=>release=r);

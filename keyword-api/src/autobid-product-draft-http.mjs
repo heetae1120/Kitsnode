@@ -40,7 +40,7 @@ export function createAutobidProductDraftHttp({enabled=false,origin,verifySessio
   try{
    const actor=await verifySession(token);if(!uuid(actor?.id)||!uuid(actor?.sessionId))return reply(401,{ok:false});
    if(await verifyOperator(actor.id)!==true)return reply(403,{ok:false});if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
-   const identity={actor:{id:actor.id,sessionId:actor.sessionId},connectionId:b.connectionId,productId:b.productId};
+   const identity={actor:{id:actor.id,sessionId:actor.sessionId,...(Number.isSafeInteger(actor.expiresAtMs)?{expiresAtMs:actor.expiresAtMs}:{})},connectionId:b.connectionId,productId:b.productId};
    if(read){
     const row=await store.read(identity);if(!row||row.ok!==true||!uuid(row.generation)||!rev(row.revision)||(row.settings!==null&&!validProductDraft(row.settings)))return reply(409,{ok:false});
     const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId||await verifyOperator(actor.id)!==true)return reply(401,{ok:false});

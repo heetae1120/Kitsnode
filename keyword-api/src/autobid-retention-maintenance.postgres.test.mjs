@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import pg from 'pg';
+import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-guard.mjs';
+import {createAutobidRetentionMaintenance} from './autobid-retention-maintenance.mjs';
+test('scheduled retention purges only expired archives and rolls back when its audit fails',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
+ const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:3});await assertIsolatedAutobidPool(pool);const ownedArchives=[];t.after(async()=>{try{await pool.query('DROP TRIGGER IF EXISTS reject_retention_audit ON kitsnode_autobid_execution.observations; DROP FUNCTION IF EXISTS kitsnode_autobid_execution.reject_retention_audit()');await pool.query('DELETE FROM kitsnode_autobid_admin.retained_archives WHERE id=ANY($1::uuid[])',[ownedArchives]);}finally{await pool.end();}});
+ const expired=randomUUID(),future=randomUUID();
+ ownedArchives.push(expired,future);
+ await pool.query("INSERT INTO kitsnode_autobid_admin.retained_archives(id,reason,retain_until) VALUES($1,'disconnect',clock_timestamp()-interval '1 second'),($2,'disconnect',clock_timestamp()+interval '1 year')",[expired,future]);
+ let timer,done;const complete=new Promise(resolve=>done=resolve);
+ const trackedPool={connect:async()=>{const client=await pool.connect();return {query:client.query.bind(client),release(){client.release();done();}};}};
+ const host=createAutobidRetentionMaintenance({enabled:true,pool:trackedPool,setTimer:fn=>(timer=fn,1),clearTimer:()=>{timer=null;}});
+ host.start();timer();await complete;await new Promise(resolve=>setImmediate(resolve));await host.stop();
+ assert.equal((await pool.query('SELECT id FROM kitsnode_autobid_admin.retained_archives WHERE id=$1',[expired])).rowCount,0);
+ assert.equal((await pool.query('SELECT id FROM kitsnode_autobid_admin.retained_archives WHERE id=$1',[future])).rowCount,1);
+ assert.equal((await pool.query("SELECT event FROM kitsnode_autobid_execution.observations WHERE event->>'event'='retention_purge' ORDER BY id DESC LIMIT 1")).rows[0].event.removed>=1,true);
+ const pending=randomUUID();ownedArchives.push(pending);await pool.query("INSERT INTO kitsnode_autobid_admin.retained_archives(id,reason,retain_until) VALUES($1,'disconnect',clock_timestamp()-interval '1 second')",[pending]);
+ await pool.query("CREATE FUNCTION kitsnode_autobid_execution.reject_retention_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.event->>'event'='retention_purge' THEN RAISE EXCEPTION 'synthetic audit storage failure'; END IF; RETURN NEW; END $$; CREATE TRIGGER reject_retention_audit BEFORE INSERT ON kitsnode_autobid_execution.observations FOR EACH ROW EXECUTE FUNCTION kitsnode_autobid_execution.reject_retention_audit()");
+ const failed=new Promise(resolve=>done=resolve),next=createAutobidRetentionMaintenance({enabled:true,pool:trackedPool,setTimer:fn=>(timer=fn,1),clearTimer:()=>{}});
+ next.start();timer();await failed;await new Promise(resolve=>setImmediate(resolve));assert.equal(next.status(),'attention');await next.stop();
+ assert.equal((await pool.query('SELECT id FROM kitsnode_autobid_admin.retained_archives WHERE id=$1',[pending])).rowCount,1);
+});

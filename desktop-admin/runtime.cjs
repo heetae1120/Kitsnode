@@ -3,6 +3,8 @@
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const {installAdvertiserBridge}=require('./advertiser-bridge.cjs');
+const {installAdminDataBridge}=require('./admin-data-bridge.cjs');
+const {installProductDataBridge}=require('./product-data-bridge.cjs');
 const {createSessionLifecycle}=require('./session-lifecycle.cjs');
 const {installSessionIpc}=require('./session-ipc.cjs');
 const {createCredentialBroker}=require('./credential-broker.cjs');
@@ -33,7 +35,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
   if(isolatedSession&&typeof isolatedSession.providerFactory!=='function')throw Error('invalid_configuration');
   const broker=isolatedSession?createCredentialBroker():null;
   const provider=broker?isolatedSession.providerFactory({getCredentials:broker.consume}):null;
-  const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider,now:isolatedSession.now}) : null;
+  const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider,now:isolatedSession.now,journal:isolatedSession.journal,confirmJournalRevoked:isolatedSession.confirmJournalRevoked}) : null;
   protocol.registerSchemesAsPrivileged([{scheme:'kitsadmin', privileges:{standard:true, secure:true, supportFetchAPI:true}}]);
   app.enableSandbox();
   function makeWindow() {
@@ -41,8 +43,9 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
       webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
     if (isolatedSession) {
       const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle,...(broker?{loginWithCredentials:input=>broker.run(input,lifecycle.login)}:{})});
-      let disposeBridge;try{disposeBridge=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport});}catch(error){disposeSession();throw error}
-      win.once('closed',()=>{disposeSession();disposeBridge();});
+      const bridgeOptions={enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport,serverOrigin:isolatedSession.serverOrigin,requestOrigin:isolatedSession.requestOrigin};
+      let disposeBridge,disposeAccounts,disposeProducts;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);}catch(error){disposeSession();disposeBridge?.();disposeAccounts?.();throw error}
+      win.once('closed',()=>{disposeSession();disposeBridge();disposeAccounts();disposeProducts();});
     }
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});
@@ -81,7 +84,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain}, {isolatedBrid
       const revocation=result?.status==='signed_out'&&['confirmed','not_requested'].includes(result.revocation)?result.revocation:'unconfirmed';
       const record=typeof isolatedSession.recordShutdown==='function'?await deadline(isolatedSession.recordShutdown({event:'session_shutdown',revocation})):null;
       if(revocation==='unconfirmed'||(isolatedSession.recordShutdown&&record!==true))console.warn('관리자 세션 종료 또는 기록을 확인하지 못했습니다.');
-    })().catch(()=>console.warn('관리자 세션 종료 또는 기록을 확인하지 못했습니다.')).finally(()=>{quitAllowed=true;app.quit()});
+    })().catch(()=>console.warn('관리자 세션 종료 또는 기록을 확인하지 못했습니다.')).finally(()=>{try{isolatedSession?.journal?.close?.()}catch{}quitAllowed=true;app.quit()});
   });
   app.on('window-all-closed', () => app.quit());
 }

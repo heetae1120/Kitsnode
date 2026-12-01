@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const manifest = require('./package.json');
-const files = Object.freeze(['main.cjs','runtime.cjs','advertiser-bridge.cjs','advertiser-preload.cjs','session-lifecycle.cjs','session-ipc.cjs','session-preload.cjs','credential-broker.cjs','ui/index.html','ui/style.css','ui/autobid-product-settings-panel.css','ui/app.js','ui/request.bundle.js']);
+const files = Object.freeze(['main.cjs','configured-main.cjs','configured-transport.cjs','runtime.cjs','advertiser-bridge.cjs','admin-data-bridge.cjs','product-data-bridge.cjs','advertiser-preload.cjs','session-lifecycle.cjs','session-journal.cjs','session-ipc.cjs','session-preload.cjs','credential-broker.cjs','admin-session-client.cjs','supabase-auth-provider.cjs','ui/index.html','ui/style.css','ui/autobid-product-settings-panel.css','ui/app.js','ui/request.bundle.js']);
 async function stage(source, destination) {
   const ui = await fs.lstat(path.join(source, 'ui'));
   if (!ui.isDirectory() || ui.isSymbolicLink()) throw new Error('invalid_source');

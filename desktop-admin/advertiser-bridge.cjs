@@ -20,9 +20,11 @@ async function boundedJson(response) {
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}
  return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
-function installAdvertiserBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport}={}){
+function installAdvertiserBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin=ORIGIN,requestOrigin=ORIGIN}={}){
  if(enabled!==true)return ()=>{};
  if(!ipcMain||typeof ipcMain.handle!=='function'||typeof ipcMain.removeHandler!=='function'||!webContents||typeof getSession!=='function'||typeof transport!=='function'||typeof subscribeSession!=='function')throw Error('invalid_configuration');
+ for(const origin of [serverOrigin,requestOrigin]){let u;try{u=new URL(origin)}catch{throw Error('invalid_configuration')}if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw Error('invalid_configuration')}
+ const endpoint=serverOrigin+'/api/advertiser-requests';
  let active=true;
  // Server generations stay in main. A save is allowed only after a matching
  // authorized read by the same principal/session/token and at that revision.
@@ -52,7 +54,7 @@ function installAdvertiserBridge({enabled=false,ipcMain,webContents,getSession,s
    lastSessionKey=sessionKey;if(callEpoch!==sessionEpoch)return {status:'unavailable'};
    if(save&&(proof.actorId!==s.actorId||proof.sessionId!==s.sessionId||proof.tokenDigest!==tokenDigest||proof.revision!==input.expectedRevision))return {status:'unavailable'};
    const body=JSON.stringify(save?{action,...input,generation:proof.generation}:{action,...input});if(Buffer.byteLength(body,'utf8')>16384)return {status:'unavailable'};
-   const response=await transport(ENDPOINT,{method:'POST',headers:{origin:ORIGIN,authorization:`Bearer ${s.token}`,'content-type':'application/json'},body,redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000)});
+   const response=await transport(endpoint,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${s.token}`,'content-type':'application/json'},body,redirect:'error',credentials:'omit',signal:AbortSignal.timeout(10000)});
    if(!senderOK(event)||callEpoch!==sessionEpoch)return {status:'unavailable'};
    const current=await getSession();if(!validSession(current)||current.actorId!==s.actorId||current.sessionId!==s.sessionId||current.token!==s.token||!senderOK(event))return {status:'unavailable'};
    if(save&&response.status===409){const data=await boundedJson(response);const after=await getSession();if(!senderOK(event)||callEpoch!==sessionEpoch||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token)return {status:'unavailable'};return exact(data,['ok','reason'])&&data.ok===false&&data.reason==='version_conflict'?{status:'conflict'}:{status:'unavailable'}}

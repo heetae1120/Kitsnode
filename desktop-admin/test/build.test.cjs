@@ -12,11 +12,11 @@ test('packaging stage includes only executable assets and excludes local secrets
   const src=path.join(root,'src'), out=path.join(root,'out');
   await fs.mkdir(path.join(src,'ui'),{recursive:true});
   for(const file of files) await fs.writeFile(path.join(src,...file.split('/')),`asset ${file}`);
-  for(const file of ['.env','credentials.json','private.pem','package.json']) await fs.writeFile(path.join(src,file),'SECRET_SHOULD_NOT_SHIP');
+  for(const file of ['.env','credentials.json','private.pem','package.json','admin-config.example.json','admin-config.json']) await fs.writeFile(path.join(src,file),'SECRET_SHOULD_NOT_SHIP');
   for(const dir of ['node_modules','test','dist']) {await fs.mkdir(path.join(src,dir));await fs.writeFile(path.join(src,dir,'secret.txt'),'SECRET_SHOULD_NOT_SHIP');}
   await fs.writeFile(path.join(src,'ui','.env'),'SECRET_SHOULD_NOT_SHIP');
   await stage(src,out);
-  assert.deepEqual((await fs.readdir(out)).sort(),['advertiser-bridge.cjs','advertiser-preload.cjs','credential-broker.cjs','main.cjs','package.json','runtime.cjs','session-ipc.cjs','session-lifecycle.cjs','session-preload.cjs','ui']);
+  assert.deepEqual((await fs.readdir(out)).sort(),['admin-data-bridge.cjs','admin-session-client.cjs','advertiser-bridge.cjs','advertiser-preload.cjs','configured-main.cjs','configured-transport.cjs','credential-broker.cjs','main.cjs','package.json','product-data-bridge.cjs','runtime.cjs','session-ipc.cjs','session-journal.cjs','session-lifecycle.cjs','session-preload.cjs','supabase-auth-provider.cjs','ui']);
   assert.deepEqual((await fs.readdir(path.join(out,'ui'))).sort(),['app.js','autobid-product-settings-panel.css','index.html','request.bundle.js','style.css']);
   assert.doesNotMatch(await fs.readFile(path.join(out,'package.json'),'utf8'),/SECRET_SHOULD_NOT_SHIP/);
 });

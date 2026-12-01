@@ -4,10 +4,16 @@
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const tokenOK=x=>typeof x==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(x);
 const valid=(s,now)=>s&&uuid(s.actorId)&&uuid(s.sessionId)&&tokenOK(s.token)&&Number.isSafeInteger(s.expiresAtMs)&&s.expiresAtMs>now;
-function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
+function createSessionLifecycle({enabled=false,provider,now=Date.now,journal,confirmJournalRevoked}={}) {
  if(enabled!==true)return Object.freeze({getSession:()=>null,status:()=>({status:'disabled'}),login:async()=>({status:'disabled'}),refresh:async()=>({status:'disabled'}),logout:async()=>({status:'disabled'}),resolveRevocation:async()=>({status:'disabled'}),shutdown:async()=>({status:'disabled'}),subscribe:()=>()=>{}});
  if(!provider||!['signIn','renew','revoke'].every(k=>typeof provider[k]==='function')||typeof now!=='function')throw Error('invalid_configuration');
+ if((journal&&!['read','begin','identify','clear'].every(k=>typeof journal[k]==='function'))||(confirmJournalRevoked!==undefined&&typeof confirmJournalRevoked!=='function'))throw Error('invalid_configuration');
+ let journalRecord=null,journalBlocked=false;
+ if(journal)try{journalRecord=journal.read();journalBlocked=journalRecord!==null}catch{journalBlocked=true}
  let current=null,inflightSession=null,epoch=0,pending=false,lastNow=-1,logoutTask=null,logoutEpoch=-1,resolving=false,unknown=false,signInAbort=null,closed=false,shutdownTask=null;
+ const beginJournal=(kind,session)=>{if(!journal)return;const operationId=journal.begin({kind,actorId:session?.actorId??null,sessionId:session?.sessionId??null});journalRecord={operationId,kind,actorId:session?.actorId??null,sessionId:session?.sessionId??null}};
+ const identifyJournal=session=>{if(!journal)return;journal.identify(journalRecord.operationId,{actorId:session.actorId,sessionId:session.sessionId});journalRecord={...journalRecord,actorId:session.actorId,sessionId:session.sessionId}};
+ const clearJournal=()=>{if(!journal||!journalRecord)return;journal.clear(journalRecord.operationId);journalRecord=null;journalBlocked=false};
  const quarantined=[],clockUncertain=new Set(),listeners=new Set(),activeOperations=new Set();
  const notify=()=>{for(const fn of listeners)try{fn()}catch{}};
  const subscribe=fn=>{if(typeof fn!=='function')throw Error('invalid_listener');listeners.add(fn);return ()=>listeners.delete(fn)};
@@ -23,20 +29,20 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
   if(!quarantined.some(x=>x.token===candidate.token))quarantined.push(candidate);return false;
  };
  async function login(){
-  if(closed||pending||logoutTask||resolving)return {status:'unavailable'};
+  if(closed||pending||logoutTask||resolving||journalBlocked)return {status:'unavailable'};
   // getSession can quarantine an existing token if the clock fails. Inspect
   // that state only after evaluating it, even if the next clock read recovers.
   const existing=getSession();
   if(existing||unknown||quarantined.length||clock()===null)return {status:'unavailable'};
   const ticket=++epoch;pending=true;current=null;const controller=new AbortController();signInAbort=controller;notify();
-  try{if(ticket!==epoch||controller.signal.aborted)return {status:'unavailable'};const s=await provider.signIn({signal:controller.signal});if(s&&s.status==='rejected'&&Object.keys(s).length===1)return ticket===epoch?{status:'rejected'}:{status:'unavailable'};const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
-  catch{unknown=true;return {status:'unavailable'}}finally{if(signInAbort===controller)signInAbort=null;pending=false}
+  try{if(ticket!==epoch||controller.signal.aborted)return {status:'unavailable'};beginJournal('login');const s=await provider.signIn({signal:controller.signal});if(s&&s.status==='rejected'&&Object.keys(s).length===1){clearJournal();return ticket===epoch?{status:'rejected'}:{status:'unavailable'}}const t=clock();if(ticket!==epoch||t===null||!valid(s,t)){await discard(s);return {status:'unavailable'}}try{identifyJournal(s)}catch{await discard(s);throw Error('journal_unavailable')}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
+  catch{unknown=true;if(journal)journalBlocked=true;return {status:'unavailable'}}finally{if(signInAbort===controller)signInAbort=null;pending=false}
  }
  async function refresh(){
-  const before=getSession();if(closed||!before||pending||logoutTask||resolving||unknown||quarantined.length)return {status:'unavailable'};
+  const before=getSession();if(closed||!before||pending||logoutTask||resolving||unknown||quarantined.length||journalBlocked)return {status:'unavailable'};
   const ticket=++epoch;pending=true;current=null;inflightSession=before;notify();
-  try{const s=await provider.renew({...before});const t=clock();if(ticket!==epoch||t===null||!valid(s,t)||s.actorId!==before.actorId||s.sessionId!==before.sessionId){await discard(s);if(ticket===epoch&&s?.token!==before.token)await discard(before);return {status:'unavailable'}}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
-  catch{unknown=true;if(ticket===epoch)await discard(before);return {status:'unavailable'}}finally{pending=false;inflightSession=null}
+  try{beginJournal('refresh',before);const s=await provider.renew({...before});const t=clock();if(ticket!==epoch||t===null||!valid(s,t)||s.actorId!==before.actorId||s.sessionId!==before.sessionId){await discard(s);if(ticket===epoch&&s?.token!==before.token)await discard(before);return {status:'unavailable'}}try{identifyJournal(s)}catch{await discard(s);throw Error('journal_unavailable')}current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
+  catch{unknown=true;if(journal)journalBlocked=true;if(ticket===epoch)await discard(before);return {status:'unavailable'}}finally{pending=false;inflightSession=null}
  }
  function logout(){
   // Publish the shared task before notifications: a synchronous subscriber
@@ -54,7 +60,8 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
     const revoked=await discard(candidate);
     if(revoked&&!clockUncertain.has(candidate.token)){for(let i=quarantined.length-1;i>=0;i--)if(quarantined[i].token===candidate.token)quarantined.splice(i,1)}else revokedAll=false;
    }
-   const revocation=wasPending||unknown||quarantined.length||!revokedAll?'unconfirmed':candidates.length?'confirmed':'not_requested';
+   let revocation=wasPending||unknown||quarantined.length||!revokedAll||journalBlocked||(journalRecord&&!candidates.length)?'unconfirmed':candidates.length?'confirmed':'not_requested';
+   if(revocation==='confirmed')try{clearJournal()}catch{journalBlocked=true;revocation='unconfirmed'};
    return ticket===epoch?{status:'signed_out',revocation}:{status:'unavailable'};
   })().then(result=>{if(logoutTask===task)logoutTask=null;settle(result)},()=>{if(logoutTask===task)logoutTask=null;settle({status:'unavailable'})});
   return task;
@@ -62,12 +69,19 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now}={}) {
  // Main-process-only recovery. This provider contract must independently prove
  // revocation; false, errors or no provider leave the lock in place. No IPC.
  async function resolveRevocation(){
-  if(closed||pending||logoutTask||resolving||typeof provider.confirmRevocation!=='function')return {status:'unavailable'};
+  if(closed||pending||logoutTask||resolving||(!journalBlocked&&typeof provider.confirmRevocation!=='function'))return {status:'unavailable'};
   resolving=true;const ticket=epoch;
   try{
+   if(journalBlocked){
+    // After a crash there may be no token or even a known session ID. Only a
+    // trusted independent reconciliation can prove this exact issuance attempt
+    // has no live session. Never revoke all sessions of the administrator.
+    if(!journalRecord||typeof confirmJournalRevoked!=='function'||await confirmJournalRevoked({...journalRecord})!==true||ticket!==epoch)return {status:'unavailable'};
+   }
    for(const s of quarantined){if(await provider.confirmRevocation({...s})!==true)return {status:'unavailable'}}
    if(unknown&&await provider.confirmRevocation(null)!==true)return {status:'unavailable'};
    if(ticket!==epoch)return {status:'unavailable'};
+   if(journalRecord)clearJournal();
    quarantined.length=0;clockUncertain.clear();unknown=false;return {status:'resolved'};
   }catch{return {status:'unavailable'}}finally{resolving=false}
  }

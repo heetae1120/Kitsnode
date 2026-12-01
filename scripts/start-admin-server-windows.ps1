@@ -1,0 +1,29 @@
+#requires -Version 7.0
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
+$ErrorActionPreference = 'Stop'
+$settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
+$secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
+$nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
+if (-not (Test-Path -LiteralPath $nodeExecutable)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
+$serverEntry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\keyword-api\admin-server.mjs'))
+$processInfo = [Diagnostics.ProcessStartInfo]::new($nodeExecutable)
+$processInfo.UseShellExecute = $false; $processInfo.CreateNoWindow = $true
+$processInfo.ArgumentList.Add($serverEntry)
+$processInfo.Environment['KITS_ADMIN_SERVER_ENABLED'] = 'configuration_only'
+$processInfo.Environment['KITS_ADMIN_REQUEST_ORIGIN'] = $settings.requestOrigin
+$processInfo.Environment['KITS_ADMIN_PUBLIC_ORIGIN'] = $settings.publicOrigin
+$processInfo.Environment['KITS_ADMIN_SUPABASE_REF'] = $settings.projectRef
+$processInfo.Environment['KITS_ADMIN_PUBLISHABLE_KEY'] = $settings.publishableKey
+$processInfo.Environment['KITS_ADMIN_ACTOR_ID'] = $settings.administratorId
+$processInfo.Environment['KITS_ADMIN_SERVER_PORT'] = [string]$settings.port
+$processInfo.Environment['KITS_ADMIN_TLS_CERTIFICATE_PATH'] = $settings.certificatePath
+$processInfo.Environment['KITS_ADMIN_TLS_PRIVATE_KEY_PATH'] = $settings.privateKeyPath
+$processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = if ($settings.retentionEnabled -eq $true) { 'true' } else { 'false' }
+foreach ($field in @{ databaseUrl = 'KITS_AUTOBID_DATABASE_URL'; naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
+  $secureValue = $secrets.($field.Key)
+  if ($secureValue -isnot [Security.SecureString]) { throw 'Invalid encrypted server configuration.' }
+  $processInfo.Environment[$field.Value] = [Net.NetworkCredential]::new('', $secureValue).Password
+}
+$serverProcess = [Diagnostics.Process]::Start($processInfo)
+try { $serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed. Review the configured project and schema readiness.' } }
+finally { if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }; $serverProcess.Dispose() }

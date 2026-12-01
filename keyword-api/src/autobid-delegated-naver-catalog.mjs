@@ -69,8 +69,8 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
 
 /** Complete read service with authenticated catalog authorization before and
  * after provider calls, hierarchy validation and sanitized renderer output. */
-export function createAutobidDelegatedNaverCatalog({enabled=false, verifySession, authorize, resolveConnection, getOperatorCredentials, fetcher, now=Date.now}={}) {
+export function createAutobidDelegatedNaverCatalog({enabled=false, verifySession, authorize, resolveConnection, getOperatorCredentials, fetcher, now=Date.now,onProductsVerified}={}) {
   if (enabled !== true) return createAutobidAdminCatalog();
   const readerForBinding = createDelegatedNaverReaderFactory({enabled:true, resolveConnection, getOperatorCredentials, fetcher, now});
-  return createAutobidAdminCatalog({enabled:true, verifySession, authorize, readerForBinding});
+  return createAutobidAdminCatalog({enabled:true, verifySession, authorize, readerForBinding,onProductsVerified});
 }
