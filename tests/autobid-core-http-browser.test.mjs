@@ -15,7 +15,7 @@ async function setup(t,{holdView}={}){
  const ok={ok:true,mode:'review',execution:'disabled'};
  const authorized=a=>a.actor.id===owner&&a.actor.sessionId===sid&&a.productId===productId;
  const store={
-  view:async a=>{calls.push(['view',a]);if(holdView)await holdView();if(!authorized(a))return null;return {...ok,product,rule,status:'stopped',canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'모의 판단'}}},
+  view:async a=>{calls.push(['view',a]);if(holdView)await holdView();if(!authorized(a))return null;return {...ok,product,rule,controlVersion:7,status:'stopped',canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:'모의 판단'}}},
   save:async a=>{calls.push(['save',a]);if(!authorized(a)||a.expectedRevision!==rule.revision)return null;rule={...a.rule,revision:rule.revision+1};return ok},
   stop:async a=>{calls.push(['stop',a]);return authorized(a)?ok:null}
  };
@@ -41,7 +41,7 @@ test('review UI and actual HTTP boundary save settings and stop without enabling
  assert.equal(calls.find(x=>x[0]==='save')[1].rule.maxBid,1200);assert.equal(calls.find(x=>x[0]==='save')[1].expectedRevision,1);
  await page.getByRole('button',{name:'설정과 결과 확인'}).click();await page.getByText('최신 설정과 결과를 불러왔습니다.').waitFor();assert.equal(await page.getByLabel('전체 최대 입찰가').inputValue(),'1200');
  await page.getByRole('button',{name:'중지 요청'}).click();await page.getByText('중지 요청을 처리했습니다. 현재 상태를 다시 확인해 주세요.').waitFor();assert.equal(calls.find(x=>x[0]==='stop')[1].observedRevision,2);
- const status=await page.evaluate(async({productId,operationId})=>(await fetch('/api',{method:'POST',headers:{authorization:'Bearer token-owner','content-type':'application/json'},body:JSON.stringify({action:'start',productId,operationId,expectedRevision:2})})).status,{productId,operationId});assert.equal(status,409);
+ const status=await page.evaluate(async({productId,operationId})=>(await fetch('/api',{method:'POST',headers:{authorization:'Bearer token-owner','content-type':'application/json'},body:JSON.stringify({action:'start',productId,operationId,expectedRevision:2,expectedControlVersion:7})})).status,{productId,operationId});assert.equal(status,409);
  assert.deepEqual(calls.map(x=>x[0]),['view','save','view','stop']);assert.deepEqual(blocked,[]);
 });
 test('another member is refused and a changed session cannot expose a pending view',{skip:!playwrightPath,timeout:30000},async t=>{

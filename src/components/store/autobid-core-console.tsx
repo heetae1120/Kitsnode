@@ -8,7 +8,7 @@ type Session={userId:string;accessToken:string};
 type Product={id:string;account:string;campaign:string;group:string;product:string};
 type Rule={revision:number;minBid:number;maxBid:number;maxChange:number;windows:TimedBidWindow[]};
 type Result={at:number;currentBid:number|null;proposedBid:number|null;outcome:'calculated'|'blocked'|'uncertain'|'applied';reason:string};
-type Dashboard={product:Product;rule:Rule;status:'stopped'|'running'|'attention';canStart:boolean;result:Result|null};
+type Dashboard={product:Product;rule:Rule;controlVersion:number;status:'stopped'|'running'|'attention';canStart:boolean;result:Result|null};
 type Client={getSession:()=>Promise<Session|null>;request:(token:string,body:unknown)=>Promise<unknown>};
 type Row=Omit<TimedBidWindow,'startMinute'|'endMinute'>&{start:string;end:string};
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
@@ -24,9 +24,12 @@ const windows=(rows:Row[])=>rows.map(({start,end,...rest})=>({...rest,startMinut
 export function parseCoreDashboard(input:unknown,expectedId:string):Dashboard|null{
  if(!input||typeof input!=='object'||Array.isArray(input))return null;
  const data=input as Record<string,unknown>,p=data.product as Product|null,r=data.rule as Rule|null,x=data.result as Result|null;
- if(data.ok!==true||data.mode!=='review'||data.execution!=='disabled'||!p||p.id!==expectedId||!uuid(p.id)||![p.account,p.campaign,p.group,p.product].every(text)||!r||!revision(r.revision)||!bid(r.minBid)||!bid(r.maxBid)||r.minBid>r.maxBid||typeof r.maxChange!=='number'||!Number.isSafeInteger(r.maxChange)||r.maxChange<10||r.maxChange>100000||r.maxChange%10!==0||!validTimeWindows(r.windows,r.minBid,r.maxBid)||!['stopped','running','attention'].includes(String(data.status))||typeof data.canStart!=='boolean')return null;
+ if(data.ok!==true||data.mode!=='review'||data.execution!=='disabled'||!p||p.id!==expectedId||!uuid(p.id)||![p.account,p.campaign,p.group,p.product].every(text)||!r||!revision(r.revision)||!revision(data.controlVersion)||!bid(r.minBid)||!bid(r.maxBid)||r.minBid>r.maxBid||typeof r.maxChange!=='number'||!Number.isSafeInteger(r.maxChange)||r.maxChange<10||r.maxChange>100000||r.maxChange%10!==0||!validTimeWindows(r.windows,r.minBid,r.maxBid)||!['stopped','running','attention'].includes(String(data.status))||typeof data.canStart!=='boolean')return null;
  if(x!==null&&(!x||!Number.isSafeInteger(x.at)||x.at<0||x.at>8640000000000000||!(x.currentBid===null||bid(x.currentBid))||!(x.proposedBid===null||bid(x.proposedBid))||!['calculated','blocked','uncertain','applied'].includes(x.outcome)||typeof x.reason!=='string'||x.reason.length>300))return null;
- return {product:{id:p.id,account:p.account,campaign:p.campaign,group:p.group,product:p.product},rule:{revision:r.revision,minBid:r.minBid,maxBid:r.maxBid,maxChange:r.maxChange,windows:r.windows.map(w=>({...w}))},status:data.status as Dashboard['status'],canStart:data.canStart,result:x===null?null:{at:x.at,currentBid:x.currentBid,proposedBid:x.proposedBid,outcome:x.outcome,reason:x.reason}};
+ return {product:{id:p.id,account:p.account,campaign:p.campaign,group:p.group,product:p.product},rule:{revision:r.revision,minBid:r.minBid,maxBid:r.maxBid,maxChange:r.maxChange,windows:r.windows.map(w=>({...w}))},controlVersion:data.controlVersion,status:data.status as Dashboard['status'],canStart:data.canStart,result:x===null?null:{at:x.at,currentBid:x.currentBid,proposedBid:x.proposedBid,outcome:x.outcome,reason:x.reason}};
+}
+export function coreMutationRequest(action:'save'|'start'|'stop',productId:string,operationId:string,dashboard:Dashboard,nextRule?:Rule){
+ return {action,productId,operationId,expectedRevision:dashboard.rule.revision,...(action==='start'?{expectedControlVersion:dashboard.controlVersion}:{}),...(nextRule?{rule:nextRule}:{})};
 }
 export async function coreBoundRequest(client:Client,expectedUser:string,body:unknown,expectedToken?:string){
  const before=await client.getSession();
@@ -59,7 +62,7 @@ export function AutobidCoreConsole({enabled=false,userId,products,client}:{enabl
  async function mutate(action:'save'|'start'|'stop',nextRule?:Rule){
   if(!loaded||!dashboard||(action==='stop'?stopPending.current:(pending.current||stopPending.current)))return;
   const seq=++generation.current;if(action==='stop'){stopPending.current=true;setStopping(true)}else pending.current=true;setBusy(true);
-  try{const response=await request({action,productId:selected,operationId:crypto.randomUUID(),expectedRevision:dashboard.rule.revision,...(nextRule?{rule:nextRule}:{})},loaded.token);if(seq!==generation.current)return;const result=response.data as Record<string,unknown>|null;if(!result||result.ok!==true||result.mode!=='review'||result.execution!=='disabled')throw Error('invalid_response');setLoaded(null);setNotice(action==='save'?'설정 요청을 처리했습니다. 최신 설정을 다시 확인해 주세요.':action==='start'?'시작 요청을 처리했습니다. 현재 상태를 다시 확인해 주세요.':'중지 요청을 처리했습니다. 현재 상태를 다시 확인해 주세요.');}
+  try{const response=await request(coreMutationRequest(action,selected,crypto.randomUUID(),dashboard,nextRule),loaded.token);if(seq!==generation.current)return;const result=response.data as Record<string,unknown>|null;if(!result||result.ok!==true||result.mode!=='review'||result.execution!=='disabled')throw Error('invalid_response');setLoaded(null);setNotice(action==='save'?'설정 요청을 처리했습니다. 최신 설정을 다시 확인해 주세요.':action==='start'?'시작 요청을 처리했습니다. 현재 상태를 다시 확인해 주세요.':'중지 요청을 처리했습니다. 현재 상태를 다시 확인해 주세요.');}
   catch{if(seq===generation.current){setLoaded(null);setNotice('요청 결과를 확인하지 못했습니다. 다시 요청하기 전에 현재 상태를 확인해 주세요.')}}finally{if(action==='stop'){stopPending.current=false;setStopping(false)}else pending.current=false;if(seq===generation.current)setBusy(false)}
  }
  function save(event:FormEvent){event.preventDefault();if(!dashboard)return;const next={revision:dashboard.rule.revision,minBid:Number(minBid),maxBid:Number(maxBid),maxChange:Number(maxChange),windows:windows(rows)};if(!validCoreRule(next)){setNotice('시간 구간과 목표 순위, 입찰 한도를 확인해 주세요.');return}void mutate('save',next)}

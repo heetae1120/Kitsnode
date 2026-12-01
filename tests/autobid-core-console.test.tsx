@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {AutobidCoreConsole,coreBoundRequest,parseCoreDashboard,validCoreRule} from '../src/components/store/autobid-core-console';
+import {AutobidCoreConsole,coreBoundRequest,coreMutationRequest,parseCoreDashboard,validCoreRule} from '../src/components/store/autobid-core-console';
 const id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const product={id,account:'계정 A',campaign:'캠페인',group:'광고그룹',product:'상품 A'};
 const rule={revision:1,minBid:50,maxBid:1000,maxChange:100,windows:[{day:0,startMinute:0,endMinute:1440,pcRank:2,mobileRank:3,maxBid:800}]};
-const value={ok:true,mode:'review',execution:'disabled',product,rule,status:'stopped',canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:''}};
+const value={ok:true,mode:'review',execution:'disabled',product,rule,controlVersion:8,status:'stopped',canStart:false,result:{at:1800000000000,currentBid:600,proposedBid:700,outcome:'calculated',reason:''}};
 test('review console is hidden unless explicitly enabled',()=>{
  const client={getSession:async()=>null,request:async()=>null};
  assert.equal(renderToStaticMarkup(<AutobidCoreConsole userId="member" products={[product]} client={client}/>),'');
@@ -15,7 +15,12 @@ test('review console is hidden unless explicitly enabled',()=>{
 });
 test('dashboard is bound to selected product and accepts only explicitly disabled review results',()=>{
  assert.deepEqual(parseCoreDashboard(value,id)?.rule,rule);
- for(const v of [{...value,execution:'enabled'},{...value,mode:'live'},{...value,product:{...product,id:other}},{...value,rule:{...rule,maxBid:805}},{...value,result:{...value.result,at:Infinity}},{...value,result:{...value.result,outcome:'unknown'}}])assert.equal(parseCoreDashboard(v,id),null);
+ for(const v of [{...value,execution:'enabled'},{...value,mode:'live'},{...value,controlVersion:undefined},{...value,controlVersion:-1},{...value,product:{...product,id:other}},{...value,rule:{...rule,maxBid:805}},{...value,result:{...value.result,at:Infinity}},{...value,result:{...value.result,outcome:'unknown'}}])assert.equal(parseCoreDashboard(v,id),null);
+});
+test('start binds both revisions while stop does not depend on control version',()=>{
+ const dashboard=parseCoreDashboard(value,id);assert.ok(dashboard);
+ assert.deepEqual(coreMutationRequest('start',id,other,dashboard),{action:'start',productId:id,operationId:other,expectedRevision:1,expectedControlVersion:8});
+ assert.deepEqual(coreMutationRequest('stop',id,other,dashboard),{action:'stop',productId:id,operationId:other,expectedRevision:1});
 });
 test('time windows and amount limits reject overlap, invalid steps and bounds',()=>{
  assert.equal(validCoreRule(rule),true);
