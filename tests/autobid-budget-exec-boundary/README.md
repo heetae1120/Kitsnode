@@ -1,0 +1,5 @@
+# Isolated budget and consume transaction study
+
+This disposable fixture combines the existing synthetic budget schema with a separate synthetic attempt ledger. It installs no real execution ledger, provider transport, role grant, endpoint or scheduler. It is not an operational migration or end-to-end integration of `kits_exec_review`. The single consume function locks the target then verifies immutable scope/account/target/generation binding, locks the attempt, rechecks budget, and atomically records either consumed or budget-blocked with an attempt-specific receipt. The latter is already finalized; no caller can upgrade an arbitrary `sending` row to blocked using a reason string. All trusted writers must take the target lock before changing authority, target, budget or attempt. Actual consent/session/control authorization, operational grants, provider evidence and transport remain unimplemented.
+
+Run `bash tests/autobid-budget-exec-boundary/run-isolated.sh` with PostgreSQL tools on PATH.
