@@ -2,23 +2,19 @@
    styles to the form, its fields or its buttons. Scoped to the starter flow root. */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow]{isolation:isolate}
 .kn-sf{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
-.kn-sf-svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;
-  /* Where the form is, the structure steps back; it is read in full only at the open edge. */
-  -webkit-mask-image:linear-gradient(90deg,rgb(0 0 0 / .18) 0%,rgb(0 0 0 / .18) 52%,#000 86%);mask-image:linear-gradient(90deg,rgb(0 0 0 / .18) 0%,rgb(0 0 0 / .18) 52%,#000 86%)}
-@media (max-width:760px){
-  .kn-sf-svg{-webkit-mask-image:linear-gradient(180deg,rgb(0 0 0 / .14) 0%,rgb(0 0 0 / .14) 55%,#000 100%);mask-image:linear-gradient(180deg,rgb(0 0 0 / .14) 0%,rgb(0 0 0 / .14) 55%,#000 100%)}
-}
+.kn-sf-svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible;opacity:0;
+  /* The structure comes in from the margin's inner edge instead of being cut there. */
+  -webkit-mask-image:linear-gradient(90deg,transparent var(--sf-edge,100vw),#000 calc(var(--sf-edge,100vw) + 140px));mask-image:linear-gradient(90deg,transparent var(--sf-edge,100vw),#000 calc(var(--sf-edge,100vw) + 140px));transition:opacity .7s cubic-bezier(.25,.1,.25,1)}
+/* Drawn only where the margin beside the form is wide enough, and never on the result screens. */
+.kn-sf[data-room]:not([data-resting]) .kn-sf-svg{opacity:1}
+@media (prefers-reduced-motion:reduce){.kn-sf-svg{transition:none}}
 /* Fine lines in ink and indigo, kept quiet so the form stays the first thing read. */
-.kn-sf-grid line{stroke:#171717;stroke-opacity:.045;stroke-width:.6}
 .kn-sf-line{fill:none;stroke:#171717;stroke-opacity:.17;stroke-width:.8;stroke-linecap:butt}
 .kn-sf-line.is-strong{stroke:#181b32;stroke-opacity:.3}
 .kn-sf-plane{fill:#d8d3c8;stroke:none}
 .kn-sf-plane.is-indigo{fill:#181b32;fill-opacity:.07}
 .kn-sf-outline{fill:none;stroke:#181b32;stroke-width:1;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
-.kn-sf-echo{fill:none;stroke:#181b32;stroke-opacity:.5;stroke-width:.7;stroke-dasharray:1 0}
 .kn-sf-axis{stroke:#181b32;stroke-opacity:.4;stroke-width:.7}
-.kn-sf-ticks line{stroke:#181b32;stroke-opacity:.32;stroke-width:.6}
-.kn-sf-point{fill:#f3c46f}
 /* Paper: the hero's grain, lighter, as fibre more than noise. */
 .kn-sf-paper{position:absolute;inset:0;opacity:.2;mix-blend-mode:multiply;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55 0 0 0 0 .52 0 0 0 0 .47 0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>")}
@@ -31,9 +27,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .mp
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .mp-steps li[aria-current]{background:transparent!important;border-color:#181b32!important;color:#171717!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .mp-steps li[aria-current] .mp-step-number{color:#3448df!important;background:transparent!important;border-color:transparent!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .mp-steps li :is(b,small){color:inherit!important}
-/* The sales plan's rising line was decoration, not data. In its place, the background's
-   resolved structure: a hatched disc on its axis. The figures above it are unchanged. */
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .ds-goal-impact :is(.ds-goal-growth,.ds-goal-orbit){display:none!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .ds-goal-impact::before{content:"";position:absolute;z-index:-1;right:-6%;top:50%;width:min(620px,62%);aspect-ratio:1;translate:0 -50%;border-radius:50%;
-  border:1px solid rgb(24 27 50 / .38);background:repeating-linear-gradient(90deg,rgb(23 23 23 / .13) 0 1px,transparent 1px 18px);pointer-events:none}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] .ds-goal-impact::after{content:"";position:absolute;z-index:-1;left:0;right:0;top:50%;height:1px;background:rgb(24 27 50 / .22);pointer-events:none}
+
+/* Input step, readability only: the purchase-capacity figure was a light red (#d84c4c, 3.5:1)
+   on ivory although it is not a warning. It takes the ink of the other figures. */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] #mp-quantity-capacity b{color:#171717!important}

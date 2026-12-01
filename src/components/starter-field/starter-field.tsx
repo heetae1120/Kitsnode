@@ -1,24 +1,26 @@
 "use client";
 import {useEffect,useRef} from 'react';
 import './starter-field.css';
+import './starter-daylight.css';
 
 /**
- * The starter diagnosis' background: one abstract structure that follows the analysis.
- * It never stands for real figures. A hatched disc on a fine coordinate grid:
+ * The starter's background, used only where it has room and a reason.
  *
- *   step 1, sale conditions  · forming   lines drawn to different lengths, the outline unfinished
- *   step 2, additional costs · separating the disc falls into four bands that shift, tilt and overlap
- *   step 3+, the result      · resolved   the bands close into one disc, the axis and centre settle
+ *   step 1, sale conditions  · forming    a hatched disc whose lines are drawn to different lengths
+ *   step 2, additional costs · separating the disc falls into four bands that shift and tilt apart
+ *   step 3+, the results     · none       the structure withdraws; the real chart, schedule and
+ *                                          figures are the graphics from here on
  *
- * The SVG is built once; only attributes change, and only while a step changes. It sits
- * behind the page in its own layer and never touches the input form.
+ * It lives only in the open margin beside the form: it is clipped a fixed gap short of the
+ * content column and is not drawn at all where that margin is too narrow (tablets, phones).
+ * Nothing passes behind a field or a figure. It moves only while a step changes; while the
+ * visitor types it is still. The SVG is built once; only attributes change.
  */
-const LINES=34,BANDS=4;
-type State={dx:number[];dy:number[];tilt:number[];plane:number[];draw:number;outline:number;outlineOpacity:number;echo:number;axis:number;point:number;grid:number};
-const forming:State={dx:[0,0,0,0],dy:[0,0,0,0],tilt:[0,0,0,0],plane:[0,0,0,0],draw:0,outline:.62,outlineOpacity:.55,echo:0,axis:.34,point:0,grid:.7};
-const separating:State={dx:[-.34,-.1,.16,.4],dy:[-.08,.11,-.14,.05],tilt:[0,-11,8,-4],plane:[.42,.24,.36,.2],draw:1,outline:1,outlineOpacity:.28,echo:.5,axis:.7,point:0,grid:.85};
-const resolved:State={dx:[0,0,0,0],dy:[0,0,0,0],tilt:[0,0,0,0],plane:[0,0,0,0],draw:1,outline:1,outlineOpacity:.62,echo:0,axis:1,point:1,grid:1};
-const stateFor=(step:number)=>step<=1?forming:step===2?separating:resolved;
+const LINES=34,BANDS=4,GAP=48,MIN_MARGIN=150;
+type State={dx:number[];dy:number[];tilt:number[];plane:number[];draw:number;outline:number;outlineOpacity:number;axis:number};
+const forming:State={dx:[0,0,0,0],dy:[0,0,0,0],tilt:[0,0,0,0],plane:[0,0,0,0],draw:0,outline:.62,outlineOpacity:.55,axis:.4};
+const separating:State={dx:[.02,.07,.12,.17],dy:[-.08,.11,-.14,.05],tilt:[0,-9,7,-4],plane:[.42,.24,.36,.2],draw:1,outline:1,outlineOpacity:.28,axis:.75};
+const stateFor=(step:number)=>step<=1?forming:separating;
 
 /** Each line's own length while the structure is still forming (deterministic, not random per visit). */
 const formingLength=(i:number)=>.28+.62*Math.abs(Math.sin(i*12.9898+4.1)*43758.5453%1);
@@ -35,15 +37,18 @@ const ease=bezier(.25,.1,.25,1),settle=bezier(.2,.75,.12,1);
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t;
 const mixState=(a:State,b:State,t:number,band:(k:number)=>number):State=>({
   dx:a.dx.map((v,k)=>mix(v,b.dx[k],band(k))),dy:a.dy.map((v,k)=>mix(v,b.dy[k],band(k))),tilt:a.tilt.map((v,k)=>mix(v,b.tilt[k],band(k))),plane:a.plane.map((v,k)=>mix(v,b.plane[k],band(k))),
-  draw:mix(a.draw,b.draw,t),outline:mix(a.outline,b.outline,t),outlineOpacity:mix(a.outlineOpacity,b.outlineOpacity,t),echo:mix(a.echo,b.echo,t),axis:mix(a.axis,b.axis,t),point:mix(a.point,b.point,t),grid:mix(a.grid,b.grid,t),
+  draw:mix(a.draw,b.draw,t),outline:mix(a.outline,b.outline,t),outlineOpacity:mix(a.outlineOpacity,b.outlineOpacity,t),axis:mix(a.axis,b.axis,t),
 });
 
 export function StarterField({step}:{step:number}){
+  const root=useRef<HTMLDivElement>(null);
   const svg=useRef<SVGSVGElement>(null);
   const shown=useRef<State>(forming);
   const intro=useRef(0);
   const draw=useRef<(s:State)=>void>(()=>{});
+  const layout=useRef<()=>void>(()=>{});
   const run=useRef(0);
+  const resting=step>=3;
 
   // Build once; lay out again on resize.
   useEffect(()=>{
@@ -52,33 +57,32 @@ export function StarterField({step}:{step:number}){
     const ns='http://www.w3.org/2000/svg';
     const make=<K extends keyof SVGElementTagNameMap>(tag:K,attrs:Record<string,string|number>,parent:Element=el)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.appendChild(n);return n;};
     el.replaceChildren();
-    const gridLayer=make('g',{class:'kn-sf-grid'});
-    const planeLayer=make('g',{class:'kn-sf-planes'});
-    const echo=make('circle',{class:'kn-sf-echo',pathLength:1});
-    const lineLayer=make('g',{class:'kn-sf-lines'});
-    const outline=make('circle',{class:'kn-sf-outline',pathLength:1});
-    const axis=make('line',{class:'kn-sf-axis',pathLength:1});
-    const ticks=make('g',{class:'kn-sf-ticks'});
-    const point=make('circle',{class:'kn-sf-point',r:3.5});
+    const clipId='kn-sf-clip';
+    const clip=make('clipPath',{id:clipId},make('defs',{}));
+    const clipRect=make('rect',{x:0,y:0,width:0,height:0},clip);
+    const scene=make('g',{'clip-path':`url(#${clipId})`});
+    const planeLayer=make('g',{class:'kn-sf-planes'},scene);
+    const lineLayer=make('g',{class:'kn-sf-lines'},scene);
+    const outline=make('circle',{class:'kn-sf-outline',pathLength:1},scene);
+    const axis=make('line',{class:'kn-sf-axis',pathLength:1},scene);
     const planes=Array.from({length:BANDS},(_,k)=>make('rect',{class:k===2?'kn-sf-plane is-indigo':'kn-sf-plane'},planeLayer));
     const lines=Array.from({length:LINES},(_,i)=>make('line',{class:i%6===0?'kn-sf-line is-strong':'kn-sf-line',pathLength:1},lineLayer));
     let W=0,H=0,cx=0,cy=0,r=0;
-    function layout(){
-      W=el!.clientWidth||window.innerWidth;H=el!.clientHeight||window.innerHeight;
-      el!.setAttribute('viewBox',`0 0 ${W} ${H}`);
-      const phone=W<760;
-      // Large and partly beyond the edge of the screen, on the side the form leaves open.
-      cx=phone?W*.92:W*.9;cy=phone?H*.78:H*.58;r=phone?W*.66:Math.min(W,H)*.47;
-      gridLayer.replaceChildren();
-      const step=phone?48:80;
-      for(let x=step;x<W;x+=step)make('line',{x1:x,y1:0,x2:x,y2:H},gridLayer);
-      for(let y=step;y<H;y+=step)make('line',{x1:0,y1:y,x2:W,y2:y},gridLayer);
-      ticks.replaceChildren();
-      for(let x=cx-r-160;x<W+20;x+=16)make('line',{x1:x,y1:cy-((Math.round((x-cx)/16))%5===0?7:3.5),x2:x,y2:cy},ticks);
+    layout.current=()=>{
+      W=el.clientWidth||window.innerWidth;H=el.clientHeight||window.innerHeight;
+      el.setAttribute('viewBox',`0 0 ${W} ${H}`);
+      // The open margin is whatever the content column leaves on the right.
+      const column=root.current?.parentElement?.querySelector('.mp-main .mp-workspace')??root.current?.parentElement?.querySelector('.mp-main');
+      const edge=column?column.getBoundingClientRect().right:W;
+      const open=W-edge-GAP;
+      root.current?.toggleAttribute('data-room',W-edge>=MIN_MARGIN);
+      root.current?.style.setProperty('--sf-edge',Math.round(edge+GAP)+'px');
+      // The disc starts at the margin's inner edge and runs off the screen.
+      r=Math.min(H*.42,460);cx=edge+GAP+r*.98;cy=H*.6;
+      clipRect.setAttribute('x',String(edge+GAP));clipRect.setAttribute('width',String(Math.max(0,open)));clipRect.setAttribute('height',String(H));
       outline.setAttribute('cx',String(cx));outline.setAttribute('cy',String(cy));outline.setAttribute('r',String(r));
-      axis.setAttribute('x1',String(cx-r-160));axis.setAttribute('y1',String(cy));axis.setAttribute('x2',String(W+20));axis.setAttribute('y2',String(cy));
-      point.setAttribute('cx',String(cx));point.setAttribute('cy',String(cy));
-    }
+      axis.setAttribute('x1',String(edge+GAP));axis.setAttribute('y1',String(cy));axis.setAttribute('x2',String(W));axis.setAttribute('y2',String(cy));
+    };
     draw.current=(s:State)=>{
       const span=2*r/LINES,bandWidth=2*r/BANDS;
       lines.forEach((line,i)=>{
@@ -99,14 +103,9 @@ export function StarterField({step}:{step:number}){
         plane.style.opacity=s.plane[k].toFixed(3);
       });
       outline.style.strokeDasharray=`${(s.outline*intro.current).toFixed(3)} 1`;outline.style.opacity=s.outlineOpacity.toFixed(3);
-      echo.setAttribute('cx',(cx-r*.42).toFixed(1));echo.setAttribute('cy',(cy+r*.18).toFixed(1));echo.setAttribute('r',(r*.78).toFixed(1));
-      echo.style.opacity=s.echo.toFixed(3);echo.style.strokeDasharray=`${s.echo>0?1:0} 1`;
       axis.style.strokeDasharray=`${(s.axis*intro.current).toFixed(3)} 1`;
-      (ticks as SVGGElement).style.opacity=(Math.max(0,s.axis-.5)*2).toFixed(3);
-      point.style.opacity=s.point.toFixed(3);
-      (gridLayer as SVGGElement).style.opacity=(s.grid*intro.current).toFixed(3);
     };
-    layout();
+    layout.current();
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // The first drawing of the structure: lines extend from the top, unhurried.
     if(reduced){intro.current=1;draw.current(shown.current);}
@@ -115,18 +114,22 @@ export function StarterField({step}:{step:number}){
       const grow=(now:number)=>{intro.current=settle(Math.min(1,(now-start)/1800));draw.current(shown.current);if(intro.current<1)run.current=requestAnimationFrame(grow);};
       run.current=requestAnimationFrame(grow);
     }
-    const onResize=()=>{layout();draw.current(shown.current);};
+    const onResize=()=>{layout.current();draw.current(shown.current);};
     window.addEventListener('resize',onResize);
     return ()=>{window.removeEventListener('resize',onResize);cancelAnimationFrame(run.current);};
   },[]);
 
   // A step change moves the structure to its next state; bands follow one another by 70ms.
+  // From the results on, it only withdraws (CSS fades the layer) and stays still.
   useEffect(()=>{
+    // The column can change width between steps.
+    const frame0=requestAnimationFrame(()=>{layout.current();draw.current(shown.current);});
+    if(step>=3)return ()=>cancelAnimationFrame(frame0);
     const target=stateFor(step),from=shown.current;
-    if(from===target)return;
-    // An interrupted change continues from wherever the structure was left.
+    if(from===target)return ()=>cancelAnimationFrame(frame0);
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if(reduced){shown.current=target;draw.current(target);return;}
+    if(reduced){shown.current=target;draw.current(target);return ()=>cancelAnimationFrame(frame0);}
+    // An interrupted change continues from wherever the structure was left.
     const start=performance.now(),duration=1300,lag=70;
     let frame=0;
     const tick=(now:number)=>{
@@ -137,8 +140,8 @@ export function StarterField({step}:{step:number}){
       if(now-start<duration+BANDS*lag)frame=requestAnimationFrame(tick);else{shown.current=target;draw.current(target);}
     };
     frame=requestAnimationFrame(tick);
-    return ()=>cancelAnimationFrame(frame);
+    return ()=>{cancelAnimationFrame(frame);cancelAnimationFrame(frame0);};
   },[step]);
 
-  return <div className="kn-sf" aria-hidden="true"><svg ref={svg} className="kn-sf-svg" focusable="false"/><i className="kn-sf-paper"/></div>;
+  return <div ref={root} className="kn-sf" aria-hidden="true" data-resting={resting?'':undefined}><svg ref={svg} className="kn-sf-svg" focusable="false"/><i className="kn-sf-paper"/></div>;
 }
