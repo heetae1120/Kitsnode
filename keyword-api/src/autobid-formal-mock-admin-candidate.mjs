@@ -1,7 +1,9 @@
 import {evaluateCronHealth} from './autobid-cron-watchdog-candidate.mjs';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const allowedBlockers=new Set(['invalid_rule','clock_unavailable','rank_estimate_unavailable','rank_target_above_cap','current_outside_bounds','source_unavailable','atomic_update_unavailable','write_permission_unverified','campaign_status_unverified','provider_strategy_unverified','snapshot_invalid','snapshot_stale','desired_bid_invalid','target_changed_during_read','adgroup_inactive','adgroup_lock_unverified','target_inactive','product_lock_unverified','individual_bid_conversion_required','current_bid_unavailable']);
-const safeBid=n=>n===null||(Number.isSafeInteger(n)&&n>=50&&n<=1000&&n%10===0);
+// This validates a read-only result, not a rule's authorization or its cap.
+// The DB checks the assigned scope and its actual limits when recording it.
+const safeBid=n=>n===null||(Number.isSafeInteger(n)&&n>=50&&n<=5000&&n%10===0);
 
 // Server-only formal DB contract; both operations revalidate the administrator
 // and current session in the DB. It cannot send provider requests.

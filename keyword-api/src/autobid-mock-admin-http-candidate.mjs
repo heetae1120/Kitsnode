@@ -31,7 +31,7 @@ export function createMockAdminHttp({enabled=false,origin,verifySession,allowReq
    if(isControl)return reply(200,{ok:true,mode:'shadow',execution:'disabled',replayed:result.replayed===true});
    if(isLatest){
     const x=result.latest,allowed=new Set(['invalid_rule','clock_unavailable','rank_estimate_unavailable','rank_target_above_cap','current_outside_bounds','source_unavailable','atomic_update_unavailable','write_permission_unverified','campaign_status_unverified','provider_strategy_unverified','snapshot_invalid','snapshot_stale','desired_bid_invalid','target_changed_during_read','adgroup_inactive','adgroup_lock_unverified','target_inactive','product_lock_unverified','individual_bid_conversion_required','current_bid_unavailable']);
-    const bid=n=>n===null||(Number.isSafeInteger(n)&&n>=50&&n<=1000&&n%10===0);
+    const bid=n=>n===null||(Number.isSafeInteger(n)&&n>=50&&n<=5000&&n%10===0);
     if(x!==null&&(!x||!Number.isSafeInteger(x.tickMs)||x.tickMs<0||x.tickMs>8640000000000000||x.tickMs%60000!==0||!bid(x.currentBid)||!bid(x.proposedBid)||!Array.isArray(x.blockers)||x.blockers.length>16||x.blockers.some(v=>!allowed.has(v))))return reply(503,{ok:false});
     return reply(200,{ok:true,mode:'shadow',execution:'disabled',latest:x===null?null:{tickMs:x.tickMs,currentBid:x.currentBid,proposedBid:x.proposedBid,blockers:x.blockers}});
    }

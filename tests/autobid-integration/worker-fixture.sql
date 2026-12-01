@@ -1,0 +1,34 @@
+DO $$
+DECLARE actor uuid:='11111111-1111-4111-8111-111111111111'; owner uuid:='22222222-2222-4222-8222-222222222222'; sid uuid:='33333333-3333-4333-8333-333333333333'; conn uuid:='44444444-4444-4444-8444-444444444444'; scope uuid:='55555555-5555-4555-8555-555555555555'; scope2 uuid:='77777777-7777-4777-8777-777777777777'; claim uuid:='66666666-6666-4666-8666-666666666666'; claim2 uuid:='88888888-8888-4888-8888-888888888888'; w jsonb; data jsonb; tick bigint; tick2 bigint; result jsonb:='{"status":"shadow_only","execution":"disabled","currentBid":600,"proposedBid":610,"blockers":[]}';
+BEGIN
+ IF has_function_privilege('authenticated','public.kits_formal_mock_claim(uuid,uuid,bigint)','execute') OR NOT has_function_privilege('service_role','public.kits_formal_mock_claim(uuid,uuid,bigint)','execute') THEN RAISE EXCEPTION 'privilege'; END IF;
+ INSERT INTO auth.users(id,aud) VALUES(actor,'authenticated'),(owner,'authenticated');
+ INSERT INTO auth.sessions VALUES(sid,actor,NULL);
+ INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES(actor);
+ UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true;
+ INSERT INTO kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) VALUES(conn,owner,'read_connected',1,'123');
+ SELECT jsonb_agg(jsonb_build_object('day',d,'startMinute',0,'endMinute',1440,'pcRank',2,'mobileRank',3,'maxBid',1000) ORDER BY d) INTO w FROM generate_series(0,6) d;
+ INSERT INTO kits_autobid_schedule_private.scope(id,owner_id,connection_id,customer_id,connection_revision,campaign_id,group_id,product_id,max_bid,active,revision,windows) VALUES(scope,owner,conn,'123',1,'cmp-test','grp-test','nad-test',1000,true,3,w);
+ IF public.kits_formal_mock_claim(claim,scope,3) IS NOT NULL THEN RAISE EXCEPTION 'default off'; END IF;
+ IF NOT public.kits_formal_mock_control(actor,sid,ARRAY[actor],true,'99999999-9999-4999-8999-999999999998') THEN RAISE EXCEPTION 'enable'; END IF;
+ INSERT INTO kits_autobid_schedule_private.scope(id,owner_id,connection_id,customer_id,connection_revision,campaign_id,group_id,product_id,max_bid,active,revision,windows) VALUES(scope2,owner,conn,'123',1,'cmp-test','grp-test','nad-other',1000,true,3,w);
+ data:=public.kits_formal_mock_claim(claim2,scope2,3); IF data IS NULL THEN RAISE EXCEPTION 'claim2'; END IF; tick2:=(data->>'tickMs')::bigint;
+ IF NOT public.kits_formal_mock_append(claim2,scope2,3,tick2,result) THEN RAISE EXCEPTION 'valid result'; END IF;
+ IF (SELECT state FROM kits_autobid_schedule_private.mock_claim WHERE id=claim2)<>'recorded' THEN RAISE EXCEPTION 'result state'; END IF;
+ IF public.kits_formal_mock_claim(claim,scope,2) IS NOT NULL THEN RAISE EXCEPTION 'old revision'; END IF;
+ data:=public.kits_formal_mock_claim(claim,scope,3); IF data IS NULL THEN RAISE EXCEPTION 'claim'; END IF; tick:=(data->>'tickMs')::bigint;
+ IF public.kits_formal_mock_claim(gen_random_uuid(),scope,3) IS NOT NULL THEN RAISE EXCEPTION 'duplicate'; END IF;
+ IF public.kits_formal_mock_load(claim,scope,3,tick)->>'maxBid'<>'1000' THEN RAISE EXCEPTION 'load cap'; END IF;
+ IF public.kits_formal_mock_append(claim,scope,3,tick,jsonb_set(result,'{proposedBid}','1010')) THEN RAISE EXCEPTION 'over cap'; END IF;
+ IF public.kits_formal_mock_append(claim,scope,3,tick,jsonb_set(result,'{proposedBid}','700')) THEN RAISE EXCEPTION 'over step'; END IF;
+ IF NOT public.kits_formal_mock_control(actor,sid,ARRAY[actor],false,gen_random_uuid()) THEN RAISE EXCEPTION 'stop'; END IF;
+ IF NOT public.kits_formal_mock_control(actor,sid,ARRAY[actor],true,'99999999-9999-4999-8999-999999999998') OR (SELECT enabled FROM kits_autobid_schedule_private.mock_control WHERE id) THEN RAISE EXCEPTION 'old enable replay'; END IF;
+ IF public.kits_formal_mock_append(claim,scope,3,tick,result) THEN RAISE EXCEPTION 'stopped append'; END IF;
+ IF NOT public.kits_formal_mock_control(actor,sid,ARRAY[actor],true,gen_random_uuid()) THEN RAISE EXCEPTION 'resume'; END IF;
+ IF public.kits_formal_mock_load(claim,scope,3,tick) IS NOT NULL THEN RAISE EXCEPTION 'old generation'; END IF;
+ UPDATE kitsnode_ads_private.connections SET status='disconnected' WHERE id=conn;
+ IF public.kits_formal_mock_claim(gen_random_uuid(),scope,3) IS NOT NULL THEN RAISE EXCEPTION 'disconnect'; END IF;
+ UPDATE kitsnode_ads_private.connections SET status='read_connected' WHERE id=conn;
+ INSERT INTO kitsnode_member_private.deletion_access_blocks(subject_id,request_id) VALUES(owner,gen_random_uuid());
+ IF public.kits_formal_mock_claim(gen_random_uuid(),scope,3) IS NOT NULL THEN RAISE EXCEPTION 'owner deletion'; END IF;
+END $$;
