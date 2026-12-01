@@ -147,12 +147,11 @@ function paint(root:HTMLElement,time:number,width:number,height:number,reduced:b
 
 /** Chapter (0–5) for a time value; chapter 4 holds the four value steps. */
 export function chapterOf(time:number){return time<1.5?0:time<2.5?1:time<3.5?2:time<4.5?3:time<8.5?4:5;}
-const chapterKey=[1,2,3,4,5,9];
 
 export function usePlayerStory(){
   const section=useRef<HTMLElement>(null);
   const stage=useRef<HTMLDivElement>(null);
-  const [state,setState]=useState({chapter:0,value:0,quiet:false,upcoming:false,webgl:true});
+  const [state,setState]=useState({chapter:0,key:0,value:0,quiet:false,upcoming:false,webgl:true});
 
   /** Scroll offset of a key: the interval lengths are not equal. */
   const keyTop=useCallback((key:number)=>{
@@ -162,14 +161,15 @@ export function usePlayerStory(){
     const unit=(el.offsetHeight-window.innerHeight)/SPANS.reduce((a,b)=>a+b,0);
     return top+SPANS.slice(0,key).reduce((a,b)=>a+b,0)*unit;
   },[]);
-  const current=useRef(0);
-  current.current=state.chapter;
-  const showChapter=useCallback((next:number)=>{
-    const chapter=Math.min(5,Math.max(0,next));
+  /** One scene is one key: the places where the graphic comes to rest. */
+  const showScene=useCallback((next:number)=>{
+    const key=Math.min(LAST_KEY,Math.max(0,next));
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({top:Math.ceil(keyTop(chapterKey[chapter])),behavior:reduced?'instant':'smooth'});
+    window.scrollTo({top:Math.ceil(keyTop(key)),behavior:reduced?'instant':'smooth'});
   },[keyTop]);
-  const step=useCallback((direction:number)=>showChapter(current.current+direction),[showChapter]);
+  const current=useRef(0);
+  current.current=state.key;
+  const step=useCallback((direction:number)=>showScene(current.current+direction),[showScene]);
 
   useEffect(()=>{
     const el=section.current,host=stage.current;
@@ -197,29 +197,68 @@ export function usePlayerStory(){
       if(page)for(const name of ['--ps-bg','--ps-ink','--ps-line'])page.style.setProperty(name,root.style.getPropertyValue(name));
       dial?.draw(body);
       const chapter=chapterOf(time);
+      const key=Math.round(time);
       const value=Math.min(3,Math.max(0,Math.round(time-5)));
       // While the room turns between dark and light no text colour reads on both, so the
       // outgoing copy leaves before the change and the next copy arrives after it (as on the hero).
       const i=Math.min(LAST_KEY-1,Math.floor(time));
       const quiet=dark(tones[i].bg)!==dark(tones[i+1].bg)&&Math.abs(time-i-.5)<.09;
       const upcoming=quiet&&time-i<.5;
-      setState(p=>p.chapter===chapter&&p.value===value&&p.quiet===quiet&&p.upcoming===upcoming?p:{...p,chapter,value,quiet,upcoming});
+      setState(p=>p.chapter===chapter&&p.key===key&&p.value===value&&p.quiet===quiet&&p.upcoming===upcoming?p:{...p,chapter,key,value,quiet,upcoming});
+    }
+    // Wheel: one gesture moves one scene, exactly as on the home hero. Wheel events that
+    // follow within 180ms belong to the same gesture; a new gesture during the smooth
+    // scroll counts from the scene already requested. Outside the story the page scrolls normally.
+    let lastWheel=-Infinity;
+    let ownsGesture=false;
+    let wheelTarget:number|undefined;
+    let requestedAt=-Infinity;
+    function onWheel(event:WheelEvent){
+      if(event.ctrlKey||event.defaultPrevented||Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
+      const now=performance.now();
+      const continuing=now-lastWheel<180;
+      lastWheel=now;
+      if(continuing){
+        if(ownsGesture)event.preventDefault();
+        return;
+      }
+      ownsGesture=false;
+      const y=window.scrollY;
+      // The story starts under the header, so the top of the page counts as its first scene.
+      if(y>Math.ceil(keyTop(LAST_KEY))||(y<keyTop(0)-2&&event.deltaY<0))return;
+      const scene=wheelTarget!==undefined&&now-requestedAt<700&&Math.abs(y-keyTop(wheelTarget))>2
+        ?wheelTarget:current.current;
+      const next=scene+Math.sign(event.deltaY);
+      if(next<0||next>LAST_KEY){
+        if(Math.abs(y-keyTop(scene))<=2)return;
+        event.preventDefault();
+        ownsGesture=true;
+        showScene(scene);
+        return;
+      }
+      event.preventDefault();
+      ownsGesture=true;
+      wheelTarget=next;
+      requestedAt=now;
+      showScene(next);
     }
     const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
     const resize=()=>{dial?.resize();request();};
     update();
+    window.addEventListener('wheel',onWheel,{passive:false});
     window.addEventListener('scroll',request,{passive:true});
     window.addEventListener('resize',resize);
     motion.addEventListener('change',request);
     return ()=>{
       cancelAnimationFrame(frame);
+      window.removeEventListener('wheel',onWheel);
       window.removeEventListener('scroll',request);
       window.removeEventListener('resize',resize);
       motion.removeEventListener('change',request);
       dial?.dispose();
       if(page)for(const name of ['--ps-bg','--ps-ink','--ps-line'])page.style.removeProperty(name);
     };
-  },[]);
+  },[keyTop,showScene]);
 
-  return {section,stage,...state,showChapter,step};
+  return {section,stage,...state,showScene,step};
 }
