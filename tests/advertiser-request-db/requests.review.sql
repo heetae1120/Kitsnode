@@ -6,7 +6,7 @@ DO $$ BEGIN IF current_setting('kits.autobid_isolated_fixture',true) IS DISTINCT
 CREATE SCHEMA isolated_request_review;
 CREATE TABLE isolated_request_review.actor(id uuid PRIMARY KEY, active boolean NOT NULL, is_operator boolean NOT NULL);
 CREATE TABLE isolated_request_review.session(id uuid PRIMARY KEY, actor_id uuid NOT NULL REFERENCES isolated_request_review.actor(id), active boolean NOT NULL, expires_at timestamptz NOT NULL);
-CREATE TABLE isolated_request_review.scope(id uuid PRIMARY KEY, active boolean NOT NULL, revision bigint NOT NULL DEFAULT 0 CHECK(revision>=0), preferences jsonb);
+CREATE TABLE isolated_request_review.scope(id uuid PRIMARY KEY, active boolean NOT NULL, revision bigint NOT NULL DEFAULT 0 CHECK(revision>=0 AND revision<=9007199254740991), preferences jsonb);
 CREATE TABLE isolated_request_review.assignment(actor_id uuid NOT NULL REFERENCES isolated_request_review.actor(id), scope_id uuid NOT NULL REFERENCES isolated_request_review.scope(id), active boolean NOT NULL, PRIMARY KEY(actor_id,scope_id));
 CREATE TABLE isolated_request_review.operation(id uuid PRIMARY KEY, actor_id uuid NOT NULL, session_id uuid NOT NULL, scope_id uuid NOT NULL, expected_revision bigint NOT NULL, preferences jsonb NOT NULL, saved_revision bigint NOT NULL);
 
@@ -55,7 +55,7 @@ END $$;
 CREATE FUNCTION isolated_request_review.save_request(p_actor uuid,p_session uuid,p_scope uuid,p_operation uuid,p_revision bigint,p_preferences jsonb) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE s isolated_request_review.scope%rowtype; op isolated_request_review.operation%rowtype;
 BEGIN
- IF p_operation IS NULL OR p_revision IS NULL OR p_revision<0 OR NOT coalesce(isolated_request_review.valid_preferences(p_preferences),false) THEN RETURN jsonb_build_object('ok',false); END IF;
+ IF p_operation IS NULL OR p_revision IS NULL OR p_revision<0 OR p_revision>=9007199254740991 OR NOT coalesce(isolated_request_review.valid_preferences(p_preferences),false) THEN RETURN jsonb_build_object('ok',false); END IF;
  -- This lock makes same operation ID replay atomic even across scopes/processes.
  PERFORM pg_advisory_xact_lock(hashtextextended(p_operation::text,0));
  IF NOT isolated_request_review.authorized(p_actor,p_session,p_scope) THEN RETURN jsonb_build_object('ok',false); END IF;
