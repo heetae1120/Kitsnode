@@ -3,7 +3,7 @@ import {useEffect} from 'react';
 import Link from 'next/link';
 import {ArrowUpRight,ChevronLeft,ChevronRight} from 'lucide-react';
 import {playerStory as copy} from '@/data/player-story-content';
-import {usePlayerStory,STORY_SVH} from './use-player-story';
+import {usePlayerStory,STORY_SVH,LAST_KEY} from './use-player-story';
 import './player-story.css';
 
 function Title({lines,id,first=false}:{lines:readonly string[];id:string;first?:boolean}){
@@ -25,7 +25,7 @@ const chapters=[
  * the day, six chapters of copy. The diagnosis itself is unchanged and starts from onStart.
  */
 export function PlayerStory({onStart}:{onStart:()=>void}){
-  const {section,stage,chapter,value,quiet,upcoming,webgl,step}=usePlayerStory();
+  const {section,stage,chapter,key,value,quiet,upcoming,webgl,step}=usePlayerStory();
   useEffect(()=>{document.getElementById('kn-ps-title-0')?.focus({preventScroll:true});},[]);
   const shown=quiet?-1:chapter;
   const position=(index:number)=>index===shown?'active':index<chapter||(index===chapter&&!upcoming)?'before':'after';
@@ -66,8 +66,8 @@ export function PlayerStory({onStart}:{onStart:()=>void}){
         </div>
         <nav className="kn-ps-controls" aria-label="플레이어 이야기 이동">
           <button type="button" className="kn-ps-skip" onClick={onStart}>진단 바로 시작</button>
-          <button type="button" onClick={()=>step(-1)} aria-disabled={chapter===0} aria-label="이전 장면"><ChevronLeft size={20} aria-hidden="true"/></button>
-          <button type="button" onClick={()=>step(1)} aria-disabled={chapter===5} aria-label="다음 장면"><ChevronRight size={20} aria-hidden="true"/></button>
+          <button type="button" onClick={()=>step(-1)} aria-disabled={key===0} aria-label="이전 장면"><ChevronLeft size={20} aria-hidden="true"/></button>
+          <button type="button" onClick={()=>step(1)} aria-disabled={key===LAST_KEY} aria-label="다음 장면"><ChevronRight size={20} aria-hidden="true"/></button>
         </nav>
       </div>
     </section>
