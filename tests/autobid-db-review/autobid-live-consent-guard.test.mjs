@@ -1,0 +1,27 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {execFile,spawn} from 'node:child_process';import {promisify} from 'node:util';
+const sock=process.env.SYNTH_LIVE_SOCKET;if(!sock?.includes('/autobid-live-consent.'))throw Error('isolated_db_required');
+const exec=promisify(execFile),owner='11111111-1111-4111-8111-111111111111',conn='22222222-2222-4222-8222-222222222222',scope='33333333-3333-4333-8333-333333333333',slot='44444444-4444-4444-8444-444444444444',attempt='55555555-5555-4555-8555-555555555555';
+async function sql(q){return (await exec('psql',['-X','-qAt','-h',sock,'-p','56502','-d','postgres','-v','ON_ERROR_STOP=1','-c',q],{timeout:8000})).stdout.trim()}
+test('mock agreement alone cannot authorize a live intent; explicit synthetic live approval is independently required and revocable',async()=>{
+ const remainder=Date.now()%60000;if(remainder>57000)await new Promise(resolve=>setTimeout(resolve,60010-remainder));
+ await sql(`insert into auth.users(id,aud) values('${owner}','authenticated');insert into kitsnode_ads_private.connections(id,user_id,status,revision,customer_id) values('${conn}','${owner}','read_connected',1,'123');insert into kits_autobid_durable_candidate.scope(id,owner_id,connection_id,customer_id,connection_revision,campaign_id,group_id,product_id,policy_version,policy_hash,rule_revision,consent,running,rule_configured,min_bid,max_bid,max_change,reference_bid,timed_strategy) values('${scope}','${owner}','${conn}','123',1,'cmp-test','grp-test','nad-test','mock-only-v1','0000000000000000000000000000000000000000000000000000000000000000',1,true,true,true,50,1000,100,600,jsonb_build_object('version',1,'timezone','Asia/Seoul','windows',(select jsonb_agg(jsonb_build_object('day',d,'startMinute',0,'endMinute',1440,'pcRank',2,'mobileRank',3,'maxBid',700)) from generate_series(0,6) d)))`);
+ const c=JSON.parse(await sql(`select kits_autobid_durable_candidate.timed_claim_fixture_now('${slot}','${scope}',1)`));
+ assert.equal(await sql(`select kits_autobid_durable_candidate.synthetic_live_guard('${scope}',1,${c.tickMs})`),'f');
+ await sql(`insert into kits_autobid_durable_candidate.synthetic_live_consent values('${scope}','${owner}','synthetic-live-policy-not-for-production',true,clock_timestamp(),null)`);
+ assert.equal(await sql(`select kits_autobid_durable_candidate.synthetic_live_guard('${scope}',1,${c.tickMs})`),'t');
+ const intent=JSON.parse(await sql(`select kits_autobid_durable_candidate.window_intent_claim('${attempt}','${slot}','${scope}',1,600)`));assert.equal(intent.attemptId,attempt);
+ const w=Buffer.from(JSON.stringify({...c.window,startsAtMs:c.windowStartMs,endsAtMs:c.windowEndMs})).toString('base64');
+ // Real reservation uses this same per-member advisory lock. Waiting for the
+ // transaction proves a late mark cannot run after reservation has committed.
+ const reserve=spawn('psql',['-X','-qAt','-h',sock,'-p','56502','-d','postgres','-v','ON_ERROR_STOP=1','-c',`begin;select pg_advisory_xact_lock(hashtextextended('${owner}'::text,0));insert into kitsnode_member_private.deletion_access_blocks(subject_id,request_id) values('${owner}','99999999-9999-4999-8999-999999999999');select pg_sleep(0.7) /*synthetic_delete_reserve*/;commit`]);let reserveErr='';reserve.stderr.on('data',x=>reserveErr+=x);const reserveDone=new Promise((resolve,reject)=>reserve.on('close',n=>n===0?resolve():reject(Error(reserveErr))));
+ let reserved=false;for(let n=0;n<50;n++){if(await sql("select count(*) from pg_stat_activity where pid<>pg_backend_pid() and wait_event='PgSleep' and query like '%synthetic_delete_reserve%'")==='1'){reserved=true;break}await new Promise(resolve=>setTimeout(resolve,20));}assert.equal(reserved,true);
+ assert.equal(await sql(`select kits_autobid_durable_candidate.synthetic_live_mark_sending('${attempt}','${scope}','${slot}',1,${c.tickMs},600,700,convert_from(decode('${w}','base64'),'UTF8')::jsonb)`),'f');await reserveDone;
+ assert.equal(await sql(`select kits_autobid_durable_candidate.synthetic_live_guard('${scope}',1,${c.tickMs})`),'f');
+ await sql(`delete from kitsnode_member_private.deletion_access_blocks where subject_id='${owner}'`);
+ const proc=spawn('psql',['-X','-qAt','-h',sock,'-p','56502','-d','postgres','-v','ON_ERROR_STOP=1','-c',`begin;update kits_autobid_durable_candidate.synthetic_live_consent set active=false,revoked_at=clock_timestamp() where scope_id='${scope}';select pg_sleep(0.7) /*synthetic_live_revoke*/;commit`]);let error='';proc.stderr.on('data',x=>error+=x);const done=new Promise((resolve,reject)=>proc.on('close',n=>n===0?resolve():reject(Error(error))));
+ let locked=false;for(let n=0;n<50;n++){if(await sql("select count(*) from pg_stat_activity where pid<>pg_backend_pid() and wait_event='PgSleep' and query like '%synthetic_live_revoke%'")==='1'){locked=true;break}await new Promise(resolve=>setTimeout(resolve,20));}assert.equal(locked,true);
+ assert.equal(await sql(`select kits_autobid_durable_candidate.synthetic_live_mark_sending('${attempt}','${scope}','${slot}',1,${c.tickMs},600,700,convert_from(decode('${w}','base64'),'UTF8')::jsonb)`),'f');
+ await done;
+ assert.equal(await sql(`select state from kits_autobid_durable_candidate.window_intent_fixture where id='${attempt}'`),'claimed');
+ assert.equal(await sql("select has_function_privilege('authenticated','kits_autobid_durable_candidate.synthetic_live_guard(uuid,bigint,bigint)','execute')"),'f');
+});
