@@ -35,13 +35,21 @@ export function createLiveConsentCandidate({enabled=false,origin,authClient,serv
   if(req.method!=='POST')return reply(405,{ok:false});
   const token=/^Bearer ([A-Za-z0-9._-]{1,8192})$/.exec(req.headers.get('authorization')||'')?.[1];if(!token)return reply(401,{ok:false});
   let b;try{b=await readLimitedJson(req,16384)}catch{return reply(400,{ok:false})}
+  const list=exact(b,['action'])&&b.action==='list';
   const view=exact(b,['action','scopeId'])&&b.action==='view';
   const accept=exact(b,['action','scopeId','operationId','accepted','terms','version','hash'])&&b.action==='accept'&&b.accepted===true&&validTerms(b.terms,b.scopeId);
   const revoke=exact(b,['action','scopeId','operationId','accepted'])&&b.action==='revoke'&&b.accepted===false;
-  if((!view&&!accept&&!revoke)||!uuid(b.scopeId)||(!view&&!uuid(b.operationId))||(accept&&(b.version!==LIVE_CONSENT_DRAFT.version||b.hash!==LIVE_CONSENT_DRAFT.hash)))return reply(400,{ok:false});
+  if((!list&&!view&&!accept&&!revoke)||(!list&&!uuid(b.scopeId))||((accept||revoke)&&!uuid(b.operationId))||(accept&&(b.version!==LIVE_CONSENT_DRAFT.version||b.hash!==LIVE_CONSENT_DRAFT.hash)))return reply(400,{ok:false});
   try{
    const actor=await verifySession(token);if(!actor)return reply(401,{ok:false});
    if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
+   if(list){
+    const {data,error}=await serviceClient.rpc('kits_autobid_live_consent_list_candidate',{p_user:actor.id,p_session:actor.sessionId});
+    const scopes=data?.scopes;
+    if(error||data?.ok!==true||data.mode!=='draft_only'||data.execution!=='disabled'||!Array.isArray(scopes)||scopes.length>100||scopes.some(s=>!exact(s,['scopeId','account','campaign','group','product'])||!uuid(s.scopeId)||![s.account,s.campaign,s.group,s.product].every(name))||new Set(scopes.map(s=>s.scopeId)).size!==scopes.length)return reply(409,{ok:false});
+    const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId)return reply(401,{ok:false});
+    return reply(200,{ok:true,mode:'draft_only',execution:'disabled',scopes});
+   }
    if(view){
     const {data,error}=await serviceClient.rpc('kits_autobid_live_consent_view_candidate',{p_user:actor.id,p_session:actor.sessionId,p_scope:b.scopeId});
     if(error||data?.ok!==true||data.mode!=='draft_only'||data.execution!=='disabled'||!validTerms(data.terms,b.scopeId))return reply(409,{ok:false});
