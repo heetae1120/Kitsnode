@@ -6,7 +6,32 @@
 
 ## Windows PC에서 개발 이어가기
 
-이 저장소는 기존 키츠노드 웹사이트와 자동입찰 후보를 함께 포함한다. **Windows 설치형 자동입찰 앱은 아직 없으며**, 아래 명령은 소스 개발과 합성 테스트를 위한 것이다. Mac과 Windows PC에서 Node.js `24.14.1`을 사용해 기본 테스트를 확인했다. Windows PC의 Node.js는 사용자 폴더의 `node24-kits/node-v24.14.1-win-x64`에 준비했으며, 현재 PowerShell 세션에만 PATH가 설정되어 있다. 새 터미널에서는 해당 폴더를 PATH에 추가하거나 Node.js를 별도로 설정해야 한다. Windows 설치형 앱과 DB 격리 테스트는 아직 검증하지 않았다.
+이 저장소는 기존 키츠노드 웹사이트와 자동입찰 후보를 함께 포함한다. **운영 가능한 Windows 설치형 자동입찰 앱은 아직 완성되지 않았으며**, 아래 명령은 소스 개발과 합성 테스트를 위한 것이다. Mac과 Windows PC에서 Node.js `24.14.1`을 사용해 기본 테스트를 확인했다. Windows PC의 Node.js는 사용자 폴더의 `node24-kits/node-v24.14.1-win-x64`에 준비했으며, 현재 PowerShell 세션에만 PATH가 설정되어 있다. 새 터미널에서는 해당 폴더를 PATH에 추가하거나 Node.js를 별도로 설정해야 한다. 이전 버전의 패키징된 Windows 실행 파일과 메뉴 전환은 확인했지만 설치·자동 시작과 최신 버전은 검증하지 않았다. DB 격리 테스트는 Windows에서 아직 검증하지 않았다.
+
+### PC 인계: 바로 이어서 할 일 (2026-12-01)
+
+- Windows 저장소는 `C:\Users\<Windows 사용자명>\kitsnode-autobid`에 복제했다. 이미 복제된 폴더를 사용하고, 로컬 수정사항이 있다면 보존한 다음 최신 전용 브랜치를 받는다. 아래 `cd` 명령은 현재 사용자 폴더에 해당 저장소가 있는 경우다.
+- 기준 작업은 `095e3f0`까지 전용 브랜치에 푸시했다. 이 문서 갱신 커밋은 그 뒤에 있으므로 `git pull --ff-only`로 최신 내용을 받는다. PC에서 확인된 Windows 앱은 이전 버전이며 최신 커밋의 Windows 실행은 아직 확인하지 않았다.
+- 현재 실제 광고주 데이터, 관리자 인증·위임 원장, 네이버 읽기·쓰기, 10분 실행 호스트와 운영 DB는 연결되지 않았다. 합성 화면이나 격리 DB 시험을 실제 자동입찰 완료로 간주하지 않는다.
+- **다음 우선순위:** 기존 코드와 아래 체크리스트를 확인한 후 관리자 인증·광고주 연결 및 합의된 위임 범위의 실제 저장·검증 경계를 구현한다. 이어 상품·시간·목표·입찰 한도 화면과 저장소를 연결하고, 상품별 예산 판정과 기존 실행 원장·10분 호스트를 하나의 안전한 경로로 통합한다. 각 단계의 격리 검증 후 체크리스트를 갱신하고 이 브랜치에만 커밋·푸시한다. 실제 네이버 입찰 변경은 권한과 동작 검증 전 활성화하지 않는다.
+- 예산·실행 경계의 `tests/autobid-budget-exec-boundary/`는 별도 연구 fixture다. 기존 실행 원장이나 네이버 전송기에 연결되지 않았다. 같은 대상·계정·연결/위임 세대 결속, 모든 전송 경로의 단일 원자 검사, 중지·철회·중복 실행 경합 및 미확정 결과 복구를 통합 검증해야 한다.
+- 확정 정책: 10분 주기, 상품·키워드별 일일 예산, 예산 도달 시 해당 대상 중지·경고, 당일 조회 실패 시 같은 대상·같은 계정의 당일 마지막 확인액 사용(없으면 보류), 다음 날 관리자 확인 후 재시작. 기록 보관 및 위임 관련 결정은 아래 목표와 운영 방식에 기재했다.
+
+```powershell
+cd "$env:USERPROFILE\kitsnode-autobid"
+git status -sb
+git switch codex/autobid-windows-admin-server-20261201
+git pull --ff-only origin codex/autobid-windows-admin-server-20261201
+$env:Path += ";$env:USERPROFILE\node24-kits\node-v24.14.1-win-x64"
+node --version
+npm.cmd ci
+npm.cmd ci --prefix desktop-admin
+npm.cmd test
+npm.cmd test --prefix desktop-admin
+npm.cmd start --prefix desktop-admin
+```
+
+`git status`에 변경사항이 있거나 pull이 실패하면 먼저 내용을 확인하고 보존한다. `npm.cmd start`는 기본 비활성된 관리자 화면 후보를 실행하며 실제 입찰을 시작하지 않는다. 실제 Electron·Windows 시험은 환경에 따라 추가 의존성이 필요할 수 있고, 격리 DB 시험은 아래 안내대로 별도 환경이 필요하다. 종료는 앱 창을 닫거나 PowerShell에서 `Ctrl+C`를 사용한다.
 
 현재 Windows PC에서 새 PowerShell을 열면 아래 명령으로 해당 세션에 Node.js를 연결할 수 있다. 시스템 전체 PATH는 바꾸지 않는다.
 
