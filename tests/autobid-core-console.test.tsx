@@ -20,7 +20,7 @@ test('dashboard is bound to selected product and accepts only explicitly disable
 test('start binds both revisions while stop does not depend on control version',()=>{
  const dashboard=parseCoreDashboard(value,id);assert.ok(dashboard);
  assert.deepEqual(coreMutationRequest('start',id,other,dashboard),{action:'start',productId:id,operationId:other,expectedRevision:1,expectedControlVersion:8});
- assert.deepEqual(coreMutationRequest('stop',id,other,dashboard),{action:'stop',productId:id,operationId:other,expectedRevision:1});
+ assert.deepEqual(coreMutationRequest('stop',id,other,dashboard),{action:'stop',productId:id,operationId:other});
 });
 test('time windows and amount limits reject overlap, invalid steps and bounds',()=>{
  assert.equal(validCoreRule(rule),true);

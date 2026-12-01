@@ -17,8 +17,8 @@ const responseOK=d=>d?.ok===true&&d.mode==='review'&&d.execution==='disabled';
  * must validate the token and the server-side active session. Each store method
  * must independently revalidate identity, access, session and all relevant
  * state within its DB transaction; a browser productId is never authority.
- * save is version-checked and idempotent. stop is idempotent and must work even
- * when the client revision is stale: observedRevision is informational only.
+ * save is version-checked and idempotent. stop is idempotent and never depends
+ * on a client revision. Its store result must recheck current in-flight work.
  */
 export function createAutobidCoreHttp({enabled=false,origin,verifySession,allowRequest,store}={}){
  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
@@ -35,9 +35,9 @@ export function createAutobidCoreHttp({enabled=false,origin,verifySession,allowR
   const view=exact(b,['action','productId'])&&b.action==='view';
   const common=['action','productId','operationId','expectedRevision'];
   const start=exact(b,[...common,'expectedControlVersion'])&&b.action==='start'&&revision(b.expectedControlVersion);
-  const stop=exact(b,common)&&b.action==='stop';
+  const stop=exact(b,['action','productId','operationId'])&&b.action==='stop';
   const save=exact(b,[...common,'rule'])&&b.action==='save';
-  if((!view&&!start&&!stop&&!save)||!uuid(b.productId)||(!view&&(!uuid(b.operationId)||!revision(b.expectedRevision)))||(save&&(!ruleOK(b.rule)||b.rule.revision!==b.expectedRevision)))return reply(400,{ok:false});
+  if((!view&&!start&&!stop&&!save)||!uuid(b.productId)||(!view&&!uuid(b.operationId))||((start||save)&&!revision(b.expectedRevision))||(save&&(!ruleOK(b.rule)||b.rule.revision!==b.expectedRevision)))return reply(400,{ok:false});
   try{
    const actor=await verifySession(token);if(!uuid(actor?.id)||!uuid(actor?.sessionId))return reply(401,{ok:false});
    if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
@@ -50,9 +50,9 @@ export function createAutobidCoreHttp({enabled=false,origin,verifySession,allowR
     return reply(200,{ok:true,mode:'review',execution:'disabled',product:d.product,rule:d.rule,controlVersion:d.controlVersion,status:d.status,canStart:false,result:d.result});
    }
    const identity={actor:{id:actor.id,sessionId:actor.sessionId},productId:b.productId,operationId:b.operationId};
-   const d=save?await store.save({...identity,expectedRevision:b.expectedRevision,rule:b.rule}):await store.stop({...identity,observedRevision:b.expectedRevision});
-   if(!responseOK(d))return reply(409,{ok:false});
-   return reply(200,{ok:true,mode:'review',execution:'disabled'});
+   const d=save?await store.save({...identity,expectedRevision:b.expectedRevision,rule:b.rule}):await store.stop(identity);
+   if(!responseOK(d)||(stop&&typeof d.inFlight!=='boolean'))return reply(409,{ok:false});
+   return reply(200,{ok:true,mode:'review',execution:'disabled',...(stop?{inFlight:d.inFlight}:{})});
   }catch{return reply(503,{ok:false})}
  };
 }

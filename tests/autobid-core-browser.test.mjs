@@ -16,6 +16,7 @@ test('review console shows settings and a stop request can overtake a pending st
  await page.locator('select').first().selectOption('11111111-1111-4111-8111-111111111111');await page.getByRole('button',{name:'설정과 결과 확인'}).click();
  await page.getByText('기존 600원 → 제안 700원').waitFor();assert.equal(await page.getByLabel('PC 목표').inputValue(),'2');assert.equal(await page.getByLabel('모바일 목표').inputValue(),'3');
  await page.getByRole('button',{name:'시작',exact:true}).click();await page.getByRole('button',{name:'중지 요청'}).click();
- await page.getByText(/중지 요청을 처리했습니다/).waitFor();assert.deepEqual(await page.evaluate(()=>window.coreFixture.calls.map(x=>x.action)),['view','start','stop']);
+ await page.getByText('중지 요청을 처리했습니다. 전송 중인 요청이 완료될 수 있으니 결과를 다시 확인해 주세요.').waitFor();
+ const calls=await page.evaluate(()=>window.coreFixture.calls);assert.deepEqual(calls.map(x=>x.action),['view','start','stop']);assert.equal(calls[1].expectedRevision,4);assert.equal(calls[1].expectedControlVersion,9);assert.deepEqual(Object.keys(calls[2]).sort(),['action','operationId','productId']);
  await page.evaluate(()=>window.coreFixture.finishStart());await page.waitForTimeout(50);assert.equal(await page.getByText(/시작 요청을 처리했습니다/).count(),0);
 });
