@@ -36,7 +36,7 @@ export function AutobidAdminWorkspaceCandidate({enabled = false, advertisers = [
       <option value="">광고주를 선택하세요</option>
       {accounts.map(item => <option key={item.id} value={item.id}>{item.name} · {item.account}</option>)}
     </select>
-    {!advertiser && <p>배정된 광고주를 선택하면 분석부터 보고서까지 확인할 수 있습니다.</p>}
+    {!advertiser && <p>위임된 광고주를 선택하면 분석부터 보고서까지 확인할 수 있습니다.</p>}
     <nav aria-label="광고 운영 메뉴">{sections.map(item => <button key={item.id} type="button" disabled={!advertiser} aria-current={advertiser && section === item.id ? 'page' : undefined} onClick={() => setSection(item.id)}>{item.label}</button>)}</nav>
     {advertiser && <section aria-live="polite">
       <p>{advertiser.name} · {advertiser.account}</p>
