@@ -27,7 +27,7 @@ export function GoalInvitation({months,profit,quantity}:{months:number;profit:nu
   frame=requestAnimationFrame(tick);
   return()=>cancelAnimationFrame(frame);
  },[entered,reduced,months,amount]);
- return <section ref={root} id="report-budget" className="mp-story-chapter mp-goal-invitation ds-goal-impact ds-goal-countup" aria-labelledby={id} data-phase={reduced?'complete':'ready'} style={{'--goal-digits':Math.max(format(target).length+1,8)} as CSSProperties}>
+ return <section ref={root} id="report-budget" className="mp-story-chapter mp-goal-invitation ds-goal-impact ds-goal-countup" aria-labelledby={id} data-phase={reduced?'complete':'ready'} data-outcome={profit<0?'loss':profit>0?'profit':'even'} style={{'--goal-digits':Math.max(format(target).length+1,8),'--goal-months':Math.max(1,targetMonths)} as CSSProperties}>
   <h2 id={id} className="ds-sr-only">{targetMonths}개월 안에 {inventory} {format(target)}원{outcome}</h2>
   <svg className="ds-goal-growth" viewBox="0 0 1000 560" preserveAspectRatio="none" aria-hidden="true">
    <defs><linearGradient id={id+'-growth'} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".16"/><stop offset="100%" stopColor="currentColor" stopOpacity="0"/></linearGradient></defs>
