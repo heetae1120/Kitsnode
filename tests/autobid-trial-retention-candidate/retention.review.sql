@@ -1,4 +1,4 @@
--- ISOLATED REVIEW ONLY. Preservation period, consent basis and release are undecided.
+-- ISOLATED REVIEW ONLY. One-year retention is anchored to withdrawal cleanup.
 -- Never install on a hosted DB; this is not an approved migration.
 DO $$ BEGIN IF current_setting('kits.autobid_isolated_fixture',true) IS DISTINCT FROM 'yes' THEN RAISE EXCEPTION 'isolated_test_only'; END IF; END $$;
 CREATE SCHEMA autobid_trial_retention_review;
@@ -8,10 +8,26 @@ CREATE TABLE autobid_trial_retention_review.retained_snapshot (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), batch uuid NOT NULL,
  before_max_bid integer NOT NULL, before_windows jsonb NOT NULL,
  after_max_bid integer NOT NULL, after_windows jsonb NOT NULL,
- created_at timestamptz NOT NULL, restored_at timestamptz
+ created_at timestamptz NOT NULL, restored_at timestamptz,
+ archived_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ expires_at timestamptz GENERATED ALWAYS AS (((archived_at AT TIME ZONE 'UTC') + interval '1 year') AT TIME ZONE 'UTC') STORED
 );
 ALTER TABLE autobid_trial_retention_review.retained_snapshot ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON autobid_trial_retention_review.retained_snapshot FROM PUBLIC,anon,authenticated,service_role;
+-- No caller-supplied clock. The unmounted worker may delete at most 1,000
+-- expired rows per invocation. No cron or execution grant is installed.
+CREATE FUNCTION autobid_trial_retention_review.purge_expired() RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE removed integer;
+BEGIN
+ WITH expired AS (
+  SELECT id FROM autobid_trial_retention_review.retained_snapshot
+  WHERE expires_at<=clock_timestamp() ORDER BY expires_at,id LIMIT 1000 FOR UPDATE SKIP LOCKED
+ ), deleted AS (
+  DELETE FROM autobid_trial_retention_review.retained_snapshot s USING expired e WHERE s.id=e.id RETURNING 1
+ ) SELECT count(*) INTO removed FROM deleted;
+ RETURN removed;
+END $$;
+REVOKE ALL ON FUNCTION autobid_trial_retention_review.purge_expired() FROM PUBLIC,anon,authenticated,service_role;
 CREATE FUNCTION autobid_trial_retention_review.safe_windows(w jsonb) RETURNS boolean LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $$
 BEGIN
  IF jsonb_typeof(w) IS DISTINCT FROM 'array' OR jsonb_array_length(w)>42 THEN RETURN false; END IF;
