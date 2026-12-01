@@ -674,3 +674,35 @@ html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-compact-unknown{
 html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-candidates>li:has(.mp-compact-risk){background-color:var(--k-neg-bg)!important}
 html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) .mp-keyword-candidates>li:has(.mp-compact-good){background-color:var(--k-pos-bg)!important}
 html body .profit-tool .ds-ad-check:is(.mp-shell,#kn-boost) :is(.mp-error,[role=alert]){background-color:var(--k-neg-bg)!important;border-color:var(--k-neg)!important;color:var(--k-neg)!important}
+/* Header states follow the foreground of the current surface. */
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.member-header.member-header,.kn-masthead.kn-masthead) {
+  --menu-ink: #000;
+  --menu-paper: #fff;
+  color: var(--menu-ink) !important;
+  -webkit-tap-highlight-color: transparent;
+}
+html body .kn-masthead:is([data-scene="0"],[data-scene="1"]) {
+  --menu-ink: #fff;
+  --menu-paper: #000;
+}
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.member-header.member-header,.kn-masthead.kn-masthead)
+  :is(.public-categories a,.ds-header-actions a,.ds-header-actions button,.ds-mode-label,.ds-wordmark,.tool-brand,.member-brand,.kn-masthead-mark,.as-header-login,.member-back) {
+  color: var(--menu-ink) !important;
+}
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.member-header.member-header,.kn-masthead.kn-masthead) :is(a,button):focus-visible {
+  outline-color: var(--menu-ink) !important;
+}
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.kn-masthead.kn-masthead) .public-categories a[aria-current="page"]::after {
+  display: none;
+}
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.kn-masthead.kn-masthead) .public-categories a:is([aria-current="page"],:hover,:active,:focus-visible) {
+  opacity: 1;
+  text-decoration: underline !important;
+  text-underline-offset: 5px;
+}
+html body :is(.ds-header.ds-header,.shared-tools-header.shared-tools-header,.member-header.member-header,.kn-masthead.kn-masthead)
+  :is(.ds-header-login,.as-header-login,.member-back):is(:hover,:active,:focus-visible) {
+  background: var(--menu-ink) !important;
+  border-color: var(--menu-ink) !important;
+  color: var(--menu-paper) !important;
+}

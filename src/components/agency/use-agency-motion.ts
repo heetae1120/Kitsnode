@@ -93,8 +93,8 @@ function paint(root:HTMLElement,time:number,width:number,height:number):SphereFr
 
 /**
  * Scroll-linked hero: the page scrolls natively through a tall section while the
- * stage stays pinned. Nothing intercepts the wheel, touch or keyboard, and no timer runs:
- * the stage only changes when the scroll position does.
+ * stage stays pinned. Wheel gestures advance one scene while touch and scrollbar
+ * movement continue to drive the stage directly.
  */
 export function useAgencyMotion(){
   const hero=useRef<HTMLElement>(null);
@@ -144,6 +144,38 @@ export function useAgencyMotion(){
       const upcoming=quiet&&time<scene;
       setActive(previous=>scene===previous.scene&&quiet===previous.quiet&&upcoming===previous.upcoming?previous:{scene,quiet,upcoming,direction:scene===previous.scene?previous.direction:scene>previous.scene?1:-1});
     }
+    let lastWheel = -Infinity;
+    let ownsGesture = false;
+    let wheelTarget: number | undefined;
+    let requestedAt = -Infinity;
+    function onWheel(event: WheelEvent) {
+      if (event.ctrlKey || event.defaultPrevented || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      const now = performance.now();
+      const continuing = now - lastWheel < 180;
+      lastWheel = now;
+      if (continuing) {
+        if (ownsGesture) event.preventDefault();
+        return;
+      }
+      ownsGesture = false;
+      const y = window.scrollY;
+      if (y < sceneTop(0) - 2 || y > Math.ceil(sceneTop(lastScene))) return;
+      const scene = wheelTarget !== undefined && now - requestedAt < 700 && Math.abs(y - sceneTop(wheelTarget)) > 2
+        ? wheelTarget : current.current;
+      const next = scene + Math.sign(event.deltaY);
+      if (next < 0 || next > lastScene) {
+        if (Math.abs(y - sceneTop(scene)) <= 2) return;
+        event.preventDefault();
+        ownsGesture = true;
+        showScene(scene);
+        return;
+      }
+      event.preventDefault();
+      ownsGesture = true;
+      wheelTarget = next;
+      requestedAt = now;
+      showScene(next);
+    }
     const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
     const resize=()=>{sphere?.resize();request();};
     function syncHash(){
@@ -152,18 +184,20 @@ export function useAgencyMotion(){
     }
     update();
     syncHash();
+    window.addEventListener('wheel',onWheel,{passive:false});
     window.addEventListener('scroll',request,{passive:true});
     window.addEventListener('resize',resize);
     window.addEventListener('hashchange',syncHash);
     return ()=>{
       cancelAnimationFrame(frame);
+      window.removeEventListener('wheel',onWheel);
       window.removeEventListener('scroll',request);
       window.removeEventListener('resize',resize);
       sphere?.dispose();
       delete root.dataset.sphere;
       window.removeEventListener('hashchange',syncHash);
     };
-  },[sceneTop]);
+  },[sceneTop,showScene]);
 
   return {hero,stage,...active,showScene,step,lastScene};
 }
