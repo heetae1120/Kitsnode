@@ -54,7 +54,7 @@ const dayClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:0,shadeAmou
 const afternoonClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:1,shadeAmount:.14,shadeDir:[.6,.7],mark:[176,165,146],markGold:[221,169,79],hand:[74,62,44],shade:[208,176,128],point:[221,169,79]};
 const eveningClock:Clock={clock:1,handAmount:1,pointAmount:1,focusAmount:.12,shadeAmount:.62,shadeDir:[-.75,-.5],mark:[119,117,138],markGold:[243,196,111],hand:[37,37,53],shade:[119,117,138],point:[243,196,111]};
 // From the third chapter on there is no clock; its night colours are only seen while it fades.
-const noClock:Clock={clock:0,handAmount:0,pointAmount:0,focusAmount:0,shadeAmount:0,shadeDir:[-.55,.45],mark:[65,72,98],markGold:[170,181,208],hand:[170,181,208],shade:[65,72,98],point:[243,196,111]};
+const noClock:Clock={clock:0,handAmount:0,pointAmount:0,focusAmount:0,shadeAmount:0,shadeDir:[-.55,.45],mark:[110,120,150],markGold:[170,181,208],hand:[36,42,66],shade:[65,72,98],point:[243,196,111]};
 const clocks:readonly Clock[]=[dayClock,afternoonClock,eveningClock,noClock,noClock,noClock,noClock,noClock,noClock,noClock];
 /**
  * The clock is a 24-hour face with noon at the top, so its hand follows the sun's path across
@@ -64,8 +64,12 @@ const clocks:readonly Clock[]=[dayClock,afternoonClock,eveningClock,noClock,noCl
 const turnOfHour=(hour:number)=>(hour-12)/24;
 // The markers that receive the light: a few early-afternoon hours, not a measured share of anyone's day.
 const FOCUS_START=turnOfHour(13),FOCUS_END=turnOfHour(15);
-/** Hour on the clock: morning as the page opens, early afternoon at the first message, evening as work ends, then on into the night. */
-const hourAt=(time:number)=>time<=1?7.5+6.5*time:time<=2?14+5*(time-1):19+4*(time-2);
+/**
+ * The hour the clock shows in each scene, matching the sky behind it: 1 pm in full day,
+ * 3 pm in the afternoon (the end of the hours in focus), 6 pm at sunset, 11 pm once night
+ * has fallen. Between scenes the hand moves with the same curve as the sky's colour.
+ */
+const HOURS=[13,15,18,23,23,23,23,23,23,23] as const;
 /** The light that travels round the later dials (unchanged from before the clock). */
 const sweepAt=(time:number)=>.49+Math.max(0,time-1.15)*.34;
 
@@ -157,20 +161,28 @@ function paint(root:HTMLElement,time:number,width:number,height:number,reduced:b
   const short=width<760?width:Math.min(height,width*.62);
   // Shrinking comes before travelling and growing after it, so the dial never sweeps across the copy.
   const shrinking=pb.r<pa.r;
-  const tr=reduced?t:smooth(raw,shrinking?.04:.4,shrinking?.6:.96),tp=reduced?t:smooth(raw,shrinking?.4:.04,shrinking?.96:.6);
+  // Into the night (scene 2 to 3) the clock first keeps its shape while the sky turns and the
+  // hand reaches 11 pm; only then does it fade, hollow and grow into the night ring.
+  const intoNight=i===2&&!reduced;
+  const tr=reduced?t:intoNight?smooth(raw,.6,.97):smooth(raw,shrinking?.04:.4,shrinking?.6:.96);
+  const tp=reduced?t:intoNight?smooth(raw,.5,.9):smooth(raw,shrinking?.4:.04,shrinking?.96:.6);
+  const tg=intoNight?smooth(raw,.58,.97):t;
   const x=mix(pa.x,pb.x,tp)*width,y=mix(pa.y,pb.y,tp)*height,radius=mix(pa.r,pb.r,tr)*short;
   // The twin leaves from the dial's own centre and returns into it.
   const tax=pa.tx??pa.x,tay=pa.ty??pa.y,tbx=pb.tx??pb.x,tby=pb.ty??pb.y;
   set('--ps-cx',x.toFixed(1)+'px');set('--ps-cy',y.toFixed(1)+'px');set('--ps-r',radius.toFixed(1)+'px');
-  const s=(k:keyof Shape)=>mix(sa[k] as number,sb[k] as number,t);
+  const s=(k:keyof Shape)=>mix(sa[k] as number,sb[k] as number,tg);
   // The hand and the light that travels are one: in the opening it is the clock's hand, later
   // the light running round each dial. It keeps moving with the page while the rest holds still.
   const sweep=sweepAt(time);
-  const hand=turnOfHour(hourAt(reduced?Math.round(time):time));
+  const hand=turnOfHour(mix(HOURS[i],HOURS[i+1],t));
   const ca=clocks[i],cb=clocks[i+1];
   // The face is lit from where the hand points, as the sun lights the day.
   const towardsHand:[number,number]=[Math.sin(hand*Math.PI*2),Math.cos(hand*Math.PI*2)];
-  const c=(k:'clock'|'handAmount'|'pointAmount'|'focusAmount'|'shadeAmount')=>mix(ca[k],cb[k],t);
+  // Into the night the clock stays until the sky has turned and the hand reads 11 pm, then
+  // gives way to the night ring.
+  const tc=intoNight?smooth(raw,.6,.86):t;
+  const c=(k:'clock'|'handAmount'|'pointAmount'|'focusAmount'|'shadeAmount')=>mix(ca[k],cb[k],k==='focusAmount'||k==='shadeAmount'?t:tc);
   const tone=lerp(a.tone1,b.tone1,t),tone2=lerp(a.tone2,b.tone2,t);
   return {
     x,y,radius,inner:s('inner'),gap:s('gap'),rotation:s('rotation'),
@@ -178,7 +190,7 @@ function paint(root:HTMLElement,time:number,width:number,height:number,reduced:b
     sun:s('sun'),fill:s('fill'),grooves:Math.round(s('grooves')),grooveAmount:s('grooveAmount'),growth:s('growth'),
     // Leaving the clock for the night ring, the travelling light comes up only once the face has
     // thinned into the ring; on the broad face it would read as a wedge.
-    sweep,sweepAmount:reduced?0:i===2?mix(sa.sweepAmount,sb.sweepAmount,smooth(raw,.62,.97)):s('sweepAmount'),sweepLength:s('sweepLength'),
+    sweep,sweepAmount:reduced?0:intoNight?mix(sa.sweepAmount,sb.sweepAmount,smooth(raw,.78,.99)):s('sweepAmount'),sweepLength:s('sweepLength'),
     windowStart:.125,windowEnd:.5,freeze:s('freeze'),
     light:[-.55,.45],
     twin:s('twin'),twinX:mix(tax,tbx,tp)*width,twinY:mix(tay,tby,tp)*height,twinGrooves:Math.round(s('twinGrooves')),
