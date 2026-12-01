@@ -18,6 +18,7 @@ import {plannerMarketFees} from '@/lib/planner-market-fees';
 import {plannerLiveCosts} from '@/lib/planner-live-costs';
 import {useDiagnosisInputGuide} from './use-diagnosis-input-guide';
 import {PlayerStory} from './player-story/player-story';
+import {StarterField} from './starter-field/starter-field';
 import '@/app/tools/marketing-planner.css';
 import '@/app/tools/diagnosis-studio.css';
 import '@/app/tools/selling-diagnosis.css';
@@ -249,7 +250,8 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const unitProfit=price!==null&&unitCost!==null?price-unitCost:null;
  const itemName=completedReport?.name??draft.name.trim();
  const hasLoss=unitProfit!==null&&unitProfit<0;
- return <div ref={guideRoot} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn={mode==='player'?'':undefined} data-kn-player={mode==='player'?'':undefined} data-preview-stage={step===3&&report&&previewStage==='3-keywords'?'3-keywords':String(step)} data-diagnosis-stage={step}>
+ return <div ref={guideRoot} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn={mode==='player'?'':undefined} data-kn-player={mode==='player'?'':undefined} data-starter-flow={mode==='starter'?'':undefined} data-preview-stage={step===3&&report&&previewStage==='3-keywords'?'3-keywords':String(step)} data-diagnosis-stage={step}>
+  {mode==='starter'&&<StarterField step={step}/>}
   <div className="ds-sticky-summary" ref={stickySummary}>
   <DiagnosisHeader mode={mode} onChoose={()=>{setSelectedMode(null);requestAnimationFrame(()=>{choiceHeading.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});}}/>
   {(step<3||mode==='starter')&&<aside className={`mp-live-bar ${hasLoss?'is-loss':''}`} aria-label="실시간 상품 손익" aria-live="polite">
