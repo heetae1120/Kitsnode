@@ -37,18 +37,18 @@ BEGIN
 EXCEPTION WHEN lock_not_available OR invalid_text_representation OR numeric_value_out_of_range THEN RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION kits_exec_review.eligible(uuid,bigint) FROM PUBLIC,anon,authenticated,service_role;
-CREATE FUNCTION public.kits_exec_claim_review(p_scope uuid,p_slot uuid,p_revision bigint,p_attempt uuid) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+CREATE FUNCTION public.kits_exec_claim_review(p_scope uuid,p_slot uuid,p_revision bigint,p_attempt uuid,p_expected_slot bigint) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE x jsonb;
 BEGIN
- IF p_slot IS NULL OR p_attempt IS NULL THEN RETURN NULL;END IF;
- x:=kits_exec_review.eligible(p_scope,p_revision);IF x IS NULL OR (x->>'before')::int NOT BETWEEN (x->>'min')::int AND (x->'window'->>'maxBid')::int THEN RETURN NULL; END IF;
+ IF p_slot IS NULL OR p_attempt IS NULL OR p_expected_slot IS NULL OR p_expected_slot<0 OR p_expected_slot%600000<>0 THEN RETURN NULL;END IF;
+ x:=kits_exec_review.eligible(p_scope,p_revision);IF x IS NULL OR (x->>'slotMs')::bigint<>p_expected_slot OR (x->>'before')::int NOT BETWEEN (x->>'min')::int AND (x->'window'->>'maxBid')::int THEN RETURN NULL; END IF;
  INSERT INTO kits_exec_review.attempt(id,scope_id,slot_id,slot_ms,owner_id,connection_id,connection_revision,account,campaign_id,group_id,product,rule_revision,control_version,window_value,window_start_ms,window_end_ms,before_bid,state)
  VALUES(p_attempt,p_scope,p_slot,(x->>'slotMs')::bigint,(x->>'owner')::uuid,(x->>'connectionId')::uuid,(x->>'connectionRevision')::bigint,x->>'account',x->>'campaign',x->>'group',x->>'product',p_revision,(x->>'controlVersion')::bigint,x->'window',(x->>'windowStartMs')::bigint,(x->>'windowEndMs')::bigint,(x->>'before')::int,'claimed') ON CONFLICT DO NOTHING;
  IF NOT FOUND THEN RETURN NULL;END IF;
  -- The unique-index insertion may have waited. Do not return an already
  -- expired slot or window even if the original check succeeded.
  IF kits_exec_review.eligible(p_scope,p_revision) IS DISTINCT FROM x THEN DELETE FROM kits_exec_review.attempt WHERE id=p_attempt;RETURN NULL;END IF;
- RETURN jsonb_build_object('attemptId',p_attempt,'ruleId',p_scope,'slotId',p_slot,'ruleVersion',p_revision,'customerId',x->>'account','campaignId',x->>'campaign','groupId',x->>'group','productId',x->>'product','confirmedBid',(x->>'before')::int,'minBid',(x->>'min')::int,'maxBid',(x->>'max')::int,'maxChange',(x->>'step')::int,'windowMaxBid',(x->'window'->>'maxBid')::int,'windows',x->'windows','windowStartsAtMs',(x->>'windowStartMs')::bigint,'windowEndsAtMs',(x->>'windowEndMs')::bigint,'singleWriterAgreement',true);
+ RETURN jsonb_build_object('attemptId',p_attempt,'ruleId',p_scope,'slotId',p_slot,'ruleVersion',p_revision,'slotMs',p_expected_slot,'customerId',x->>'account','campaignId',x->>'campaign','groupId',x->>'group','productId',x->>'product','confirmedBid',(x->>'before')::int,'minBid',(x->>'min')::int,'maxBid',(x->>'max')::int,'maxChange',(x->>'step')::int,'windowMaxBid',(x->'window'->>'maxBid')::int,'windows',x->'windows','windowStartsAtMs',(x->>'windowStartMs')::bigint,'windowEndsAtMs',(x->>'windowEndMs')::bigint,'singleWriterAgreement',true);
 END $$;
 -- Re-derive live consent/rule/window/time and the persisted observed bid.
 CREATE FUNCTION public.kits_exec_mark_review(p_scope uuid,p_slot uuid,p_revision bigint,p_attempt uuid,p_before integer,p_after integer) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -117,7 +117,7 @@ BEGIN
  RETURN jsonb_build_object('recorded',true,'controlState',CASE WHEN (SELECT running FROM kits_live_consent_candidate.core_state WHERE scope_id=p_scope) THEN 'running' ELSE 'stopped' END,'status',p_status,'reason',p_reason);
 EXCEPTION WHEN lock_not_available THEN RETURN NULL;
 END $$;
-REVOKE ALL ON FUNCTION public.kits_exec_claim_review(uuid,uuid,bigint,uuid),public.kits_exec_mark_review(uuid,uuid,bigint,uuid,integer,integer),public.kits_exec_consume_review(uuid,uuid,text,text,text,integer,integer),public.kits_exec_stop_review(uuid,uuid,uuid,uuid[],uuid),public.kits_exec_finish_review(uuid,uuid,bigint,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION public.kits_exec_claim_review(uuid,uuid,bigint,uuid,bigint),public.kits_exec_mark_review(uuid,uuid,bigint,uuid,integer,integer),public.kits_exec_consume_review(uuid,uuid,text,text,text,integer,integer),public.kits_exec_stop_review(uuid,uuid,uuid,uuid[],uuid),public.kits_exec_finish_review(uuid,uuid,bigint,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
 -- Isolated DB owner only; no production grants.
 
 -- The prior control candidate's 5-minute synthetic claim/finish path is inert

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAutobidExecutionCore} from './autobid-execution-core.mjs';
 const ruleId='11111111-1111-4111-8111-111111111111',slotId='22222222-2222-4222-8222-222222222222',attemptId='33333333-3333-4333-8333-333333333333',actorId='44444444-4444-4444-8444-444444444444',operationId='55555555-5555-4555-8555-555555555555';
-const context={ruleId,slotId,ruleVersion:3},stopInput={ruleId,actorId,operationId};
+const context={ruleId,slotId,ruleVersion:3,expectedSlotMs:0},stopInput={ruleId,actorId,operationId};
 function fixture(){
  let current=600,time=1000,allowed=true,running=true,claimed=false,sending=false,finishFailure=false,writeFailure=false,writes=0;
  const calls=[],records=[];
- const claim={ruleId,slotId,ruleVersion:3,attemptId,customerId:'123',campaignId:'cmp-1',groupId:'grp-1',productId:'nad-1',confirmedBid:600,minBid:50,windowMaxBid:700,maxChange:100,windowStartsAtMs:0,windowEndsAtMs:100000,singleWriterAgreement:true};
+ const claim={ruleId,slotId,ruleVersion:3,slotMs:0,attemptId,customerId:'123',campaignId:'cmp-1',groupId:'grp-1',productId:'nad-1',confirmedBid:600,minBid:50,windowMaxBid:700,maxChange:100,windowStartsAtMs:0,windowEndsAtMs:100000,singleWriterAgreement:true};
  const snapshot=()=>({customerId:'123',campaignId:'cmp-1',groupId:'grp-1',productId:'nad-1',groupCampaignId:'cmp-1',productGroupId:'grp-1',productType:'SHOPPING_PRODUCT_AD',campaignActive:true,groupActive:true,productActive:true,naverAutoBidInactive:true,useGroupBid:false,bid:current,observedAt:time});
  const store={async claim(){calls.push('claim');if(claimed||!running||!allowed)return null;claimed=true;return {...claim}},async markSending(){calls.push('mark');if(!running||!allowed)return false;sending=true;return true},async finish(x){calls.push('finish');if(finishFailure)throw Error('db');records.push(x);return {recorded:true,controlState:running?'running':'stopped'}},async stop(){calls.push('stop');running=false;return {stopped:true,inFlight:sending}}};
  const deps={enabled:true,store,read:async()=>{calls.push('read');return snapshot()},plan:async()=>({bid:700}),write:async x=>{calls.push('write');writes++;if(writeFailure)throw Error('timeout');current=x.newBid;return {status:'accepted'}},verifyAuthority:async()=>allowed&&running,verifyEstimateBasis:async()=>true,verifyFinalBidLimit:async()=>true,now:()=>time};
@@ -82,3 +82,5 @@ test('durable ledger may downgrade stale-target success but never upgrade a resu
  const h=fixture();h.store.finish=async()=>({recorded:true,controlState:'running',status:'unconfirmed',reason:'target_or_rule_changed_after_send'});
  assert.equal((await createAutobidExecutionCore(h.deps).execute(context)).reason,'audit_unavailable');
 });
+
+test('requires aligned requested slot and rejects mismatched claim without writing',async()=>{const f=fixture(),e=createAutobidExecutionCore(f.deps);assert.equal((await e.execute({...context,expectedSlotMs:1})).reason,'invalid_context');f.store.claim=async()=>({...f.claim,slotMs:600000});assert.equal((await e.execute(context)).reason,'claim_mismatch');assert.equal(f.writes,0)});

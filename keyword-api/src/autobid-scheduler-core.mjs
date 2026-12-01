@@ -44,7 +44,7 @@ export function createAutobidSchedulerCore({enabled=false,store,execute,observe,
     c.discovered++;
     const key=item.ruleId.toLowerCase();if(seenRule.has(key)){c.duplicates++;continue}seenRule.add(key);
     let slotId;try{slotId=newId()}catch{c.unconfirmed++;continue}if(!uuid(slotId)){c.unconfirmed++;continue}
-    let out;try{c.attempted++;out=await execute({ruleId:item.ruleId,ruleVersion:item.ruleVersion,slotId})}catch{out=null}
+    let out;try{c.attempted++;out=await execute({ruleId:item.ruleId,ruleVersion:item.ruleVersion,slotId,expectedSlotMs:scheduledAtMs})}catch{out=null}
     const status=out?.retry==='disabled'&&allowed.has(out.status)?out.status:'unconfirmed';c[status]++;
    }
    if(reason)break;

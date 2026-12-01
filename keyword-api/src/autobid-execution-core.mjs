@@ -29,14 +29,14 @@ export function createAutobidExecutionCore({enabled=false,store,read,plan,write,
  // legitimate stop request unavailable.
  if(enabled!==true)return Object.freeze({execute:async()=>result('blocked','disabled'),stop});
  if(!store||!['claim','markSending','finish','stop'].every(k=>typeof store[k]==='function')||![read,plan,write,verifyAuthority,verifyEstimateBasis,verifyFinalBidLimit,now].every(f=>typeof f==='function'))throw TypeError('invalid_dependencies');
- async function execute({ruleId,slotId,ruleVersion}={}){
-  if(!uuid(ruleId)||!uuid(slotId)||!integer(ruleVersion,0,Number.MAX_SAFE_INTEGER))return result('blocked','invalid_context');
+ async function execute({ruleId,slotId,ruleVersion,expectedSlotMs}={}){
+  if(!uuid(ruleId)||!uuid(slotId)||!integer(ruleVersion,0,Number.MAX_SAFE_INTEGER)||!integer(expectedSlotMs,0,8640000000000000)||expectedSlotMs%600000!==0)return result('blocked','invalid_context');
   let claim;
-  try{claim=await store.claim({ruleId,slotId,ruleVersion})}catch{return result('unconfirmed','claim_unavailable')}
+  try{claim=await store.claim({ruleId,slotId,ruleVersion,expectedSlotMs})}catch{return result('unconfirmed','claim_unavailable')}
   if(claim===null)return result('skipped','not_eligible_or_busy');
   // Unknown or mismatched claim identity must not be passed to finish: it may
   // identify a different customer's attempt. Operator reconciliation is needed.
-  if(!claim||!uuid(claim.attemptId)||claim.ruleId!==ruleId||claim.slotId!==slotId||claim.ruleVersion!==ruleVersion)return result('unconfirmed','claim_mismatch');
+  if(!claim||!uuid(claim.attemptId)||claim.ruleId!==ruleId||claim.slotId!==slotId||claim.ruleVersion!==ruleVersion||claim.slotMs!==expectedSlotMs)return result('unconfirmed','claim_mismatch');
   const c=Object.freeze({...claim});
   const finish=async(status,reason)=>{
    try{const saved=await store.finish({attemptId:c.attemptId,ruleId,slotId,ruleVersion,status,reason});
