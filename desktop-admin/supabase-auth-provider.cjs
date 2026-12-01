@@ -11,10 +11,14 @@ async function boundedJson(response){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768)throw Error('auth_unavailable');chunks.push(value)}}finally{try{await reader.cancel()}catch{}}
  const data=new Uint8Array(size);let n=0;for(const c of chunks){data.set(c,n);n+=c.byteLength}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
 }
-function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,publishableKey,getCredentials,transport,confirmSessionRevoked,now=Date.now}={}){
+function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trustedAdminActorId,verifyAdminSession,publishableKey,getCredentials,transport,confirmSessionRevoked,now=Date.now}={}){
  if(enabled!==true)return Object.freeze({signIn:async()=>{throw Error('disabled')},renew:async()=>{throw Error('disabled')},revoke:async()=>false});
  let u;try{u=new URL(origin)}catch{throw Error('invalid_configuration')}
  if(typeof trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedProjectRef)||origin!==`https://${trustedProjectRef}.supabase.co`||u.protocol!=='https:'||u.origin!==origin||u.username||u.password||typeof publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(publishableKey)||typeof getCredentials!=='function'||typeof transport!=='function'||(confirmSessionRevoked!==undefined&&typeof confirmSessionRevoked!=='function')||typeof now!=='function')throw Error('invalid_configuration');
+ // The designated kitsnode application account is a trusted Auth UUID, never
+ // an editable username, email, renderer flag or user_metadata claim. This
+ // check is separate from Naver operator credentials and advertiser delegation.
+ if(!uuid(trustedAdminActorId)||typeof verifyAdminSession!=='function')throw Error('invalid_configuration');
  let state=null,busy=false,epoch=0,unknown=false,confirming=false;
  const quarantine=new Set();
  async function call(path,{method='POST',body,token}={}){
@@ -33,6 +37,15 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,publ
    // are not a signature or authorization check.
    const userResponse=await call('/auth/v1/user',{method:'GET',token:access});if(userResponse?.status!==200)throw Error('auth_unavailable');const user=await boundedJson(userResponse);
    if(user?.id!==claims.sub||typeof user.email_confirmed_at!=='string'||!user.email_confirmed_at||(expectedEmail&&(typeof user.email!=='string'||user.email.toLowerCase()!==expectedEmail)))throw Error('auth_unavailable');
+   if(claims.sub!==trustedAdminActorId)throw Error('auth_unavailable');
+   // A verified Auth user is not sufficient: the trusted server must check
+   // current administrator membership and the exact auth.sessions row. Its
+   // response is bound to both identities to prevent another session's proof
+   // being reused. Sensitive operations must repeat that check server-side.
+   const proof=await verifyAdminSession({actorId:claims.sub,sessionId:claims.session_id,accessToken:access});
+   const fields=['ok','actorId','sessionId','administratorActive','sessionActive'];
+   if(!proof||typeof proof!=='object'||Array.isArray(proof)||Object.keys(proof).length!==fields.length||!fields.every(k=>Object.hasOwn(proof,k))||proof.ok!==true||proof.actorId!==claims.sub||proof.sessionId!==claims.session_id||proof.administratorActive!==true||proof.sessionActive!==true)throw Error('auth_unavailable');
+   const checkedAt=now();if(!Number.isSafeInteger(checkedAt)||checkedAt<t||checkedAt>=claims.exp*1000)throw Error('auth_unavailable');
    return {actorId:claims.sub,sessionId:claims.session_id,token:access,expiresAtMs:claims.exp*1000,refresh};
   }catch{if(opaque(access))quarantine.add(access);else unknown=true;await revokeToken(access);throw Error('auth_unavailable')}
  }

@@ -39,4 +39,14 @@ Supabase 후보의 프로젝트 URL은 main 프로세스의 **별도로 신뢰�
 
 비밀번호 입력창은 제출 직후 비우지만 JavaScript의 문자열·IPC 복사본이 메모리에서 즉시 지워진다고 보장할 수 없습니다. 실제 인증 연결 전에는 기기 접근 제한, 입력 경계 및 메모리·로그 노출 위험을 별도로 검토해야 합니다.
 
+### 지정 관리자와 네이버 운영 계정 분리 (2026-12-01)
+
+프로그램 로그인은 지정된 `kitsnode` 관리자 계정으로 제한하고, 네이버 광고 운영은 광고주에게 권한을 받은 별도의 운영 계정과 서버 전용 API 라이선스·비밀키로 처리한다. 동일한 표시명을 사용해도 두 인증은 별개이며, 네이버 자격증명을 로그인 화면이나 renderer에 전달하지 않는다. 유니킴 실제 계정 조회·변경 시험은 사용자의 별도 지시가 있을 때 마지막에 수행한다.
+
+`createSupabaseAuthProvider`의 활성화 설정에는 신뢰된 main 설정에서 받은 `trustedAdminActorId`(지정 관리자 Auth UUID)와 `verifyAdminSession` 함수가 필수다. 사용자 이름 `kitsnode`, 입력 이메일 또는 사용자 편집 가능한 메타데이터만으로 관리자임을 판단하지 않는다. 계정명과 실제 Auth UUID의 운영 매핑은 아직 확정·연결하지 않았다.
+
+Supabase가 토큰과 사용자를 확인한 다음 `verifyAdminSession({actorId, sessionId, accessToken})`을 호출한다. 이 함수는 신뢰된 서버가 실제 토큰, 현재 관리자 자격과 해당 `auth.sessions` 상태를 검증하도록 연결해야 하며, 정확히 `{ok:true, actorId, sessionId, administratorActive:true, sessionActive:true}`를 반환해야 한다. 다른 계정·세션의 증명, 비활성 상태, 누락·오류 응답은 거부하고 발급된 세션의 local 철회를 시도한다. 갱신 때도 같은 검증을 반복하며, 실제 조회·저장·입찰 서버는 각각의 작업 시점에 권한을 재검증해야 한다. 이 콜백을 항상 성공하는 함수로 운영 설정하면 안 된다.
+
+해당 경계는 합성 Auth transport 및 세션 수명주기와 연결해 시험했으며 실제 인증 서버·운영 관리자 원장·네이버 계정은 연결하지 않았다. 기본 진입점은 비활성을 유지하며 재시작 이후 불명확 철회 복구 문제도 여전히 남아 있다. 관련 공식 근거: [Supabase 세션과 session_id](https://supabase.com/docs/guides/auth/sessions), [서버 사용자 확인](https://supabase.com/docs/reference/javascript/auth-getuser).
+
 세션 후보의 정상 앱 종료는 처리 중인 로그인과 세션 철회를 기다리며, 제한 시간 초과·철회 실패는 비밀 없는 `unconfirmed` 상태로 격리 주입 기록기 또는 경고에 남깁니다. 기본 앱에는 실제 영속 기록기가 연결되지 않았고, 강제 종료·정전·Windows 종료 이벤트의 전달 및 재시작 후 불명확 상태 복구는 보장하지 않습니다. Windows에서 별도 검증이 필요합니다. 만료된 access token도 서버 refresh/session이 자동으로 사라진다고 가정하지 않고 철회를 시도합니다.

@@ -1,0 +1,2 @@
+# Consent integrity tests compare canonical bytes on Windows and Unix.
+/tests/autobid-live-consent-integration/policy-draft.txt text eol=lf

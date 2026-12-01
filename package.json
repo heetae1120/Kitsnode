@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "serve out --listen tcp://0.0.0.0:3000",
     "test": "tsx --test tests/*.test.ts",
+    "test:autobid:offline": "node --test keyword-api/src/autobid-*.test.mjs desktop-admin/test/*.test.cjs",
     "typecheck": "tsc --noEmit",
     "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"
   },
