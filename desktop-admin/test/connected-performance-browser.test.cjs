@@ -17,7 +17,7 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  const browser=await createRequire(__filename)(playwrightPath).chromium.launch({headless:true,executablePath:process.env.KITS_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:1440,height:1100}});page.setDefaultTimeout(5000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await page.addInitScript(value=>{Date.now=()=>value;},NOW);
- let loggedIn=false,currentSession=sessionId,holdGenerate=false,holdSave=false,historyMissing=false,dailyExample=false,pendingGenerate,pendingSave,enteredGenerate,enteredSave,saveResult='cancelled';
+ let loggedIn=false,currentSession=sessionId,holdGenerate=false,holdSave=false,historyMissing=false,dailyExample=false,pendingGenerate,pendingSave,enteredGenerate,enteredSave,saveResult='cancelled',generateFailure=null;
  const calls={generate:[],save:[],status:0};
  const ready=extra=>({status:'ready',actorId,sessionId,...extra});
  const reportFor=input=>{
@@ -36,7 +36,7 @@ test('actual desktop report preview preserves unknown values and fences delayed 
   if(channel==='advertiser-request:read')return ready({scopeId:input.scopeId,preferences:null});
   if(channel==='product-drafts:read')return ready({connectionId:input.connectionId,productId:input.productId,loadId:'55555555-5555-4555-8555-555555555555',revision:0,settings:null});
   if(channel==='admin-catalog:read')return ready({connectionId:input.connectionId,items:input.action==='campaigns'?[{id:'cmp-shopping',name:'합성 캠페인',type:'SHOPPING'}]:input.action==='groups'?[{id:'grp-shopping',name:'합성 그룹',type:'SHOPPING'}]:[{id:'nad-a',name:'합성 상품 A',type:'SHOPPING_PRODUCT_AD'},{id:'nad-b',name:'합성 상품 B',type:'SHOPPING_PRODUCT_AD'}]});
-  if(channel==='performance-reports:generate'){calls.generate.push(input);if(holdGenerate){enteredGenerate?.();return new Promise(resolve=>{pendingGenerate=()=>resolve(reportFor(input));});}return reportFor(input);}
+  if(channel==='performance-reports:generate'){calls.generate.push(input);if(generateFailure)return {status:'unavailable',reason:generateFailure};if(holdGenerate){enteredGenerate?.();return new Promise(resolve=>{pendingGenerate=()=>resolve(reportFor(input));});}return reportFor(input);}
   if(channel==='performance-reports:save'){assert.deepEqual(Object.keys(input),['reportId']);calls.save.push(input);if(holdSave){enteredSave?.();return new Promise(resolve=>{pendingSave=()=>resolve({status:'saved'});});}return {status:saveResult};}
   throw Error('Unexpected synthetic fixture channel');
  });
@@ -57,6 +57,9 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  await page.getByLabel('보고서 시작일').fill('2025-12-02');await page.getByLabel('보고서 종료일').fill('2025-12-02');assert.equal(await page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).isDisabled(),true);
  await page.getByLabel('보고서 시작일').fill('2025-12-03');await page.getByLabel('보고서 종료일').fill('2025-12-03');historyMissing=true;await generate();await preview.waitFor();assert.equal(await preview.locator('tbody tr').first().locator('td').nth(3).innerText(),'확인 불가');await preview.getByText('날짜별 수집 상태',{exact:true}).click();await preview.getByText('2025-12-03 · 저장된 자료 없음',{exact:true}).waitFor();historyMissing=false;
  dailyExample=true;historyMissing=true;await page.getByLabel('보고서 시작일').fill('2026-11-17');await page.getByLabel('보고서 종료일').fill('2026-11-19');await generate();await preview.waitFor();const dailyPanel=preview.getByRole('region',{name:'일별 광고 분석'});await dailyPanel.getByRole('heading',{name:'일별 광고 분석 · 선택 상품'}).waitFor();assert.equal(await dailyPanel.locator('tbody tr').count(),3);assert.equal(await dailyPanel.locator('tbody tr').nth(1).locator('td').nth(4).innerText(),'5,000');assert.match(await dailyPanel.innerText(),/기간 합계 확인 불가/);assert.doesNotMatch(await dailyPanel.innerText(),/확인 불가[원%]/);assert.match(await dailyPanel.innerText(),/전체 전환/);assert.equal(await preview.locator('details').first().getAttribute('open'),null);await page.screenshot({path:path.join(root,'dist','verified','historical-daily-performance.png'),fullPage:true});dailyExample=false;historyMissing=false;
+ // A failed generation is retryable after editing the period; no busy/key state sticks.
+ generateFailure='rate_limited';await page.getByLabel('보고서 시작일').fill('2026-11-18');await page.getByLabel('보고서 종료일').fill('2026-11-18');await generate();await page.getByText('네이버 조회 요청이 많습니다. 잠시 후 다시 분석해 주세요.',{exact:true}).waitFor();assert.equal(await preview.count(),0);
+ generateFailure=null;await page.getByLabel('보고서 종료일').fill('2026-11-19');await generate();await preview.waitFor();assert.equal(calls.generate.at(-1).until,'2026-11-19');
  await page.getByLabel('보고서 시작일').fill('2026-12-01');await page.getByLabel('보고서 종료일').fill('2026-12-01');await generate();await preview.waitFor();
  await page.getByLabel('보고서 시작일').fill('2026-11-30');assert.equal(await preview.count(),0);assert.equal(await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).count(),0);
  // A changed date invalidates a generation that has not returned yet.

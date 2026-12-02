@@ -15,6 +15,13 @@ test('performance route disabled by default and rejects wrong origin, unauthenti
  assert.equal((await make()(request({...body,administrator:true}))).status,400);
  assert.equal((await make({allowRequest:async()=>false})(request())).status,429);
 });
+
+test('interactive opt-out removes both report deadlines but still cancels stalled target preparation',async()=>{
+ const original=setTimeout;const deadlines=[];globalThis.setTimeout=(fn,ms,...args)=>{deadlines.push(ms);return original(fn,ms,...args)};
+ try{const result=await make({timeoutMs:null,prepareTarget:async value=>{assert.equal(value.token,'e30.test.signature');assert.equal(value.actor.id,actorId);return true;}})(request());assert.equal(result.status,200);assert.equal(deadlines.includes(30000),false);assert.equal(deadlines.includes(35000),false);}finally{globalThis.setTimeout=original;}
+ const controller=new AbortController();let entered;const started=new Promise(resolve=>entered=resolve);const req=new Request(request(),{signal:controller.signal});
+ const pending=make({timeoutMs:null,prepareTarget:async()=>{entered();return new Promise(()=>{})}})(req);await started;controller.abort();assert.equal((await pending).status,408);
+});
 test('authorized JSON and offline HTML responses preserve unknown hours and never include tokens or private actor fields',async()=>{
  for(const format of ['json','html']){
   const response=await make()(request({...body,format}));assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');

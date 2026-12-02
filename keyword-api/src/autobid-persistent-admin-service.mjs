@@ -24,6 +24,7 @@ import {createAutobidDailyBudgetStore} from './autobid-daily-budget-store.mjs';
 import {createBoundDailySpendReaderFactory} from './autobid-daily-spend-reader.mjs';
 import {createAutobidDailyBudgetMonitor} from './autobid-daily-budget-monitor.mjs';
 import {createAutobidDailyBudgetHttp} from './autobid-daily-budget-http.mjs';
+import {createAutobidPerformanceTargetPreparer} from './autobid-performance-target-refresh.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 
@@ -61,7 +62,10 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const history=performanceHistoryEnabled?createAutobidPerformanceHistoryStore({enabled:true,pool,trustedAdminActorId}):undefined;
   const reportDependencies={...dependencies,enabled:performanceReportsEnabled,resolveTarget,
     readerForTarget:createBoundPerformanceReaderFactory({enabled:performanceReportsEnabled,resolveTarget,getOperatorCredentials,fetcher,now}),now,...(history?{history}:{})};
-  const reports=createAutobidPerformanceHttp(reportDependencies),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify'});
+  const prepareReportTarget=createAutobidPerformanceTargetPreparer({resolveTarget,resolveStaleTarget:input=>store.resolveBudgetTarget(input),
+    authorize:input=>store.authorize(input),resolveConnection:(binding,context)=>store.resolveConnection(binding,context),recordCatalogTargets:input=>store.recordCatalogTargets(input),
+    verifySession,getOperatorCredentials,fetcher,now});
+  const reports=createAutobidPerformanceHttp({...reportDependencies,timeoutMs:null,prepareTarget:prepareReportTarget}),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify'});
   const collection=createAutobidPerformanceCollectionService({...reportDependencies,enabled:performanceCollectionEnabled});
   const budgetStore=createAutobidDailyBudgetStore({enabled:dailyBudgetEnabled,pool,trustedAdminActorId});
   const budgetMonitor=createAutobidDailyBudgetMonitor({enabled:dailyBudgetEnabled,store:budgetStore,now,

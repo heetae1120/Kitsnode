@@ -8,7 +8,8 @@ const validSession=(value,time)=>uuid(value?.actorId)&&uuid(value?.sessionId)&&t
 const sameSession=(a,b)=>a&&b&&['actorId','sessionId','token','expiresAtMs'].every(key=>a[key]===b[key]);
 const tokenDigest=value=>createHash('sha256').update(value).digest('hex');
 async function boundedJson(response,limit){
- if(response?.status!==200||!response.body?.getReader)throw Error('unavailable');
+ if(response?.status!==200)throw Object.assign(Error('unavailable'),{reportReason:({401:'signed_out',403:'access_denied',429:'rate_limited',504:'timeout',408:'cancelled'})[response?.status]});
+ if(!response.body?.getReader)throw Error('unavailable');
  const reader=response.body.getReader(),chunks=[];let size=0;
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit)throw Error('unavailable');chunks.push(value);}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}
  finally{try{await reader.cancel();}catch{}reader.releaseLock();}
@@ -33,7 +34,7 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
  async function request(session,pathname,body,limit){
   const text=JSON.stringify(body);if(Buffer.byteLength(text)>2048)throw Error('unavailable');
   const controller=new AbortController();controllers.add(controller);
-  try{return await boundedJson(await transport(serverOrigin+pathname,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:text,redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(45000)])}),limit);}
+  try{return await boundedJson(await transport(serverOrigin+pathname,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:text,redirect:'error',credentials:'omit',cache:'no-store',signal:pathname==='/api/admin/performance-report'?controller.signal:AbortSignal.any([controller.signal,AbortSignal.timeout(45000)])}),limit);}
   finally{controllers.delete(controller);}
  }
  const eligible=(event,item)=>senderOK(event)&&proof===item&&epoch===item.epoch&&serial===item.serial;
@@ -55,7 +56,7 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
    const html=renderPerformanceReportHtml(data.report);if(data.html!==html)return unavailable();
    proof={epoch:ticket,serial:generation,actorId:session.actorId,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs,tokenDigest:tokenDigest(session.token),reportId:data.report.id,connectionId:input.connectionId,productId:input.productId,bindingFingerprint:data.report.scope.bindingFingerprint,html};
    return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,productId:input.productId,reportId:data.report.id,reportStatus:data.status,report:structuredClone(data.report)};
-  }catch{return unavailable();}
+  }catch(error){return ['signed_out','access_denied','rate_limited','timeout','cancelled'].includes(error?.reportReason)?{status:'unavailable',reason:error.reportReason}:unavailable();}
  };
  const save=async(event,...args)=>{
   if(!senderOK(event)||args.length!==1||!exact(args[0],['reportId'])||!digest(args[0].reportId)||saving||!proof||proof.reportId!==args[0].reportId)return unavailable();

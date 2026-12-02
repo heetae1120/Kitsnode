@@ -18,7 +18,7 @@ const unavailable=reason=>({ok:false,status:'unavailable',reason});
  * storage, bidding, delivery or external call is created implicitly. */
 export function createAutobidPerformanceReportService({enabled=false,resolveTarget,readerForTarget,history,dailyReportsEnabled=false,now=Date.now,timeoutMs=30000}={}){
  if(enabled!==true)return async()=>({ok:false,status:'disabled'});
- if(typeof dailyReportsEnabled!=='boolean'||![resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||history!==undefined&&(!history||![history.readDays,history.saveDay].every(fn=>typeof fn==='function'))||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw TypeError('invalid_dependencies');
+ if(typeof dailyReportsEnabled!=='boolean'||![resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||history!==undefined&&(!history||![history.readDays,history.saveDay].every(fn=>typeof fn==='function'))||timeoutMs!==null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000))throw TypeError('invalid_dependencies');
  return async input=>{
   const {connectionId,productId,since,until}=input||{},actor=Object.freeze({...input?.actor});
   if(input?.signal!==undefined&&!(input.signal instanceof AbortSignal))return unavailable('invalid_input');
@@ -32,7 +32,7 @@ export function createAutobidPerformanceReportService({enabled=false,resolveTarg
   if(!Number.isInteger(count)||count<1||count>7)return unavailable('unsupported_period');
   const request=Object.freeze({actor,connectionId,productId});
   let timedOut=false;
-  const controller=new AbortController(),signal=controller.signal,timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  const controller=new AbortController(),signal=controller.signal,timer=timeoutMs===null?null:setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
   const cancelled=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('report_timeout')),{once:true}));
   const relay=()=>controller.abort();input?.signal?.addEventListener('abort',relay,{once:true});if(input?.signal?.aborted)controller.abort();
   const call=fn=>Promise.race([Promise.resolve().then(()=>{if(signal.aborted)throw Error('report_cancelled');return fn();}),cancelled]);

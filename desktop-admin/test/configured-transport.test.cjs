@@ -13,18 +13,18 @@ test('local pin configuration requires both fields, loopback target and valid SH
  for(const extra of [{serverCertificatePath:'relative.pem',serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem')},{serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem'),serverCertificateSha256:'bad'}])assert.throws(()=>createConfiguredTransport({...options,...extra}),/invalid_transport_configuration/);
 });
 
-test('only exact catalog POST omits automatic deadlines while existing route deadlines remain',{skip:process.platform!=='win32'},async t=>{
+test('only exact catalog and report POST omit automatic deadlines while other route deadlines remain',{skip:process.platform!=='win32'},async t=>{
  const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),https=require('node:https');
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-collection-timeout-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const certificate=generateLocalCertificate(directory),deadlines=[],socketDeadlines=[];
  t.mock.method(AbortSignal,'timeout',value=>{deadlines.push(value);return new AbortController().signal;});
  t.mock.method(https,'request',(_url,options,callback)=>{
-  assert.equal(options.signal instanceof AbortSignal,!(_url.pathname==='/api/admin/catalog'&&_url.search===''&&options.method==='POST'));const request=new EventEmitter();
+  assert.equal(options.signal instanceof AbortSignal,!(['/api/admin/catalog','/api/admin/performance-report'].includes(_url.pathname)&&_url.search===''&&options.method==='POST'));const request=new EventEmitter();
   request.setTimeout=ms=>socketDeadlines.push(ms);request.end=()=>{const response=new PassThrough();response.statusCode=200;response.statusMessage='OK';response.headers={'content-type':'application/json'};callback(response);response.end('{}');};return request;
  });
  const local='https://localhost:48765',transport=createConfiguredTransport({serverOrigin:local,supabaseOrigin,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint,publicTransport:async()=>{throw Error('must not use public transport');}});
  for(const [pathname,method]of [['/api/admin/performance-collection','POST'],['/api/admin/performance-collection?alias=1','POST'],['/api/admin/performance-collection/','POST'],['/api/admin/performance-collection','GET'],['/api/admin/performance-report','POST'],['/api/admin/catalog','POST'],['/api/admin/catalog?alias=1','POST'],['/api/admin/catalog/','POST'],['/api/admin/catalog','GET'],['/api/autobid-product-drafts','POST']])assert.deepEqual(await(await transport(local+pathname,{method})).json(),{});
- assert.deepEqual(deadlines,[60000,10000,10000,10000,40000,10000,10000,10000,10000]);assert.deepEqual(socketDeadlines,deadlines);
+ assert.deepEqual(deadlines,[60000,10000,10000,10000,10000,10000,10000,10000]);assert.deepEqual(socketDeadlines,deadlines);
 });
 
 test('catalog bridge survives an eleven-second local TLS response and still discards a logged-out result',{skip:process.platform!=='win32',timeout:30000},async t=>{

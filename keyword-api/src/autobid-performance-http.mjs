@@ -3,11 +3,11 @@ import {createAutobidPerformanceReportService,renderAutobidPerformanceReportHtml
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const keys=['action','connectionId','productId','since','until','format'];
 const verificationKeys=['action','connectionId','productId','bindingFingerprint','reportId'];
-export function createAutobidPerformanceHttp({enabled=false,origin,verifySession,allowRequest,resolveTarget,readerForTarget,history,now=Date.now,timeoutMs=35000,mode='generate'}={}){
+export function createAutobidPerformanceHttp({enabled=false,origin,verifySession,allowRequest,resolveTarget,readerForTarget,history,prepareTarget,now=Date.now,timeoutMs=35000,mode='generate'}={}){
  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
  let target;try{target=new URL(origin);}catch{throw TypeError('invalid_dependencies');}
- if(!['generate','verify'].includes(mode)||target.protocol!=='https:'||target.origin!==origin||![verifySession,allowRequest,resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw TypeError('invalid_dependencies');
- const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,dailyReportsEnabled:true,now});
+ if(!['generate','verify'].includes(mode)||target.protocol!=='https:'||target.origin!==origin||![verifySession,allowRequest,resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||prepareTarget!==undefined&&typeof prepareTarget!=='function'||timeoutMs!==null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000))throw TypeError('invalid_dependencies');
+ const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,dailyReportsEnabled:true,now,timeoutMs:timeoutMs===null?null:30000});
  return async request=>{
   const headers={'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',vary:'Origin'};
   const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});
@@ -19,7 +19,7 @@ export function createAutobidPerformanceHttp({enabled=false,origin,verifySession
   if(!token)return reply(401,{ok:false});
   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(request.headers.get('content-type')||''))return reply(400,{ok:false});
   let timedOut=false;
-  const controller=new AbortController(),signal=controller.signal,timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  const controller=new AbortController(),signal=controller.signal,timer=timeoutMs===null?null:setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
   const cancelled=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('request_cancelled')),{once:true}));
   const relay=()=>controller.abort();request.signal.addEventListener('abort',relay,{once:true});if(request.signal.aborted)controller.abort();
   const call=fn=>Promise.race([Promise.resolve().then(()=>{if(signal.aborted)throw Error('request_cancelled');return fn();}),cancelled]);
@@ -32,6 +32,7 @@ export function createAutobidPerformanceHttp({enabled=false,origin,verifySession
    if(await call(()=>allowRequest(session.id))!==true)return reply(429,{ok:false});
    const actor=Object.freeze({id:session.id,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs});
    const beganAt=now();if(!Number.isSafeInteger(beganAt)||beganAt>=actor.expiresAtMs)return reply(401,{ok:false});
+   if(mode==='generate'&&prepareTarget&&await call(()=>prepareTarget({actor,token,connectionId:body.connectionId,productId:body.productId,signal}))!==true)return reply(403,{ok:false,status:'unavailable',reason:'access_denied'});
    const result=mode==='generate'?await call(()=>generate({...body,actor,signal})):null;
    if(result&&!result.ok)return reply(result.reason==='access_denied'?403:409,result);
    const verified=await call(()=>verifySession(token));

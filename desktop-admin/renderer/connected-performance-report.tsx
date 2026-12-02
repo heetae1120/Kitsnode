@@ -17,6 +17,7 @@ const stamp=(value:unknown):value is number=>typeof value==='number'&&Number.isS
 const digest=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const format=(value:number|null)=>value===null?'확인 불가':value.toLocaleString('ko-KR',{maximumFractionDigits:2});
 const formatUnit=(value:number|null,unit:string)=>value===null?'확인 불가':format(value)+unit;
+const reportErrors:Record<string,string>={signed_out:'로그인 상태를 다시 확인해 주세요.',access_denied:'광고주 연결과 상품 조회 권한을 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 분석해 주세요.',rate_limited:'네이버 조회 요청이 많습니다. 잠시 후 다시 분석해 주세요.',timeout:'자료 조회가 완료되지 않았습니다. 잠시 후 다시 분석해 주세요.',cancelled:'이전 분석이 취소됐습니다. 선택한 기간으로 다시 분석해 주세요.'};
 function period(now:number){const today=new Date(now+kst).toISOString().slice(0,10),start=Date.parse(today+'T00:00:00Z');return {today,cutoff:new Date(start-364*dayMs).toISOString().slice(0,10),recent:new Date(start-6*dayMs).toISOString().slice(0,10)};}
 function parsePreview(value:unknown,identity:Identity,connectionId:string,productId:string,since:string,until:string):Preview|null{
  if(!object(value)||value.status!=='ready'||value.actorId!==identity.actorId||value.sessionId!==identity.sessionId||value.connectionId!==connectionId||value.productId!==productId||!digest(value.reportId)||typeof value.reportStatus!=='string'||!['partial','observed','no_data'].includes(value.reportStatus)||!object(value.report))return null;
@@ -68,10 +69,11 @@ export function ConnectedPerformanceReport({identity,connectionId,productId,prod
   try{
    if(!await authorized())throw Error('unavailable');if(!active(expected,ticket))return;
    const result=await reports.generate({connectionId,productId,since,until});if(!active(expected,ticket))return;
+   if(object(result)&&result.status==='unavailable'&&typeof result.reason==='string'&&Object.hasOwn(reportErrors,result.reason))throw Error(result.reason);
    if(!await authorized())throw Error('unavailable');if(!active(expected,ticket))return;
    const parsed=parsePreview(result,identity,connectionId,productId,since,until);if(!parsed)throw Error('unavailable');
    setPreview({key:expected,value:parsed});setMessage('보고서를 확인한 후 HTML 파일로 저장할 수 있습니다.');
-  }catch{if(active(expected,ticket)){setPreview(null);setMessage('보고서를 확인하지 못했습니다. 로그인 상태와 조회 기간을 확인해 주세요.');}}
+  }catch(error){if(active(expected,ticket)){setPreview(null);setMessage(error instanceof Error&&Object.hasOwn(reportErrors,error.message)?reportErrors[error.message]:'보고서를 확인하지 못했습니다. 로그인 상태와 조회 기간을 확인해 주세요.');}}
   finally{if(active(expected,ticket))setBusy(null);}
  };
  const save=async()=>{

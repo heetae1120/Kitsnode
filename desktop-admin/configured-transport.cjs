@@ -24,9 +24,9 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
   const headers=new Headers(options.headers);if(['host','cookie','connection','transfer-encoding'].some(key=>headers.has(key)))throw Error('transport_unavailable');
   const init={...options,headers:Object.fromEntries(headers),redirect:'error',credentials:'omit'};
   if(!ca||target.origin!==server.origin)return publicTransport(target.href,init);
-  // Catalog reads span provider hierarchy and remote DB checks. They have no
+  // Interactive catalog/report reads span provider and remote DB checks. No
   // elapsed-time cutoff; an explicit caller cancellation still reaches HTTPS.
-  const timeoutMs=target.search===''&&init.method==='POST'?(target.pathname==='/api/admin/catalog'?null:target.pathname==='/api/admin/performance-collection'?60000:target.pathname==='/api/admin/performance-report'?40000:10000):10000;
+  const timeoutMs=target.search===''&&init.method==='POST'?(['/api/admin/catalog','/api/admin/performance-report'].includes(target.pathname)?null:target.pathname==='/api/admin/performance-collection'?60000:10000):10000;
   const boundedSignal=timeoutMs===null?init.signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
   return new Promise((resolve,reject)=>{
    let request;

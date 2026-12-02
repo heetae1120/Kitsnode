@@ -17,6 +17,16 @@ test('report generation exposes only sanitized JSON and manual save revalidates 
  assert.equal(f.calls[1][0],'https://api.example.invalid/api/admin/performance-report-verify');assert.deepEqual(JSON.parse(f.calls[1][1].body),{action:'verify',connectionId,productId:'nad-product',bindingFingerprint:'a'.repeat(64),reportId:generated.reportId});assert.equal(f.exports[0].html,renderPerformanceReportHtml(generated.report));
  f.dispose();assert.equal(f.handlers.size,0);assert.equal(f.subscriptions,0);
 });
+test('interactive report retries have no elapsed deadline and expose only safe HTTP error categories',async t=>{
+ const deadlines=[];t.mock.method(AbortSignal,'timeout',ms=>{deadlines.push(ms);return new AbortController().signal;});
+ const f=fixture();assert.equal((await f.generate()).status,'ready');assert.equal((await f.generate()).status,'ready');assert.deepEqual(deadlines,[]);
+ assert.deepEqual(await f.save(),{status:'saved'});assert.deepEqual(deadlines,[45000]);f.dispose();
+ for(const [status,reason]of [[401,'signed_out'],[403,'access_denied'],[429,'rate_limited'],[504,'timeout']]){
+  const denied=fixture({transport:async()=>Response.json({message:'PRIVATE_PROVIDER_DETAIL'},{status})});
+  assert.deepEqual(await denied.generate(),{status:'unavailable',reason});denied.dispose();
+ }
+});
+
 test('main report validation checks scope, arithmetic, missing values, source metadata, flags and integrity',async()=>{
  for(const mode of ['partial','observed','no_data']){const value=report({mode});assert.equal(validatePerformanceReport(value,input,mode),true);}
  const mutations=[value=>value.scope.connectionId=other,value=>value.scope.customerId='SECRET',value=>value.metrics.slots[0].cost=-1,value=>value.metrics.slots[0].roas=1,value=>value.metrics.slots[1].date='2026-12-02',value=>value.metrics.total.cost=0,value=>value.metrics.byHour[0].observedHours=0,value=>value.sources[0].sourceTimes.compTm='SECRET-RAW',value=>value.sources[0].dataThroughMs=now,value=>value.budgetEligible=true,value=>value.delivery='automatic',value=>value.warnings.push('SECRET')];
