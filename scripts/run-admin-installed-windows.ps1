@@ -28,7 +28,7 @@ function New-KitsnodeInstalledDesktopProcessInfo {
  return $info
 }
 function Open-KitsnodeInstalledVerifiedRelease {
- param([string]$InstallRoot,[string]$ExpectedSha256,[Collections.Generic.List[IO.FileStream]]$Handles)
+ param([string]$InstallRoot,[string]$ExpectedSha256,[Collections.Generic.List[IO.FileStream]]$Handles,[switch]$ForMaintenance)
  Assert-KitsnodeInstalledRegularPath $InstallRoot -Directory
  $pointerPath=Join-Path $InstallRoot 'current.json';Assert-KitsnodeInstalledRegularPath $pointerPath
  $pointerHandle=[IO.File]::Open($pointerPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$Handles.Add($pointerHandle)
@@ -63,7 +63,7 @@ function Open-KitsnodeInstalledVerifiedRelease {
  $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.UTF8Encoding]::new($false).GetBytes('['+[string]::Join(',',$canonical)+']'))).ToLowerInvariant()
  if($digest -cne $ExpectedSha256){throw 'release_integrity_failed'}
  foreach($entry in $expectedLaunch.Values){if(-not $seen.Contains($entry)){throw 'missing_release_entrypoint'}}
- if([IO.Path]::GetFullPath($PSScriptRoot) -cne [IO.Path]::GetFullPath((Join-Path $root 'app/scripts'))){throw 'wrong_installed_supervisor'}
+ if(-not $ForMaintenance -and [IO.Path]::GetFullPath($PSScriptRoot) -cne [IO.Path]::GetFullPath((Join-Path $root 'app/scripts'))){throw 'wrong_installed_supervisor'}
  return $root
 }
 function Get-KitsnodeInstalledHealth {
@@ -81,7 +81,7 @@ function Invoke-KitsnodeInstalledSupervisor {
   if(-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($InstallRoot) -or -not [IO.Path]::IsPathFullyQualified($SettingsDirectory)){throw 'invalid_installed_launch'}
   $lockPath=Join-Path $InstallRoot '.install.lock'
   if($LaunchLockNonce){Assert-KitsnodeInstalledRegularPath $lockPath;$lock=[IO.File]::Open($lockPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite);$value=Get-Content -LiteralPath $lockPath -Raw|ConvertFrom-Json;if($value.nonce -cne $LaunchLockNonce -or $value.purpose -cne 'launch'){throw 'invalid_launch_lock'}}
-  else{$lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read);$ownsLock=$true}
+  else{$lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read);$ownsLock=$true;$record=[ordered]@{schemaVersion=1;pid=$PID;nonce=[Guid]::NewGuid().ToString('D');purpose='launch'};$bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress));$lock.Write($bytes,0,$bytes.Length);$lock.Flush($true)}
   $root=Open-KitsnodeInstalledVerifiedRelease -InstallRoot $InstallRoot -ExpectedSha256 $ExpectedSha256 -Handles $handles
   . (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
   $settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory

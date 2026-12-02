@@ -24,6 +24,7 @@ function Get-KitsnodeAutostartNode {
 function Invoke-KitsnodeAutostartPlan {
  param([string]$SettingsDirectory,[ValidateSet('preview','verify','spec')][string]$Action='preview',[string]$ManifestPath)
  $node=Get-KitsnodeAutostartNode;$info=[Diagnostics.ProcessStartInfo]::new($node);$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true
+ $info.StandardOutputEncoding=[Text.UTF8Encoding]::new($false);$info.StandardErrorEncoding=[Text.UTF8Encoding]::new($false)
  $info.ArgumentList.Add((Join-Path $PSScriptRoot 'autostart-plan.mjs'))
  foreach($name in @('NODE_OPTIONS','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED','ELECTRON_RUN_AS_NODE','KITS_AUTOBID_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')){$info.Environment.Remove($name)|Out-Null}
  $info.Environment['KITS_AUTOSTART_ACTION']=$Action;$info.Environment['KITS_AUTOSTART_SETTINGS']=$SettingsDirectory;$info.Environment['KITS_AUTOSTART_MANIFEST']=$ManifestPath;$info.Environment['KITS_AUTOSTART_PWSH']=(Get-Process -Id $PID).Path;$info.Environment['KITS_AUTOSTART_SID']=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value

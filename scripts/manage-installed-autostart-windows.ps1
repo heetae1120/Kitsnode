@@ -31,6 +31,7 @@ function Invoke-KitsnodeInstalledAutostartPlan {
  if($Action -eq 'spec'){return Get-KitsnodeInstalledAutostartStoredSpec -ManifestPath $ManifestPath}
  $node=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../runtime/node/node.exe'));if(-not(Test-Path -LiteralPath $node -PathType Leaf)){$node=Get-KitsnodeAutostartNode}
  $info=[Diagnostics.ProcessStartInfo]::new($node);$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.ArgumentList.Add((Join-Path $PSScriptRoot 'installed-autostart-plan.mjs'))
+ $info.StandardOutputEncoding=[Text.UTF8Encoding]::new($false);$info.StandardErrorEncoding=[Text.UTF8Encoding]::new($false)
  $info.Environment.Clear();foreach($key in @('SystemRoot','WINDIR','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','PATH')){if([Environment]::GetEnvironmentVariable($key)){$info.Environment[$key]=[Environment]::GetEnvironmentVariable($key)}}
  $info.Environment['KITS_INSTALLED_AUTOSTART_ACTION']=$Action;$info.Environment['KITS_INSTALLED_AUTOSTART_ROOT']=$InstallRoot;$info.Environment['KITS_INSTALLED_AUTOSTART_SETTINGS']=$SettingsDirectory;$info.Environment['KITS_INSTALLED_AUTOSTART_MANIFEST']=$ManifestPath;$info.Environment['KITS_INSTALLED_AUTOSTART_SID']=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
  $child=[Diagnostics.Process]::Start($info)

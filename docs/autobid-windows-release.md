@@ -2,6 +2,8 @@
 
 이 경로는 Windows x64 사용자별 설치를 위한 것이다. 프로그램 파일과 기존 `%LOCALAPPDATA%\KitsnodeAdmin` 설정·DPAPI 금고를 분리한다. 설치와 업데이트는 로그인, DB 마이그레이션, 관리자 활성화, 자동 시작 등록 또는 입찰을 수행하지 않는다. 실제 유니킴 테스트는 사용자 별도 지시를 기다린다.
 
+후속 개발의 현재 설치 검증 릴리스는 `windows-x64-QD9KVH`, SHA256 `ae8e8a59b46e52d5c05ddb8d0f5df44cd0f17992f0fed0bf87a182411b5a52c4`다. 설치된 자동 시작·설정 적용·잠금 복구·실제 Windows 업데이트/롤백 및 한글 CP949 보완은 [최신 검증 기록](autobid-windows-operations-verification.md)을 따른다. 아래 초기 배포 기록의 `AiUQ7e`는 이전 버전이다.
+
 ## 배포 구성
 
 릴리스는 `app/` 서버·운영 코드와 필요한 운영 의존성, `desktop/` 패키징된 Electron 앱, `runtime/node/`, `runtime/powershell/`, `release-manifest.json`으로 구성한다. 개발 의존성 전체나 작업 폴더를 통째로 복사하지 않는다. 설정, `.env`, 인증서·개인 키, DPAPI 금고, 과거 빌드와 시험 자료를 배포하지 않는다.
@@ -41,7 +43,7 @@ node scripts/windows-installed-launch.mjs --start --expected-sha256 "검토한 S
 
 프로그램 파일의 되돌리기는 DB 스키마 되돌리기를 의미하지 않는다. 새 버전의 DB 구조가 필요하면 기존의 별도 설치·준비 점검 절차를 거쳐야 한다. 실제 관리자 로그인, 네이버 위임 권한·API 응답, Windows 로그인·정전 후 복구 검증은 별도 단계다.
 
-## 2026-12-02 검증 기록
+## 2026-12-02 초기 배포 검증 기록
 
 최종 검증 릴리스는 `dist/releases/windows-x64-AiUQ7e`, 전체 SHA256은 `7b6c008fe49c1561a27becff7c778107c4a60109908abc903ef0d440dc377de1`이다. 파일 933개, 운영 의존성 23개, 목록 합계 714,591,617바이트다. SQL 15개는 현재 적용 원본과 바이트 단위로 일치했다. 배포 Node의 비활성 서버, 배포 PowerShell의 운영 모듈·C# 컴파일, 비연결 Electron 화면·메뉴 전환·종료를 검증했다. 배포 PowerShell로 합성 설치 감독기의 잠금 전달과 앱 종료 후 자식 정리도 확인했다.
 

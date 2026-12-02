@@ -28,6 +28,7 @@ function Invoke-KitsnodeExecutionGateManagement {
  param([string]$Directory,[string]$TargetAction='Enable',[switch]$ApplyChanges,[string]$ReviewedVersion,[string]$ReviewedDigest,[string]$ReviewedTime)
  $child=$null;$leases=[Collections.Generic.List[IO.FileStream]]::new();$started=$false;$info=$null;$settingsLease=$null
  try{
+  if($TargetAction -ieq 'Enable'){$TargetAction='Enable'}elseif($TargetAction -ieq 'Disable'){$TargetAction='Disable'}
   if($TargetAction -cnotin @('Enable','Disable') -or $ApplyChanges -and ($ReviewedVersion -cnotmatch '^(0|[1-9][0-9]{0,9})$' -or [bigint]$ReviewedVersion -gt 4294967295 -or $ReviewedDigest -cnotmatch '^[a-f0-9]{64}$' -or $ReviewedTime -cnotmatch '^(0|[1-9][0-9]{0,15})$')){throw 'invalid_review'}
   $settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $Directory -MaintenanceStop:($TargetAction -ceq 'Disable')
   $info=New-KitsnodeStandaloneProcessInfo -Directory $Directory
