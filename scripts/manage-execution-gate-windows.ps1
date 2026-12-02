@@ -2,6 +2,8 @@
 param([string]$SettingsDirectory=(Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'),[ValidateSet('Enable','Disable')][string]$Action='Enable',[switch]$Apply,[string]$GateVersion,[string]$ReviewDigest,[string]$ReviewedAtMs,[Alias('?')][switch]$Help)
 $ErrorActionPreference='Stop'
 if($Help){Write-Host 'manage-execution-gate-windows.cmd [-Action Enable|Disable] [-Apply -GateVersion <reviewed xmin> -ReviewDigest <digest> -ReviewedAtMs <timestamp>]';Write-Host 'Default read-only preview. Gate only; never changes rules, approvals, settings or credentials.';return}
+# Shared provisioning binds its own Apply parameter in this scope.
+$gateApplyRequested=[bool]$Apply
 . (Join-Path $PSScriptRoot 'provision-admin-standalone-windows.ps1') -SettingsDirectory $SettingsDirectory
 . (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
 . (Join-Path $PSScriptRoot 'read-admin-worker-credential.ps1')
@@ -41,6 +43,7 @@ function Invoke-KitsnodeExecutionGateManagement {
    $runtime=Get-KitsnodeRuntimeCredential -SettingsDirectory $Directory -ProjectRef $settings.projectRef
    $worker=Get-KitsnodeWorkerCredential -SettingsDirectory $Directory -ProjectRef $settings.projectRef
    $info.Environment['KITS_ADMIN_RUNTIME_OPERATION_ID']=$runtime.operationId;$info.Environment['KITS_ADMIN_WORKER_OPERATION_ID']=$worker.operationId
+   $info.Environment['KITS_AUTOBID_WORKER_DATABASE_URL']=[Net.NetworkCredential]::new('', $worker.databaseUrl).Password
   }
   $info.ArgumentList.Clear();$info.ArgumentList.Add((Join-Path $PSScriptRoot 'manage-execution-gate.mjs'))
   $info.Environment['KITS_ADMIN_GATE_MANAGEMENT']='reviewed_gate';$info.Environment['KITS_ADMIN_GATE_ACTION']=$TargetAction.ToLowerInvariant()
@@ -49,7 +52,7 @@ function Invoke-KitsnodeExecutionGateManagement {
 using System.IO;using System.Text;using System.Threading.Tasks;
 public static class KitsnodeExecutionGateCapture { public static async Task<string> ReadAsync(StreamReader reader,int limit){var result=new StringBuilder();var buffer=new char[4096];bool overflow=false;int n;while((n=await reader.ReadAsync(buffer,0,buffer.Length).ConfigureAwait(false))>0){if(!overflow&&n<=limit-result.Length)result.Append(buffer,0,n);else overflow=true;}return overflow?null:result.ToString();} }
 '@}
-  $child=[Diagnostics.Process]::Start($info);$started=$true;$info.Environment.Remove('KITS_AUTOBID_DATABASE_URL')|Out-Null
+  $child=[Diagnostics.Process]::Start($info);$started=$true;foreach($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_AUTOBID_WORKER_DATABASE_URL')){$info.Environment.Remove($secretName)|Out-Null}
   $stdout=[KitsnodeExecutionGateCapture]::ReadAsync($child.StandardOutput,16384);$stderr=[KitsnodeExecutionGateCapture]::ReadAsync($child.StandardError,0)
   if(-not $child.WaitForExit(45000)){$child.Kill();throw 'gate_timeout'}
   if(-not [Threading.Tasks.Task]::WhenAll([Threading.Tasks.Task[]]@($stdout,$stderr)).Wait(5000)){throw 'gate_timeout'}
@@ -57,8 +60,8 @@ public static class KitsnodeExecutionGateCapture { public static async Task<stri
   $report=ConvertTo-KitsnodeExecutionGateReport -Value $value -ChildExitCode $child.ExitCode -TargetAction $TargetAction -ApplyChanges:$ApplyChanges
   Write-Output ($report|ConvertTo-Json -Depth 4 -Compress);return $(if($report.ok){0}else{1})
  }catch{Write-Output $(if($started -and $ApplyChanges){'{"ok":false,"phase":"gate_commit_pending","code":"gate_commit_unconfirmed"}'}else{'{"ok":false,"phase":"failed","code":"gate_management_failed"}'});return 1}
- finally{if($null -ne $info){$info.Environment.Remove('KITS_AUTOBID_DATABASE_URL')|Out-Null};if($null -ne $child){if(-not $child.HasExited){$child.Kill()};$child.Dispose()};foreach($lease in $leases){$lease.Dispose()};Close-KitsnodePublicSettingsLease $settingsLease}
+ finally{if($null -ne $info){foreach($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_AUTOBID_WORKER_DATABASE_URL')){$info.Environment.Remove($secretName)|Out-Null}};if($null -ne $child){if(-not $child.HasExited){$child.Kill()};$child.Dispose()};foreach($lease in $leases){$lease.Dispose()};Close-KitsnodePublicSettingsLease $settingsLease}
 }
 if($MyInvocation.InvocationName -ne '.'){
- $items=@(Invoke-KitsnodeExecutionGateManagement -Directory $SettingsDirectory -TargetAction $Action -ApplyChanges:$Apply -ReviewedVersion $GateVersion -ReviewedDigest $ReviewDigest -ReviewedTime $ReviewedAtMs);$exitCode=$items[-1];foreach($item in $items[0..($items.Count-2)]){Write-Output $item};exit $exitCode
+ $items=@(Invoke-KitsnodeExecutionGateManagement -Directory $SettingsDirectory -TargetAction $Action -ApplyChanges:$gateApplyRequested -ReviewedVersion $GateVersion -ReviewedDigest $ReviewDigest -ReviewedTime $ReviewedAtMs);$exitCode=$items[-1];foreach($item in $items[0..($items.Count-2)]){Write-Output $item};exit $exitCode
 }

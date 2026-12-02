@@ -5,6 +5,7 @@ import pg from 'pg';
 import {readAdminServerConfig} from '../keyword-api/admin-server.mjs';
 import {createAdminDatabasePoolConfig} from '../keyword-api/src/autobid-database-pool-config.mjs';
 import {inspectExecutionWorkerReadiness} from '../keyword-api/src/autobid-worker-readiness.mjs';
+import {readExecutionWorkerConfig} from '../keyword-api/src/autobid-worker-server.mjs';
 import {readStandaloneSourceManifest} from './provision-admin-standalone.mjs';
 import {readPerformanceHistorySource,inspectPerformanceHistoryInstallation} from './install-performance-history.mjs';
 import {readCleanupSource,inspectCronEngine,inspectPerformanceCleanupInstallation} from './configure-performance-history-cleanup.mjs';
@@ -32,11 +33,17 @@ function sourceDigest(sources){
  if(addons.some(item=>typeof item?.source!=='string'||typeof item.sql!=='string'||!item.sql.trim()||Buffer.byteLength(item.sql)>1048576))throw Error('invalid_source');
  return sha(JSON.stringify([...sources.manifest.map(x=>[x.source,x.sha256]),...addons.map(x=>[x.source,sha(x.sql)])]));
 }
-// This uses the existing worker checker with an owner-controlled local role
-// switch, never a worker password, RPC invocation or scheduler construction.
+// Programmatic owner-pool checker retained for isolated tests and callers with
+// explicit SET permission. The CLI uses an independent worker login below;
+// neither checker invokes a worker RPC or constructs a scheduler.
 async function inspectWorker(pool,operationId){
  return inspectExecutionWorkerReadiness({operationId,pool:{connect:async()=>{
-  const db=await pool.connect();return {query:async(...args)=>{const result=await db.query(...args);if(args[0]==='BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')await db.query('SET LOCAL ROLE kitsnode_autobid_worker');return result;},release:db.release.bind(db)};
+  const db=await pool.connect();let roleFailure;
+  return {query:async(...args)=>{
+   const result=await db.query(...args);
+   if(args[0]==='BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')try{await db.query('SET LOCAL ROLE kitsnode_autobid_worker');}catch(error){roleFailure=error;try{await db.query('ROLLBACK');}catch{}throw error;}
+   return result;
+  },release:error=>db.release(roleFailure??error)};
  }}});
 }
 async function inspectPrerequisites(db,{sources,trustedAdminActorId,runtimeOperationId,workerOperationId,lock,probeCron}){
@@ -110,19 +117,27 @@ export async function manageExecutionGate({pool,trustedAdminActorId,runtimeOpera
 
 export async function runExecutionGateManagement({env=process.env,createPool=options=>new pg.Pool(options),manage=manageExecutionGate}={}){
  if(env.KITS_ADMIN_GATE_MANAGEMENT!=='reviewed_gate')return {...failure(),phase:'disabled',code:'gate_management_disabled'};
- let pool,attempted=false;
+ let pool,workerPool,attempted=false;
  try{
   const action=env.KITS_ADMIN_GATE_ACTION??'enable',apply=env.KITS_ADMIN_GATE_APPLY==='reviewed_change';
   if(!['enable','disable'].includes(action)||env.KITS_ADMIN_GATE_APPLY!==undefined&&!apply)throw Error('invalid_configuration');
   const config=readAdminServerConfig({...env,KITS_ADMIN_SERVER_ENABLED:'configuration_only'}),url=new URL(config.databaseUrl);
   if(!['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&url.hostname!==`db.${config.trustedProjectRef}.supabase.co`&&!(url.hostname.endsWith('.pooler.supabase.com')&&decodeURIComponent(url.username).endsWith(`.${config.trustedProjectRef}`)))throw Error('invalid_configuration');
   url.searchParams.delete('options');url.searchParams.delete('application_name');
+  let checkWorker;
+  if(action==='enable'){
+   // Authenticate the already-issued RPC-only worker independently. Hosted
+   // owners need not have SET ROLE membership; no permission fallback occurs.
+   const worker=readExecutionWorkerConfig({KITS_ADMIN_EXECUTION_WORKER:'approved_rules',KITS_AUTOBID_WORKER_DATABASE_URL:env.KITS_AUTOBID_WORKER_DATABASE_URL,KITS_ADMIN_WORKER_OPERATION_ID:env.KITS_ADMIN_WORKER_OPERATION_ID,KITS_ADMIN_WORKER_ESTIMATE_POLICY:'naver_average_position_bid_v1',KITS_ADMIN_EXECUTION_CONTROL:'reviewed_rules',KITS_ADMIN_DAILY_BUDGET:'reported_stop'},config);
+   workerPool=createPool({...createAdminDatabasePoolConfig({...config,databaseUrl:worker.databaseUrl},{readOnly:true}),max:1,idleTimeoutMillis:1000});
+   checkWorker=()=>inspectExecutionWorkerReadiness({pool:workerPool,operationId:worker.operationId});
+  }
   pool=createPool({...createAdminDatabasePoolConfig({...config,databaseUrl:url.href},{readOnly:!apply}),max:1,idleTimeoutMillis:1000});attempted=apply;
-  const value=await manage({pool,trustedAdminActorId:config.trustedAdminActorId,runtimeOperationId:env.KITS_ADMIN_RUNTIME_OPERATION_ID,workerOperationId:env.KITS_ADMIN_WORKER_OPERATION_ID,action,apply,expectedGateVersion:env.KITS_ADMIN_GATE_VERSION,approvedReviewDigest:env.KITS_ADMIN_GATE_DIGEST,reviewedAtMs:env.KITS_ADMIN_GATE_REVIEWED_AT===undefined?undefined:Number(env.KITS_ADMIN_GATE_REVIEWED_AT)});
+  const value=await manage({pool,trustedAdminActorId:config.trustedAdminActorId,runtimeOperationId:env.KITS_ADMIN_RUNTIME_OPERATION_ID,workerOperationId:env.KITS_ADMIN_WORKER_OPERATION_ID,...(checkWorker?{checkWorker}:{}),action,apply,expectedGateVersion:env.KITS_ADMIN_GATE_VERSION,approvedReviewDigest:env.KITS_ADMIN_GATE_DIGEST,reviewedAtMs:env.KITS_ADMIN_GATE_REVIEWED_AT===undefined?undefined:Number(env.KITS_ADMIN_GATE_REVIEWED_AT)});
   const phases=['preview','enabled','disabled','blocked','failed','gate_commit_pending'],phase=phases.includes(value?.phase)?value.phase:'failed';
   const checks=Object.fromEntries(executionGateCheckIds.map(id=>[id,value?.checks?.[id]===true]));
   const ok=value?.ok===true&&phase===(apply?(action==='enable'?'enabled':'disabled'):'preview')&&(action==='disable'?checks.owner_connection&&checks.gate_identity:Object.values(checks).every(Boolean))&&xid(value?.gateVersion)&&stamp(value?.reviewedAtMs)&&hash(value?.reviewDigest)&&typeof value?.gateEnabled==='boolean'&&(!apply||value.gateEnabled===(action==='enable'));
   return {ok,phase:!ok&&attempted&&['preview','enabled','disabled'].includes(phase)?'gate_commit_pending':phase,action,checks,gateEnabled:typeof value?.gateEnabled==='boolean'?value.gateEnabled:null,gateVersion:xid(value?.gateVersion)?value.gateVersion:null,reviewedAtMs:stamp(value?.reviewedAtMs)?value.reviewedAtMs:null,reviewDigest:hash(value?.reviewDigest)?value.reviewDigest:null,...(!ok?{code:['invalid_configuration','owner_connection_required','gate_review_expired','gate_review_mismatch','gate_prerequisites_missing','gate_commit_unconfirmed'].includes(value?.code)?value.code:'gate_management_failed'}:{})};
- }catch{return {...failure(),phase:attempted?'gate_commit_pending':'failed',code:attempted?'gate_commit_unconfirmed':'gate_management_failed'};}finally{try{await pool?.end();}catch{}}
+ }catch{return {...failure(),phase:attempted?'gate_commit_pending':'failed',code:attempted?'gate_commit_unconfirmed':'gate_management_failed'};}finally{try{await pool?.end();}catch{}try{await workerPool?.end();}catch{}}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){const result=await runExecutionGateManagement();console.log(JSON.stringify(result));process.exitCode=result.ok||result.phase==='disabled'?0:1;}
