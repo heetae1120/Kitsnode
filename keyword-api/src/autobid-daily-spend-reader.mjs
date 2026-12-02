@@ -59,7 +59,7 @@ export function createAutobidDailySpendReader({enabled=false,apiKey,secretKey,cu
   const targetId=input.targetId;let started;try{started=now();}catch{return Promise.resolve(unavailable('invalid_clock'));}if(!stamp(started))return Promise.resolve(unavailable('invalid_clock'));
   const date=day(started);
   return bounded({signal:input.signal,timeoutMs},async signal=>{
-   const url=new URL('https://api.searchad.naver.com/stats');url.searchParams.set('ids',targetId);url.searchParams.set('fields',JSON.stringify(['salesAmt']));url.searchParams.set('timeRange',JSON.stringify({since:date,until:date}));url.searchParams.set('timeIncrement','allDays');
+   const url=new URL('https://api.searchad.naver.com/stats');url.searchParams.set('ids',targetId);url.searchParams.set('fields',JSON.stringify(['impCnt','clkCnt','salesAmt']));url.searchParams.set('timeRange',JSON.stringify({since:date,until:date}));url.searchParams.set('timeIncrement','allDays');
    const response=await get(url,customerId,signal);if(!response.ok)return unavailable(response.reason);
    const body=response.body,observed=now();if(!stamp(observed)||observed<started)return unavailable('invalid_clock');if(day(observed)!==date)return unavailable('day_changed');
    if(!body||typeof body!=='object'||Array.isArray(body)||!Array.isArray(body.data)||body.data.length>1)return unavailable('invalid_response');

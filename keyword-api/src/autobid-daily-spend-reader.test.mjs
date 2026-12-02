@@ -26,7 +26,7 @@ test('one signed current KST-day summary reads VAT-inclusive reported spend with
  const result=await value.readToday({targetId});assert.equal(result.status,'observed');
  assert.equal(seen.url.href.startsWith('https://api.searchad.naver.com/stats?'),true);assert.equal(seen.options.method,'GET');assert.equal(seen.options.redirect,'error');
  assert.equal(seen.options.headers['X-Customer'],'202');assert.equal(seen.options.headers['X-Signature'],createHmac('sha256',credentials.secretKey).update(`${NOW}.GET./stats`).digest('base64'));
- assert.deepEqual(JSON.parse(seen.url.searchParams.get('timeRange')),{since:'2026-12-02',until:'2026-12-02'});assert.deepEqual(JSON.parse(seen.url.searchParams.get('fields')),['salesAmt']);assert.equal(seen.url.searchParams.get('timeIncrement'),'allDays');assert.equal(seen.url.searchParams.has('breakdown'),false);
+ assert.deepEqual(JSON.parse(seen.url.searchParams.get('timeRange')),{since:'2026-12-02',until:'2026-12-02'});assert.deepEqual(JSON.parse(seen.url.searchParams.get('fields')),['impCnt','clkCnt','salesAmt']);assert.equal(seen.url.searchParams.get('timeIncrement'),'allDays');assert.equal(seen.url.searchParams.has('breakdown'),false);
  assert.deepEqual(result,{status:'observed',source:'naver_searchad_daily_reported',basis:'reported_cumulative',coverage:'unverified',binding:{customerId:'202',targetId,date:'2026-12-02'},spendWon:110,observedAtMs:NOW,currency:'KRW',vatIncluded:true,dataThroughMs:null,budgetEligible:false,mayBeDelayed:true,sourceTimes:{compTm:'202612021200',cycleBaseTm:'202612021100'}});
  assert.equal(Object.isFrozen(result),true);assert.equal(Object.isFrozen(result.binding),true);assert.equal(JSON.stringify(result).includes('PRIVATE'),false);
 });
@@ -35,6 +35,17 @@ test('missing rows and spend stay unknown while an explicit reported zero remain
  for(const salesAmt of [undefined,null])assert.equal((await reader({data:[{id:targetId,salesAmt}]}).readToday({targetId})).reason,'spend_missing');
  const zero=await reader(stats(0)).readToday({targetId});assert.equal(zero.status,'observed');assert.equal(zero.spendWon,0);assert.equal(zero.coverage,'unverified');
  const keyword=await reader({data:[{id:'nkw-budget',salesAmt:3}]}).readToday({targetId:'nkw-budget'});assert.equal(keyword.status,'observed');
+});
+
+test('requests impressions and clicks with cost so an explicit zero-cost report is not omitted by a cost-only response',async()=>{
+ let calls=0;
+ const daily=reader(null,{fetcher:async(url,options)=>{
+  calls++;assert.equal(options.method,'GET');assert.equal(url.searchParams.get('ids'),targetId);assert.equal(options.headers['X-Customer'],'202');
+  const fields=JSON.parse(url.searchParams.get('fields'));
+  return Response.json(fields.length===1&&fields[0]==='salesAmt'?{data:[]}:{data:[{id:targetId,impCnt:10,clkCnt:0,salesAmt:0}]});
+ }});
+ const zero=await daily.readToday({targetId});assert.equal(calls,1);assert.equal(zero.status,'observed');assert.equal(zero.spendWon,0);assert.equal(zero.coverage,'unverified');assert.equal(zero.dataThroughMs,null);
+ const missing=await reader({data:[{id:targetId,impCnt:10,clkCnt:1}]}).readToday({targetId});assert.deepEqual(missing,{status:'unavailable',reason:'spend_missing'});
 });
 test('foreign customer/target/day and unsafe costs are rejected before any evidence is returned',async()=>{
  const bodies=[{...stats(),customerId:'203'},{data:[{id:'nad-other',salesAmt:2}]},{data:[{id:targetId,customerId:203,salesAmt:2}]},{data:[{id:targetId,dateStart:'2026-12-01',salesAmt:2}]},{...stats(),summary:{dateEnd:'2026-12-01'}},{...stats(),summary:[]},...[-1,1.5,'110',Number.MAX_SAFE_INTEGER+1].map(cost=>stats(cost)),{data:[{id:targetId,salesAmt:1},{id:targetId,salesAmt:2}]}];
