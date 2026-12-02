@@ -35,6 +35,12 @@ if ($hasDatabaseCaPath) {
 $processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = 'false'
 . (Join-Path $PSScriptRoot 'admin-performance-settings.ps1')
 Set-KitsnodePerformanceEnvironment -ProcessInfo $processInfo -Settings $settings
+if ($settings.executionWorkerEnabled -eq $true) {
+  . (Join-Path $PSScriptRoot 'read-admin-worker-credential.ps1')
+  $workerCredential=Get-KitsnodeWorkerCredential -SettingsDirectory $SettingsDirectory -ProjectRef $settings.projectRef
+  $processInfo.Environment['KITS_ADMIN_WORKER_OPERATION_ID']=$workerCredential.operationId
+  $processInfo.Environment['KITS_AUTOBID_WORKER_DATABASE_URL']=[Net.NetworkCredential]::new('', $workerCredential.databaseUrl).Password
+}
 $processInfo.Environment['KITS_ADMIN_RUNTIME_OPERATION_ID'] = $runtimeCredential.operationId
 $processInfo.Environment['KITS_AUTOBID_DATABASE_URL'] = [Net.NetworkCredential]::new('', $runtimeCredential.databaseUrl).Password
 foreach ($field in @{ naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKey = 'KITS_NAVER_OPERATOR_SECRET_KEY'; naverCustomerId = 'KITS_NAVER_OPERATOR_CUSTOMER_ID' }.GetEnumerator()) {
@@ -49,7 +55,7 @@ $serverProcess = $null
 try {
   $processInfo = New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory
   $serverProcess = [Diagnostics.Process]::Start($processInfo)
-  foreach ($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')) { $processInfo.Environment.Remove($secretName) | Out-Null }
+  foreach ($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_AUTOBID_WORKER_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')) { $processInfo.Environment.Remove($secretName) | Out-Null }
   $serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed.' }
 } catch {
   Write-Host 'Administrator server did not start. A verified active runtime credential and ready configuration are required. No secret values are displayed.'

@@ -82,7 +82,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
   async function budget(db,r,n,c) {
     if(!r.running)return {allowed:false,reason:r.stop_reason||'stopped'};
     const {e,valid}=await spendEvidence(db,r,n,c);
-    const reached=Number(r.daily_budget_won)===0||(valid&&Number(e.spend_won)>=Number(r.daily_budget_won));
+    const reached=r.stop_date===n.day||Number(r.daily_budget_won)===0||(valid&&Number(e.spend_won)>=Number(r.daily_budget_won));
     if(reached){
       const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason='daily_budget_reached',stop_day=$2,updated_at=clock_timestamp() WHERE id=$1 RETURNING control_version`,[r.id,n.day]);
       await db.query(`INSERT INTO ${S}.warnings(rule_id,control_version,day_kst,reason) VALUES($1,$2,$3,'daily_budget_reached') ON CONFLICT DO NOTHING`,[r.id,stopped.control_version,n.day]);
@@ -219,7 +219,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
         const x=await locked(db,ruleId,actor,'stop');if(!x)return null;
         const {rows:[old]}=await db.query(`SELECT * FROM ${S}.control_operations WHERE operation_id=$1`,[operationId]);
         if(old)return old.rule_id===ruleId&&old.actor_id===actor.id&&old.session_id===actor.sessionId&&old.kind==='stop'&&!x.r.running&&Number(x.r.control_version)===old.result.controlVersion?old.result:null;
-        const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason=CASE WHEN stop_reason='daily_budget_reached' AND stop_day=(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date THEN stop_reason ELSE 'admin_stopped' END WHERE id=$1 RETURNING control_version`,[ruleId]);
+        const {rows:[stopped]}=await db.query(`UPDATE ${S}.rules SET running=false,control_version=control_version+1,stop_reason=CASE WHEN stop_day=(clock_timestamp() AT TIME ZONE 'Asia/Seoul')::date THEN 'daily_budget_reached' ELSE 'admin_stopped' END WHERE id=$1 RETURNING control_version`,[ruleId]);
         const {rows:[flight]}=await db.query(`SELECT EXISTS(SELECT FROM ${S}.attempts WHERE rule_id=$1 AND state IN('sending','consumed','unconfirmed')) AS value`,[ruleId]);
         const result={stopped:true,inFlight:flight.value,controlVersion:Number(stopped.control_version)};
         await db.query(`INSERT INTO ${S}.control_operations(operation_id,rule_id,actor_id,session_id,kind,payload,result) VALUES($1,$2,$3,$4,'stop','{}'::jsonb,$5::jsonb)`,[operationId,ruleId,actor.id,actor.sessionId,JSON.stringify(result)]);
@@ -263,7 +263,7 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
         const x=await locked(db,ruleId,actor,'write');if(!x)return null;const {r,c}=x,n=await clock(db);
         const {rows:[old]}=await db.query(`SELECT * FROM ${S}.control_operations WHERE operation_id=$1`,[operationId]);
         if(old)return old.rule_id===ruleId&&old.actor_id===actor.id&&old.session_id===actor.sessionId&&old.kind==='start'&&isDeepStrictEqual(old.payload,payload)&&r.running&&Number(r.control_version)===old.result.controlVersion&&x.authority!==null&&String(r.admin_registry_version)===x.authority&&identity(r,c,n)&&await targetCurrent(db,r,c,n)&&await approvalCurrent(db,r,n)?old.result:null;
-        if(r.running||Number(r.rule_version)!==expectedRuleVersion||Number(r.control_version)!==expectedControlVersion||!r.single_writer_agreement||x.authority===null||String(r.admin_registry_version)!==x.authority||!identity(r,c,n)||!await targetCurrent(db,r,c,n)||!await approvalCurrent(db,r,n)||(r.stop_reason==='daily_budget_reached'&&r.stop_date===n.day))return null;
+        if(r.running||Number(r.rule_version)!==expectedRuleVersion||Number(r.control_version)!==expectedControlVersion||!r.single_writer_agreement||x.authority===null||String(r.admin_registry_version)!==x.authority||!identity(r,c,n)||!await targetCurrent(db,r,c,n)||!await approvalCurrent(db,r,n)||r.stop_date===n.day)return null;
         const {e,valid}=await spendEvidence(db,r,n,c);
         if(!valid||reviewedSpend.date!==e.date||reviewedSpend.spendWon!==Number(e.spend_won)||Number(e.spend_won)>=Number(r.daily_budget_won)
           ||(reportedBudgetEnabled?reviewedSpend.basis!=='reported_cumulative'||reviewedSpend.observedAtMs!==Number(e.observed_at_ms):reviewedSpend.dataThroughMs!==Number(e.data_through_ms)))return null;

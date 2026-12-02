@@ -2,9 +2,9 @@ import {createServer} from 'node:http';
 import {createServer as createHttpsServer} from 'node:https';
 /** Loopback-only HTTP adapter for an explicit HTTPS reverse proxy. Never
  * starts a listener at import time or trusts a Host header to select a target. */
-export function createAutobidNodeServer({handle,publicOrigin,tls,healthEnabled=false}={}) {
+export function createAutobidNodeServer({handle,publicOrigin,tls,healthEnabled=false,executionEnabled=false,healthCheck=()=>true}={}) {
   let u;try{u=new URL(publicOrigin);}catch{throw TypeError('invalid_configuration');}
-  if(typeof handle!=='function'||typeof healthEnabled!=='boolean'||u.protocol!=='https:'||u.origin!==publicOrigin||u.username||u.password)throw TypeError('invalid_configuration');
+  if(typeof handle!=='function'||typeof healthEnabled!=='boolean'||typeof executionEnabled!=='boolean'||typeof healthCheck!=='function'||u.protocol!=='https:'||u.origin!==publicOrigin||u.username||u.password)throw TypeError('invalid_configuration');
   if(tls!==undefined&&(!tls||typeof tls!=='object'||Array.isArray(tls)||Object.keys(tls).length!==2||!Object.hasOwn(tls,'cert')||!Object.hasOwn(tls,'key')||!['cert','key'].every(key=>typeof tls[key]==='string'&&tls[key].length>0)))throw TypeError('invalid_configuration');
   const listener=async(req,res)=>{
     const controller=new AbortController();
@@ -14,8 +14,9 @@ export function createAutobidNodeServer({handle,publicOrigin,tls,healthEnabled=f
     try {
       if(healthEnabled&&req.method==='GET'&&req.url==='/internal/admin-health'){
         if(req.headers['transfer-encoding']!==undefined||req.headers['content-length']!==undefined&&req.headers['content-length']!=='0'){reply(400);return;}
+        if(healthCheck()!==true){reply(503);return;}
         res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});
-        res.end('{"ok":true,"mode":"configuration_only","executionEnabled":false}');return;
+        res.end(JSON.stringify({ok:true,mode:'configuration_only',executionEnabled}));return;
       }
       if(!['POST','OPTIONS'].includes(req.method)){reply(405);return;}
       if(typeof req.url!=='string'||!req.url.startsWith('/')||req.url.startsWith('//')){reply(404);return;}

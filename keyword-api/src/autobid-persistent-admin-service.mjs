@@ -1,3 +1,4 @@
+import {createAutobidExecutionHostHttp} from './autobid-execution-host-http.mjs';
 import {createAutobidRulePreparationStore} from './autobid-rule-preparation-store.mjs';
 import {createAutobidRulePreparationHttp} from './autobid-rule-preparation-http.mjs';
 import {createAutobidRulePreparationReader} from './autobid-rule-preparation-reader.mjs';
@@ -28,10 +29,10 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
  * Every HTTP request owns its session context; concurrent calls cannot replace
  * the actor used to resolve a catalog binding. */
 export function createAutobidPersistentAdminService({enabled=false,pool,authClient,origin,
-  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false,dailyBudgetEnabled=false,executionControlEnabled=false,rulePreparationEnabled=false}={}) {
+  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false,dailyBudgetEnabled=false,executionControlEnabled=false,rulePreparationEnabled=false,getExecutionHostStatus=()=>({enabled:false,state:'disabled'})}={}) {
   if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
   if(typeof rulePreparationEnabled!=='boolean'||rulePreparationEnabled&&!executionControlEnabled||typeof executionControlEnabled!=='boolean'||executionControlEnabled&&!dailyBudgetEnabled||typeof dailyBudgetEnabled!=='boolean'||dailyBudgetEnabled&&!performanceCollectionEnabled||typeof performanceCollectionEnabled!=='boolean'||performanceCollectionEnabled&&!performanceHistoryEnabled||typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
-    ||![getOperatorCredentials,fetcher,now].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
+    ||![getOperatorCredentials,fetcher,now,getExecutionHostStatus].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
   const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId});
   const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
     (await pool.query('SELECT kitsnode_autobid_admin.session_active($1,$2,NULL) AS active',[userId,sessionId])).rows[0]?.active===true});
@@ -47,6 +48,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   };
   const verifyOperator=async id=>id.toLowerCase()===trustedAdminActorId.toLowerCase();
   const dependencies={enabled:true,origin,verifySession,verifyOperator,allowRequest:store.allowRequest};
+  const executionHost=createAutobidExecutionHostHttp({...dependencies,getStatus:getExecutionHostStatus,now});
   const requests=createAdvertiserRequestHttp({...dependencies,store:store.preferences});
   const drafts=createAutobidProductDraftHttp({...dependencies,store:store.productDrafts});
   const resolveTarget=input=>store.resolveReportTarget(input);
@@ -106,6 +108,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     if(target.pathname==='/api/admin/daily-budget')return budgetHttp(request);
     if(target.pathname==='/api/admin/rule-preparation')return rulePreparation(request);
     if(target.pathname==='/api/admin/execution-control')return executionControl(request);
+    if(target.pathname==='/api/admin/execution-host')return executionHost(request);
     if(['/api/admin/session','/api/admin/catalog'].includes(target.pathname)) {
       let actor;
       const verify=async token=>{const value=await verifySession(token);actor=value?{...value}:null;return value;};

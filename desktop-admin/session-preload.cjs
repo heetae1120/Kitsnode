@@ -20,3 +20,5 @@ contextBridge.exposeInMainWorld('advertiserRequests',Object.freeze({
 }));
 
 contextBridge.exposeInMainWorld('rulePreparation',Object.freeze({prepare:input=>ipcRenderer.invoke('rule-preparation:prepare',input),save:input=>ipcRenderer.invoke('rule-preparation:save',input),approve:input=>ipcRenderer.invoke('rule-preparation:approve',input)}));
+
+contextBridge.exposeInMainWorld('executionHost',Object.freeze({status:()=>ipcRenderer.invoke('execution-host:status')}));

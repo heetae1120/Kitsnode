@@ -9,9 +9,9 @@ const failure=()=>Error('supervisor_health_unavailable');
  * Only a refused loopback connection proves absence; TLS/network/shape errors
  * remain failures, preventing a supervisor from treating uncertainty as free.
  */
-export function createLoopbackAdminHealthProbe({origin,certificatePath,certificateSha256,timeoutMs=3000,request=https.request}={}){
+export function createLoopbackAdminHealthProbe({origin,certificatePath,certificateSha256,timeoutMs=3000,request=https.request,expectedExecutionEnabled=false}={}){
  let target;try{target=new URL(origin);}catch{throw failure();}
- if(target.origin!==origin||target.protocol!=='https:'||!['localhost','127.0.0.1'].includes(target.hostname)||target.username||target.password||typeof certificatePath!=='string'||!path.isAbsolute(certificatePath)||typeof certificateSha256!=='string'||!/^[a-f0-9]{64}$/.test(certificateSha256)||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000||typeof request!=='function')throw failure();
+ if(target.origin!==origin||target.protocol!=='https:'||!['localhost','127.0.0.1'].includes(target.hostname)||target.username||target.password||typeof certificatePath!=='string'||!path.isAbsolute(certificatePath)||typeof certificateSha256!=='string'||!/^[a-f0-9]{64}$/.test(certificateSha256)||!Number.isSafeInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000||typeof request!=='function'||typeof expectedExecutionEnabled!=='boolean')throw failure();
  return async({signal}={})=>{
   let ca;
   try{
@@ -27,7 +27,7 @@ export function createLoopbackAdminHealthProbe({origin,certificatePath,certifica
      ...(target.hostname==='localhost'?{lookup:(_host,options,callback)=>options?.all?callback(null,[{address:'127.0.0.1',family:4}]):callback(null,'127.0.0.1',4)}:{})},response=>{
       if(response.statusCode!==200||!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(response.headers['content-type']||'')){response.resume();finish(true);return;}
       let body='';response.on('data',chunk=>{if(done)return;body+=chunk.toString('utf8');if(Buffer.byteLength(body)>1024){response.destroy();finish(true);}});
-      response.on('error',()=>finish(true));response.on('end',()=>{if(done)return;try{const value=JSON.parse(body);if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==3||value.ok!==true||value.mode!=='configuration_only'||value.executionEnabled!==false)throw failure();finish(false,{ok:true,mode:'configuration_only',executionEnabled:false});}catch{finish(true);}});
+      response.on('error',()=>finish(true));response.on('end',()=>{if(done)return;try{const value=JSON.parse(body);if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==3||value.ok!==true||value.mode!=='configuration_only'||value.executionEnabled!==expectedExecutionEnabled)throw failure();finish(false,{ok:true,mode:'configuration_only',executionEnabled:expectedExecutionEnabled});}catch{finish(true);}});
      });
     child.on('error',error=>error?.code==='ECONNREFUSED'?finish(false,{status:'absent'}):finish(true));
     child.setTimeout(timeoutMs,()=>{child.destroy();finish(true);});child.end();

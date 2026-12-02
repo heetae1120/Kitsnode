@@ -18,6 +18,7 @@ test('actual pinned loopback TLS probe sends only exact credential-free GET and 
  const probe=createLoopbackAdminHealthProbe({origin,certificatePath:cert.certificatePath,certificateSha256:cert.fingerprint});assert.deepEqual(await probe(),{ok:true,mode:'configuration_only',executionEnabled:false});
  for(mode of ['unsafe','extra'])await assert.rejects(probe(),error=>error.message==='supervisor_health_unavailable');assert.equal(requests,3);
  const wrong=createLoopbackAdminHealthProbe({origin,certificatePath:cert.certificatePath,certificateSha256:'a'.repeat(64)});await assert.rejects(wrong(),/supervisor_health_unavailable/);assert.equal(requests,3);
+ mode='unsafe';const workerProbe=createLoopbackAdminHealthProbe({origin,certificatePath:cert.certificatePath,certificateSha256:cert.fingerprint,expectedExecutionEnabled:true});assert.deepEqual(await workerProbe(),{ok:true,mode:'configuration_only',executionEnabled:true});await assert.rejects(probe(),/supervisor_health_unavailable/);mode='valid';await assert.rejects(workerProbe(),/supervisor_health_unavailable/);
  await new Promise(resolve=>server.close(resolve));assert.deepEqual(await probe(),{status:'absent'});
 });
 test('a pinned certificate for the wrong hostname is rejected before any health request',{skip:process.platform!=='win32',timeout:15000},async t=>{

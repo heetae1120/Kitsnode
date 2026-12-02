@@ -46,6 +46,7 @@ async function state(db,{sourceSha256,engine,lock=false}){
  AND EXISTS(SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('kitsnode_autobid_execution.rule_preparations_expiry') AND indisvalid AND indisready) AS ok`,[names])).rows[0]?.ok===true;
  const valid=exact&&shape&&r.schema_sha256===await fingerprint(db);return {valid,installed:valid};
 }
+export {state as inspectRulePreparationInstallation};
 export async function installRulePreparation({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSource=readRulePreparationSource,probeCron=inspectCronEngine}={}){
  let db,begun=false,committing=false,sourceSha256=null;const checks=empty(),result=(phase,code)=>({ok:['preview','applied','verified'].includes(phase),phase,checks,sourceSha256,...(code?{code}:{})});
  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||!uuid(runtimeOperationId)||typeof apply!=='boolean'||typeof loadSource!=='function'||typeof probeCron!=='function'||apply&&!hash(expectedSourceSha256))return result('failed','invalid_configuration');

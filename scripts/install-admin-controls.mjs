@@ -10,7 +10,7 @@ import {readPerformanceHistorySource,inspectPerformanceHistoryInstallation} from
 import {readCleanupSource,inspectCronEngine,inspectPerformanceCleanupInstallation} from './configure-performance-history-cleanup.mjs';
 import {readDailyBudgetSource,inspectDailyBudgetInstallation} from './install-daily-budget.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
-export const adminControlSources=Object.freeze(['supabase/migrations/20261201171741_autobid_execution_control.sql','supabase/migrations/20261201171840_autobid_exact_session_recovery.sql','supabase/migrations/20261201172800_autobid_execution_control_budget_latch.sql']);
+export const adminControlSources=Object.freeze(['supabase/migrations/20261201171741_autobid_execution_control.sql','supabase/migrations/20261201171840_autobid_exact_session_recovery.sql','supabase/migrations/20261201172800_autobid_execution_control_budget_latch.sql','supabase/migrations/20261202012206_autobid_independent_budget_day_latch.sql']);
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -39,13 +39,13 @@ async function fingerprint(db,names){
  if(receipt?.ok!==true)throw Error('invalid_controls_receipt');
  return sha(JSON.stringify({rows,receipt}));
 }
-async function inspect(db,{names,sourceSha256,previousSourceSha256,lock=false}){
+async function inspect(db,{names,sourceSha256,previousSourceSha256s=[],lock=false}){
  const presence=(await db.query("SELECT to_regclass('kitsnode_member_private.admin_controls_installation') IS NOT NULL AS receipt,(SELECT count(*)::int FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='kitsnode_autobid_admin' AND p.proname=ANY($1::text[])) AS functions",[names])).rows[0];
  if(!presence.receipt&&presence.functions===0)return {valid:true,installed:false};
  if(!presence.receipt||presence.functions!==names.length)return {valid:false,installed:false};
  const receipts=(await db.query('SELECT singleton,source_sha256,schema_sha256 FROM kitsnode_member_private.admin_controls_installation'+(lock?' FOR UPDATE':''))).rows;
- if(receipts.length!==1||receipts[0].singleton!==true||![sourceSha256,previousSourceSha256].includes(receipts[0].source_sha256))return {valid:false,installed:false};
- const valid=receipts[0].schema_sha256===await fingerprint(db,names);return {valid,installed:valid&&receipts[0].source_sha256===sourceSha256,upgrading:valid&&receipts[0].source_sha256!==sourceSha256};
+ if(receipts.length!==1||receipts[0].singleton!==true||![sourceSha256,...previousSourceSha256s].includes(receipts[0].source_sha256))return {valid:false,installed:false};
+ const valid=receipts[0].schema_sha256===await fingerprint(db,names);return {valid,installed:valid&&receipts[0].source_sha256===sourceSha256,upgrading:valid&&receipts[0].source_sha256!==sourceSha256,upgradeFromSha256:receipts[0].source_sha256};
 }
 export {inspect as inspectAdminControlInstallation};
 export async function installAdminControls({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSources=readAdminControlSources,probeCron=inspectCronEngine}={}){
@@ -54,9 +54,10 @@ export async function installAdminControls({pool,trustedAdminActorId,runtimeOper
  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||!uuid(runtimeOperationId)||typeof apply!=='boolean'||typeof loadSources!=='function'||typeof probeCron!=='function'||apply&&!hash(expectedSourceSha256))return result('failed','invalid_configuration');
  try{
   const [sources,history,cleanup,budget,manifest]=await Promise.all([loadSources(),readPerformanceHistorySource(),readCleanupSource(),readDailyBudgetSource(),readStandaloneSourceManifest()]);
-  if(!Array.isArray(sources)||![2,3].includes(sources.length)||sources.some((s,i)=>s.source!==adminControlSources[i]||typeof s.sql!=='string'||!s.sql.trim()||Buffer.byteLength(s.sql)>1048576))throw Error('invalid_source');
+  if(!Array.isArray(sources)||![2,3,4].includes(sources.length)||sources.some((s,i)=>s.source!==adminControlSources[i]||typeof s.sql!=='string'||!s.sql.trim()||Buffer.byteLength(s.sql)>1048576))throw Error('invalid_source');
   const names=namesFor(sources);sourceSha256=sha(JSON.stringify(sources.map(s=>[s.source,sha(s.sql)])));
-  const previousSourceSha256=sources.length===3?sha(JSON.stringify(sources.slice(0,2).map(s=>[s.source,sha(s.sql)]))):null;
+  const previousSources=Object.fromEntries(Array.from({length:sources.length-2},(_,i)=>i+2).map(count=>[sha(JSON.stringify(sources.slice(0,count).map(s=>[s.source,sha(s.sql)]))),count]));
+  const previousSourceSha256s=Object.keys(previousSources);
   if(apply&&expectedSourceSha256!==sourceSha256)return result('blocked','admin_controls_review_mismatch');
   db=await pool.connect();
   const check=async(lock=false)=>{
@@ -64,13 +65,13 @@ export async function installAdminControls({pool,trustedAdminActorId,runtimeOper
    checks.history_installation=base.installed&&Object.values(base.checks).every(Boolean);checks.administrator_disabled=base.checks.administrator_disabled;checks.execution_disabled=base.checks.execution_disabled;
    const engine=await probeCron(db),prior=await inspectPerformanceCleanupInstallation(db,{sourceSha256:sha(cleanup.sql),engine,lock}),daily=await inspectDailyBudgetInstallation(db,{sourceSha256:sha(budget.sql),engine,lock});
    checks.cleanup_installation=engine.installed&&engine.available&&engine.timezoneUTC&&prior.valid&&prior.installed;checks.budget_installation=daily.valid&&daily.installed;
-   const current=await inspect(db,{names,sourceSha256,previousSourceSha256,lock});checks.controls_state_valid=current.valid;return current;
+   const current=await inspect(db,{names,sourceSha256,previousSourceSha256s,lock});checks.controls_state_valid=current.valid;return current;
   };
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');begun=true;await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='15s'");let state=await check();await db.query('ROLLBACK');begun=false;
   if(!Object.values(checks).every(Boolean))return result('blocked','admin_controls_prerequisites_missing');if(state.installed)return result('verified');if(!apply)return result('preview');
   await db.query('BEGIN');begun=true;await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='15s'");await db.query("SELECT pg_advisory_xact_lock(hashtextextended('kitsnode-runtime-credentials-v1',0))");
   state=await check(true);if(!Object.values(checks).every(Boolean))return result('blocked','admin_controls_prerequisites_missing');if(state.installed)return result('verified');
-  for(const source of state.upgrading?sources.slice(2):sources)await db.query(source.sql);
+  for(const source of state.upgrading?sources.slice(previousSources[state.upgradeFromSha256]):sources)await db.query(source.sql);
   if(!state.upgrading)await db.query("CREATE TABLE kitsnode_member_private.admin_controls_installation(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[a-f0-9]{64}$'),schema_sha256 text NOT NULL CHECK(schema_sha256 ~ '^[a-f0-9]{64}$'),installed_at timestamptz NOT NULL DEFAULT clock_timestamp()); ALTER TABLE kitsnode_member_private.admin_controls_installation ENABLE ROW LEVEL SECURITY; REVOKE ALL ON kitsnode_member_private.admin_controls_installation FROM PUBLIC,anon,authenticated,service_role,kitsnode_autobid_config_server;");
   const digest=await fingerprint(db,names);await db.query(state.upgrading?'UPDATE kitsnode_member_private.admin_controls_installation SET source_sha256=$1,schema_sha256=$2 WHERE singleton':'INSERT INTO kitsnode_member_private.admin_controls_installation(singleton,source_sha256,schema_sha256) VALUES(true,$1,$2)',[sourceSha256,digest]);
   state=await check(true);if(!state.installed||!Object.values(checks).every(Boolean))throw Error('verification_failed');

@@ -1,5 +1,5 @@
 import {readFile} from 'node:fs/promises';
-const files=['20261201171741_autobid_execution_control.sql','20261201171840_autobid_exact_session_recovery.sql','20261201172800_autobid_execution_control_budget_latch.sql'];
+const files=['20261201171741_autobid_execution_control.sql','20261201171840_autobid_exact_session_recovery.sql','20261201172800_autobid_execution_control_budget_latch.sql','20261202012206_autobid_independent_budget_day_latch.sql'];
 const normalize=x=>typeof x==='string'?x.replaceAll('\r\n','\n').trim():null;
 export async function inspectAdminControlsReadiness({pool}={}){
  const checks={read_only:false,role:false,helpers:false,execution_private:false};let db,begun=false;

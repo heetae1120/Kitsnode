@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {AdminLogin} from './admin-login';
+import {ConnectedExecutionHost} from './connected-execution-host';
 import {DesktopRequestRoot} from './desktop-request-root';
 import {ConnectedProductWorkspace} from './connected-product-workspace';
 
@@ -19,7 +20,7 @@ function accountsFrom(value:unknown,identity:Identity):Account[]|null {
 
 /** Configured desktop composition. Session/account changes unmount previous
  * drafts immediately; stale asynchronous lists never revive another session. */
-export function ConnectedAdminDesktop({session,accounts,requests,requestHost,productHost,catalog,drafts,performanceReports,dailyBudgets,executionControls,rulePreparation}:{session:Session;accounts:{list:()=>Promise<unknown>};requests:Requests;requestHost:Element;productHost?:Element;catalog?:Parameters<typeof ConnectedProductWorkspace>[0]['catalog'];drafts?:Parameters<typeof ConnectedProductWorkspace>[0]['drafts'];performanceReports?:Parameters<typeof ConnectedProductWorkspace>[0]['performanceReports'];dailyBudgets?:Parameters<typeof ConnectedProductWorkspace>[0]['dailyBudgets'];executionControls?:Parameters<typeof ConnectedProductWorkspace>[0]['executionControls'];rulePreparation?:Parameters<typeof ConnectedProductWorkspace>[0]['rulePreparation']}) {
+export function ConnectedAdminDesktop({session,accounts,requests,requestHost,productHost,catalog,drafts,performanceReports,dailyBudgets,executionControls,rulePreparation,executionHost}:{session:Session;accounts:{list:()=>Promise<unknown>};requests:Requests;requestHost:Element;productHost?:Element;catalog?:Parameters<typeof ConnectedProductWorkspace>[0]['catalog'];drafts?:Parameters<typeof ConnectedProductWorkspace>[0]['drafts'];performanceReports?:Parameters<typeof ConnectedProductWorkspace>[0]['performanceReports'];dailyBudgets?:Parameters<typeof ConnectedProductWorkspace>[0]['dailyBudgets'];executionControls?:Parameters<typeof ConnectedProductWorkspace>[0]['executionControls'];rulePreparation?:Parameters<typeof ConnectedProductWorkspace>[0]['rulePreparation'];executionHost?:Parameters<typeof ConnectedExecutionHost>[0]['host']}) {
  const [identity,setIdentity]=useState<Identity|null>(null),[refresh,setRefresh]=useState(0),[loginEpoch,setLoginEpoch]=useState(0);
  const [listed,setListed]=useState<{key:string;items:Account[]|null}|null>(null);
  const onSession=useCallback((value:Identity|null)=>{setIdentity(previous=>previous?.actorId===value?.actorId&&previous?.sessionId===value?.sessionId?previous:value);if(value===null)setListed(null);},[]);
@@ -45,5 +46,5 @@ export function ConnectedAdminDesktop({session,accounts,requests,requestHost,pro
     :currentList.items.length===0?<p role="status">이용 가능한 위임 광고계정이 없습니다.</p>
     :<DesktopRequestRoot key={identityKey} enabled identity={identity} accounts={currentList.items} session={session} requests={requests}/>}</>;
  const productWorkspace=identity&&currentList?.items&&catalog&&drafts?<ConnectedProductWorkspace key={identityKey} identity={identity} accounts={currentList.items} session={session} catalog={catalog} drafts={drafts} requests={requests} performanceReports={performanceReports} dailyBudgets={dailyBudgets} executionControls={executionControls} rulePreparation={rulePreparation}/>:<p role="status">관리자로 로그인하고 위임된 광고계정을 확인해 주세요.</p>;
- return <><AdminLogin key={loginEpoch} enabled session={session} onSession={onSession}/>{createPortal(workspace,requestHost)}{productHost?createPortal(productWorkspace,productHost):null}</>;
+ return <><AdminLogin key={loginEpoch} enabled session={session} onSession={onSession}/>{identity&&executionHost?<ConnectedExecutionHost key={identityKey} identity={identity} session={session} host={executionHost}/>:null}{createPortal(workspace,requestHost)}{productHost?createPortal(productWorkspace,productHost):null}</>;
 }

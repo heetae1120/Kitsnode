@@ -11,7 +11,7 @@ const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}
 export function createAutobidPersistentServerRuntime({enabled=false,pool,trustedAdminActorId,
   resolveActor,getOperatorCredentials,fetcher,read,estimate,verifyEstimateBasis,
   verifyFinalBidLimit,refreshTargetProofs,now=Date.now,setTimer=setTimeout,
-  clearTimer=clearTimeout,newId,pageSize=100,maxRules=1000,maxLatenessMs=60000,reportedBudgetEnabled=false}={}) {
+  clearTimer=clearTimeout,newId,pageSize=100,maxRules=1000,maxLatenessMs=60000,reportedBudgetEnabled=false,estimateDeviceBindingPolicy='provider_echo'}={}) {
   if(enabled!==true){
     // Keep authenticated persistent stopping available when a stop store can
     // be constructed. Construction opens no pool connection or transport.
@@ -30,7 +30,7 @@ export function createAutobidPersistentServerRuntime({enabled=false,pool,trusted
   }};
   return createAutobidServerRuntime({enabled:true,executionStore:store,discoveryStore:discovery,
     observe:store.observe,verifyBudget:store.verifyBudget,verifyAuthority:store.verifyAuthority,
-    read,estimate,verifyEstimateBasis,verifyFinalBidLimit,now,setTimer,clearTimer,newId,pageSize,maxRules,maxLatenessMs,
+    read,estimate,verifyEstimateBasis,verifyFinalBidLimit,now,setTimer,clearTimer,newId,pageSize,maxRules,maxLatenessMs,estimateDeviceBindingPolicy,
     async adapterFor(intention) {
       const binding=await store.resolveIntentBinding(intention);if(!binding)throw Error('intent_unavailable');
       const supplied=await getOperatorCredentials();

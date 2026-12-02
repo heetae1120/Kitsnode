@@ -7,5 +7,5 @@ test('administrator controls installer stays disabled without explicit opt-in',a
 test('source review mismatch and malformed invocation cannot touch a pool',async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error('PRIVATE');}},id='11111111-1111-4111-8111-111111111111';
  assert.equal((await installAdminControls({pool,trustedAdminActorId:id,runtimeOperationId:id,apply:true,expectedSourceSha256:'f'.repeat(64)})).phase,'blocked');
- assert.equal((await installAdminControls({pool,trustedAdminActorId:id,runtimeOperationId:id,apply:true,expectedSourceSha256:'bad'})).phase,'failed');assert.equal(calls,0);assert.equal((await readAdminControlSources()).length,3);
+ assert.equal((await installAdminControls({pool,trustedAdminActorId:id,runtimeOperationId:id,apply:true,expectedSourceSha256:'bad'})).phase,'failed');assert.equal(calls,0);assert.equal((await readAdminControlSources()).length,4);
 });

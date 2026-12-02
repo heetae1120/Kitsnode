@@ -49,6 +49,9 @@ test('administrator controls add-on preserves prior receipts, installs exact pri
   assert.equal((await installAdminControls({...input,loadSources:async()=>broken,apply:true,expectedSourceSha256:badSha})).phase,'failed');
   assert.equal((await pool.query('SELECT source_sha256 FROM kitsnode_member_private.admin_controls_installation')).rows[0].source_sha256,oldSha);
   assert.equal((await installAdminControls({...input,loadSources:async()=>sources})).phase,'verified');
+  const version3=(await readAdminControlSources()).slice(0,3),sha3=createHash('sha256').update(JSON.stringify(version3.map(s=>[s.source,createHash('sha256').update(s.sql).digest('hex')]))).digest('hex');
+  assert.equal((await installAdminControls({...input,loadSources:async()=>version3,apply:true,expectedSourceSha256:sha3})).phase,'applied');
+  assert.equal((await installAdminControls({...input,loadSources:async()=>version3})).phase,'verified');
  });
  await t.test('lost commit response remains pending until the exact receipt is read back',async()=>{
   const uncertain={connect:async()=>{const db=await pool.connect();return {query:async(...args)=>{const value=await db.query(...args);if(args[0]==='COMMIT')throw Error('PRIVATE lost commit');return value;},release:db.release.bind(db)};}};

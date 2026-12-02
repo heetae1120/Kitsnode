@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAutobidNodeServer} from './autobid-node-server.mjs';
-import {readAdminServerConfig,startAdminServer} from '../admin-server.mjs';
+import {readAdminServerConfig,startAdminServer,closeAdminServices} from '../admin-server.mjs';
 test('server stays disabled without explicit configuration and never calls transport',async()=>{
  assert.equal(readAdminServerConfig({}),null);assert.equal(await startAdminServer({env:{},transport:()=>{throw Error('must not call');}}),null);
  assert.throws(()=>readAdminServerConfig({KITS_ADMIN_SERVER_ENABLED:'configuration_only'}),/invalid_server_configuration/);
@@ -63,4 +63,15 @@ test('server rejects a vault operation that is not bound to the database role be
  await assert.rejects(startAdminServer({env,createPool:()=>pool,inspectReadiness:async()=>({ready:true}),transport:()=>{throw Error('unexpected provider request')}}),/runtime_credential_binding_failed/);
  assert.equal(checked,true);assert.equal(ended,1);
  assert.throws(()=>readAdminServerConfig({...env,KITS_ADMIN_RUNTIME_OPERATION_ID:'invalid'}),/invalid_server_configuration/);
+});
+
+test('worker-enabled health is explicit and becomes unavailable when the owned host needs attention',async t=>{
+ let healthy=true;const server=createAutobidNodeServer({publicOrigin:'https://server.invalid',handle:async()=>new Response(null,{status:404}),healthEnabled:true,executionEnabled:true,healthCheck:()=>healthy}),port=await server.listen();t.after(()=>server.close());
+ const url=`http://127.0.0.1:${port}/internal/admin-health`;assert.deepEqual(await (await fetch(url)).json(),{ok:true,mode:'configuration_only',executionEnabled:true});healthy=false;assert.equal((await fetch(url)).status,503);
+});
+
+test('worker shutdown failure still drains configuration services and both owned resources',async()=>{
+ const calls=[];
+ await assert.rejects(closeAdminServices({workerService:{close:async()=>{calls.push('worker');throw Error('PRIVATE database')}},maintenance:{stop:async()=>calls.push('maintenance')},handle:{close:async()=>{calls.push('requests');throw Error('PRIVATE transport')}},server:{close:async()=>calls.push('listener')},pool:{end:async()=>calls.push('configuration_pool')}}),e=>e.message==='server_shutdown_unconfirmed');
+ assert.deepEqual(calls,['worker','maintenance','requests','listener','configuration_pool']);
 });

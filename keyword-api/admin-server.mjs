@@ -12,10 +12,12 @@ import {inspectPerformanceHistory} from './src/autobid-performance-history-readi
 import {inspectRulePreparationReadiness} from './src/autobid-rule-preparation-readiness.mjs';
 import {inspectAdminControlsReadiness} from './src/autobid-admin-controls-readiness.mjs';
 import {inspectDailyBudgetReadiness} from './src/autobid-daily-budget-readiness.mjs';
+import {createExecutionWorkerService} from './src/autobid-worker-server.mjs';
 
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 /** Explicit configuration only. No .env or credential file is auto-discovered.
- * This server exposes configuration/read APIs, never starts a bid scheduler. */
+ * Configuration/read APIs run by default. A separate reviewed worker pool is
+ * required before the explicit worker option can construct a scheduler. */
 export function readAdminServerConfig(env) {
   if(env.KITS_ADMIN_SERVER_ENABLED!=='configuration_only')return null;
   const config={databaseUrl:env.KITS_AUTOBID_DATABASE_URL,origin:env.KITS_ADMIN_REQUEST_ORIGIN,
@@ -42,20 +44,25 @@ export function readAdminServerConfig(env) {
   if(config.runtimeOperationId!==undefined&&(!uuid(config.runtimeOperationId)||config.runtimeOperationId!==config.runtimeOperationId.toLowerCase()))throw Error('invalid_server_configuration');
   return Object.freeze(config);
 }
+export async function closeAdminServices({workerService,maintenance,handle,server,pool}={}){
+  let failed=false;
+  for(const close of [()=>workerService?.close(),()=>maintenance?.stop(),()=>handle?.close?.(),()=>server?.close(),()=>pool?.end()])try{await close();}catch{failed=true;}
+  if(failed)throw Error('server_shutdown_unconfirmed');
+}
 export async function startAdminServer({env=process.env,transport=fetch,createPool=options=>new pg.Pool(options),inspectReadiness=inspectAdminReadiness}={}) {
   const config=readAdminServerConfig(env);if(!config)return null;
-  const pool=createPool(createAdminDatabasePoolConfig(config));
+  const pool=createPool(createAdminDatabasePoolConfig(config));let workerService,server,handle;
   try{
     const authFetch=(input,init={})=>transport(input,{...init,signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:authFetch}});
-    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',rulePreparationEnabled:env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft',
+    handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',rulePreparationEnabled:env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft',getExecutionHostStatus:()=>workerService?.status()??{enabled:false,state:'disabled'},
       getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
     let tls;
     if(config.certificatePath){
       const readPem=async file=>{const info=await lstat(file);if(!info.isFile()||info.isSymbolicLink()||info.size<1||info.size>32768)throw Error('invalid_tls_configuration');return readFile(file,'utf8');};
       const [cert,key]=await Promise.all([readPem(config.certificatePath),readPem(config.privateKeyPath)]);tls={cert,key};
     }
-    const server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,healthEnabled:true,...(tls?{tls}:{})});
+    server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,healthEnabled:true,executionEnabled:env.KITS_ADMIN_EXECUTION_WORKER==='approved_rules',healthCheck:()=>!workerService||workerService.status().state==='running',...(tls?{tls}:{})});
     // A privileged installer connection must not become the application pool.
     // This probe is read-only and never initializes authority or starts work.
     const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId});
@@ -69,17 +76,19 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
       const marker=await pool.query("SELECT current_user='kitsnode_autobid_runtime' AND EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND pg_catalog.shobj_description(r.oid,'pg_authid') ~ $1) AS ok",[`^kitsnode_runtime_v1:${config.runtimeOperationId}:[a-f0-9]{64}$`]);
       if(marker.rows[0]?.ok!==true)throw Error('runtime_credential_binding_failed');
     }
+    workerService=await createExecutionWorkerService({env,adminConfig:config,transport,createPool});
     const port=await server.listen(config.port);
+    if(workerService&&workerService.start()!==true)throw Error('worker_start_failed');
     const maintenance=createAutobidRetentionMaintenance({enabled:config.retentionEnabled,pool});maintenance.start();
-    return {port,close:async()=>{await maintenance.stop();await handle.close?.();await server.close();await pool.end();}};
-  }catch(error){await pool.end();throw error;}
+    return {port,close:()=>closeAdminServices({workerService,maintenance,handle,server,pool})};
+  }catch(error){try{await workerService?.close();}catch{}try{await handle?.close?.();}catch{}try{await server?.close();}catch{}await pool.end();throw error;}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try{
     const running=await startAdminServer();
     if(!running)console.log('관리자 서버는 비활성 상태입니다. 명시적인 서버 설정이 필요합니다.');
     else{
-      console.log(`관리자 서버가 127.0.0.1:${running.port}에서 실행 중입니다. 자동입찰 실행은 비활성입니다.`);
+      console.log(`관리자 서버가 127.0.0.1:${running.port}에서 실행 중입니다. 실행 호스트는 검토한 설정과 DB 조건을 따릅니다.`);
       let closing=false;const close=()=>{if(closing)return;closing=true;void running.close().catch(()=>{process.exitCode=1;});};
       process.once('SIGINT',close);process.once('SIGTERM',close);
     }

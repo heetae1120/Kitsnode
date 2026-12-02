@@ -15,7 +15,7 @@ const result=(status,reason)=>({status,reason,execution:'disabled',proposedBid:n
  * Estimate request recency cannot establish the age or accuracy of Naver's
  * underlying model, or guarantee either device's achieved rank.
  */
-export function calculateTimedBidProposal({enabled=false,running=false,rule,nowMs,currentBid,pcEstimate,mobileEstimate}={}){
+export function calculateTimedBidProposal({enabled=false,running=false,rule,nowMs,currentBid,pcEstimate,mobileEstimate,estimateDeviceBindingPolicy='provider_echo'}={}){
  if(enabled!==true)return result('blocked','disabled');
  if(running!==true)return result('skipped','stopped');
  if(!rule||!productId(rule.productId)||rule.timezone!=='Asia/Seoul'||!amount(rule.minBid)||!amount(rule.maxBid)||rule.minBid>rule.maxBid||!changeAmount(rule.maxChange)||!validTimeWindows(rule.windows,rule.minBid,rule.maxBid))return result('blocked','invalid_rule');
@@ -25,10 +25,10 @@ export function calculateTimedBidProposal({enabled=false,running=false,rule,nowM
  const window=rule.windows.find(w=>w.day===day&&w.startMinute<=minute&&minute<w.endMinute);
  if(!window)return result('skipped','outside_schedule');
  if(!amount(currentBid)||currentBid<rule.minBid||currentBid>window.maxBid)return result('blocked','current_outside_bounds');
- const quote=compareDeviceRankEstimates({kind:'product',targetId:rule.productId,pc:pcEstimate,mobile:mobileEstimate,maxBid:window.maxBid,nowMs,maxAgeMs:300000});
+ const quote=compareDeviceRankEstimates({kind:'product',targetId:rule.productId,pc:pcEstimate,mobile:mobileEstimate,maxBid:window.maxBid,nowMs,maxAgeMs:300000,deviceBindingPolicy:estimateDeviceBindingPolicy});
  if(quote.status!=='comparison_available'||quote.pc.position!==window.pcRank||quote.mobile.position!==window.mobileRank)return result('blocked','rank_estimate_unavailable');
  if(!quote.bothEstimatesWithinCap)return result('blocked','rank_target_above_cap');
  const desiredBid=Math.max(rule.minBid,quote.higherEstimate);
  const proposedBid=currentBid+Math.max(-rule.maxChange,Math.min(rule.maxChange,desiredBid-currentBid));
- return {status:proposedBid===currentBid?'unchanged':'proposed',execution:'disabled',currentBid,referenceBid:quote.higherEstimate,proposedBid,pcPosition:window.pcRank,mobilePosition:window.mobileRank,windowMaxBid:window.maxBid,rankGuaranteed:false,simultaneousRank:'unverified',estimateSourceAge:'unverified',requiresReview:['estimate_validity','authorization','target_state','write_race']};
+ return {status:proposedBid===currentBid?'unchanged':'proposed',execution:'disabled',currentBid,referenceBid:quote.higherEstimate,proposedBid,pcPosition:window.pcRank,mobilePosition:window.mobileRank,windowMaxBid:window.maxBid,rankGuaranteed:false,simultaneousRank:'unverified',estimateSourceAge:'unverified',requiresReview:['estimate_validity','authorization','target_state','write_race'],...(quote.deviceBinding?{estimateDeviceBinding:quote.deviceBinding}:{})};
 }

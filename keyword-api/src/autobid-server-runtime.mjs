@@ -14,7 +14,7 @@ export function createAutobidServerRuntime({
   verifyBudget, verifyFinalBidLimit, now = Date.now,
   setTimer = setTimeout, clearTimer = clearTimeout, newId,
   pageSize = 100, maxRules = 1000, maxLatenessMs = 60000,
-  read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis,
+  read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis,estimateDeviceBindingPolicy='provider_echo',
 } = {}) {
   if (enabled !== true) {
     const executor = createAutobidCoreAssembly({store: executionStore});
@@ -38,7 +38,7 @@ export function createAutobidServerRuntime({
     stop: x => executionStore.stop(x),
   };
   const executor = createAutobidCoreAssembly({
-    enabled: true, store, read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis, now,
+    enabled: true, store, read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis, now,estimateDeviceBindingPolicy,
     async verifyFinalBidLimit(context) {
       return await verifyFinalBidLimit(context) === true && await verifyBudget(context) === true;
     },
