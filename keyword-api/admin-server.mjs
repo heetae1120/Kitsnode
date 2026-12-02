@@ -9,6 +9,7 @@ import {createAutobidRetentionMaintenance} from './src/autobid-retention-mainten
 import {createAdminDatabasePoolConfig} from './src/autobid-database-pool-config.mjs';
 import {inspectAdminReadiness} from './src/autobid-admin-readiness.mjs';
 import {inspectPerformanceHistory} from './src/autobid-performance-history-readiness.mjs';
+import {inspectRulePreparationReadiness} from './src/autobid-rule-preparation-readiness.mjs';
 import {inspectAdminControlsReadiness} from './src/autobid-admin-controls-readiness.mjs';
 import {inspectDailyBudgetReadiness} from './src/autobid-daily-budget-readiness.mjs';
 
@@ -47,7 +48,7 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
   try{
     const authFetch=(input,init={})=>transport(input,{...init,signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:authFetch}});
-    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',
+    const handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',rulePreparationEnabled:env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft',
       getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
     let tls;
     if(config.certificatePath){
@@ -62,6 +63,7 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
     if(env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days'&&(await inspectPerformanceHistory({pool})).ready!==true)throw Error('performance_history_not_ready');
     if(env.KITS_ADMIN_DAILY_BUDGET==='reported_stop'&&(await inspectDailyBudgetReadiness({pool})).ready!==true)throw Error('daily_budget_not_ready');
     if(env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules'&&(await inspectAdminControlsReadiness({pool})).ready!==true)throw Error('admin_controls_not_ready');
+    if(env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft'&&(await inspectRulePreparationReadiness({pool})).ready!==true)throw Error('rule_preparation_not_ready');
     if(config.retentionEnabled)throw Error('separate_maintenance_role_required');
     if(config.runtimeOperationId){
       const marker=await pool.query("SELECT current_user='kitsnode_autobid_runtime' AND EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname=current_user AND pg_catalog.shobj_description(r.oid,'pg_authid') ~ $1) AS ok",[`^kitsnode_runtime_v1:${config.runtimeOperationId}:[a-f0-9]{64}$`]);

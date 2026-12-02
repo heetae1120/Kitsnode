@@ -47,6 +47,7 @@ async function inspect(db,{names,sourceSha256,previousSourceSha256,lock=false}){
  if(receipts.length!==1||receipts[0].singleton!==true||![sourceSha256,previousSourceSha256].includes(receipts[0].source_sha256))return {valid:false,installed:false};
  const valid=receipts[0].schema_sha256===await fingerprint(db,names);return {valid,installed:valid&&receipts[0].source_sha256===sourceSha256,upgrading:valid&&receipts[0].source_sha256!==sourceSha256};
 }
+export {inspect as inspectAdminControlInstallation};
 export async function installAdminControls({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSources=readAdminControlSources,probeCron=inspectCronEngine}={}){
  let db,begun=false,committing=false,sourceSha256=null;const checks=empty();
  const result=(phase,code)=>({ok:['preview','applied','verified'].includes(phase),phase,checks,sourceSha256,...(code?{code}:{})});

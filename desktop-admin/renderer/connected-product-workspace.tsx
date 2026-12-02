@@ -1,8 +1,9 @@
-import {useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type ComponentProps} from 'react';
 import {AutobidProductSettingsPanel} from '../../src/components/agency/autobid-product-settings-panel';
 import {ConnectedPerformanceReport,type PerformanceReportsApi} from './connected-performance-report';
 import {ConnectedDailyBudget,type DailyBudgetsApi} from './connected-daily-budget';
 import {ConnectedExecutionControl,type ExecutionControlsApi} from './connected-execution-control';
+import {ConnectedRulePreparation,type RulePreparationApi} from './connected-rule-preparation';
 type Identity={actorId:string;sessionId:string};
 type Account={scopeId:string;name:string};
 type Session={status:()=>Promise<unknown>};
@@ -22,7 +23,9 @@ function rows(value:unknown,identity:Identity,connectionId:string,prefix:string)
   result.push({id:item.id,name,type:typeof item.type==='string'?item.type:null});}
  return result;
 }
-export function ConnectedProductWorkspace({identity,accounts,session,catalog,drafts,requests,performanceReports,dailyBudgets,executionControls}:{identity:Identity;accounts:Account[];session:Session;catalog:Catalog;drafts:Drafts;requests:Requests;performanceReports?:PerformanceReportsApi;dailyBudgets?:DailyBudgetsApi;executionControls?:ExecutionControlsApi}) {
+export function ConnectedProductWorkspace({identity,accounts,session,catalog,drafts,requests,performanceReports,dailyBudgets,executionControls,rulePreparation}:{identity:Identity;accounts:Account[];session:Session;catalog:Catalog;drafts:Drafts;requests:Requests;performanceReports?:PerformanceReportsApi;dailyBudgets?:DailyBudgetsApi;executionControls?:ExecutionControlsApi;rulePreparation?:RulePreparationApi}) {
+ const [preparationEpoch,setPreparationEpoch]=useState(0),[controlEpoch,setControlEpoch]=useState(0);
+ const ruleChanged=useCallback(()=>setControlEpoch(n=>n+1),[]);
  const [connection,setConnection]=useState(''),[campaign,setCampaign]=useState(''),[group,setGroup]=useState(''),[product,setProduct]=useState(''),[reload,setReload]=useState(0);
  const [campaigns,setCampaigns]=useState<Item[]|null>(null),[groups,setGroups]=useState<Item[]|null>(null),[products,setProducts]=useState<Item[]|null>(null),[snapshot,setSnapshot]=useState<Snapshot|null>(null),[failed,setFailed]=useState(false);
  const [campaignError,setCampaignError]=useState(false),[groupError,setGroupError]=useState(false),[productError,setProductError]=useState(false),[catalogReload,setCatalogReload]=useState(0);
@@ -66,7 +69,7 @@ export function ConnectedProductWorkspace({identity,accounts,session,catalog,dra
  const clear=()=>{currentKey.current='';setSnapshot(null);setFailed(false);};
  const save:NonNullable<Panel['save']>=async input=>{
   if(input.connectionId!==connectionId||input.productId!==selected?.id||currentKey.current!==key||!await authorized()||currentKey.current!==key)return {status:'unavailable'};
-  const result=await drafts.save(input);return currentKey.current===key&&await authorized()?result:{status:'unavailable'};
+  setPreparationEpoch(n=>n+1);const result=await drafts.save(input);return currentKey.current===key&&await authorized()?result:{status:'unavailable'};
  };
  const ready=snapshot?.key===key?snapshot:null;
  return <section className="connected-product-workspace" aria-label="위임 광고계정 상품 설정"><h2>상품 설정 초안</h2><p>조회 권한이 확인된 쇼핑 상품을 선택해 운영 조건을 저장합니다. 저장해도 입찰은 시작되지 않습니다.</p>
@@ -74,7 +77,7 @@ export function ConnectedProductWorkspace({identity,accounts,session,catalog,dra
   {connectionId&&<label>쇼핑 캠페인<select value={campaignId} onChange={e=>{clear();setGroups(null);setProducts(null);setCampaign(e.target.value);setGroup('');setProduct('');}}><option value="">{campaignError?'캠페인 조회 실패':campaigns?'캠페인을 선택하세요':'캠페인을 확인하고 있습니다'}</option>{campaigns?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
   {campaignId&&<label>쇼핑 광고그룹<select value={groupId} onChange={e=>{clear();setProducts(null);setGroup(e.target.value);setProduct('');}}><option value="">{groupError?'광고그룹 조회 실패':groups?'광고그룹을 선택하세요':'광고그룹을 확인하고 있습니다'}</option>{groups?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
   {groupId&&<label>쇼핑 상품<select value={selected?.id||''} onChange={e=>{clear();setProduct(e.target.value);}}><option value="">{productError?'상품 조회 실패':products?'상품을 선택하세요':'상품을 확인하고 있습니다'}</option>{products?.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>}
-  {selected&&<><button type="button" onClick={()=>{clear();setReload(n=>n+1);}}>상품 설정 다시 불러오기</button>{ready?<AutobidProductSettingsPanel key={key} enabled actorId={identity.actorId} sessionId={identity.sessionId} connectionId={connectionId} contextId={ready.contextId} productId={selected.id} productName={selected.name} requestView={ready.requestView} settingsView={ready.settingsView} save={save}/>:<p role="status">{failed?'상품 정보를 확인하지 못했습니다. 다시 불러와 주세요.':'상품 설정을 확인하고 있습니다.'}</p>}<ConnectedExecutionControl key={`control:${key}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} controls={executionControls}/><ConnectedDailyBudget key={`budget:${key}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} budgets={dailyBudgets}/><ConnectedPerformanceReport key={`report:${key}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} reports={performanceReports}/></>}
+  {selected&&<><button type="button" onClick={()=>{clear();setReload(n=>n+1);}}>상품 설정 다시 불러오기</button>{ready?<AutobidProductSettingsPanel key={key} enabled actorId={identity.actorId} sessionId={identity.sessionId} connectionId={connectionId} contextId={ready.contextId} productId={selected.id} productName={selected.name} requestView={ready.requestView} settingsView={ready.settingsView} save={save}/>:<p role="status">{failed?'상품 정보를 확인하지 못했습니다. 다시 불러와 주세요.':'상품 설정을 확인하고 있습니다.'}</p>}<ConnectedRulePreparation key={`preparation:${key}:${preparationEpoch}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} preparation={rulePreparation} onRuleChanged={ruleChanged}/><ConnectedExecutionControl key={`control:${key}:${controlEpoch}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} controls={executionControls}/><ConnectedDailyBudget key={`budget:${key}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} budgets={dailyBudgets}/><ConnectedPerformanceReport key={`report:${key}`} identity={identity} connectionId={connectionId} productId={selected.id} productName={selected.name} session={session} reports={performanceReports}/></>}
   {connectionId&&<>{(campaignError||groupError||productError)&&<p role="alert">광고 상품 목록을 확인하지 못했습니다. 다시 불러와 주세요.</p>}<button type="button" onClick={()=>{clear();setCampaigns(null);setGroups(null);setProducts(null);setCatalogReload(n=>n+1);setReload(n=>n+1);}}>상품 목록 다시 불러오기</button><p>조회한 목록의 전체 포함 여부는 확인되지 않았습니다.</p></>}
  </section>;
 }

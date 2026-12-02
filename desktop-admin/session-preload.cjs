@@ -18,3 +18,5 @@ contextBridge.exposeInMainWorld('advertiserRequests',Object.freeze({
  read:scopeId=>ipcRenderer.invoke('advertiser-request:read',{scopeId}),
  save:input=>ipcRenderer.invoke('advertiser-request:save',input),
 }));
+
+contextBridge.exposeInMainWorld('rulePreparation',Object.freeze({prepare:input=>ipcRenderer.invoke('rule-preparation:prepare',input),save:input=>ipcRenderer.invoke('rule-preparation:save',input),approve:input=>ipcRenderer.invoke('rule-preparation:approve',input)}));
