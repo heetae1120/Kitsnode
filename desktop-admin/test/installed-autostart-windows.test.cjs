@@ -1,5 +1,5 @@
 'use strict';
-const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process'),{createHash}=require('node:crypto');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process'),{createHash,X509Certificate}=require('node:crypto');
 const repo=path.resolve(__dirname,'../..'),pwsh=process.env.KITS_PWSH_PATH||path.join(process.env.USERPROFILE||'','.cache/codex-runtimes/codex-primary-runtime/dependencies/native/powershell/pwsh.exe');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 function run(command,extra={}){return spawnSync(pwsh,['-NoProfile','-NonInteractive','-Command',command],{encoding:'utf8',windowsHide:true,timeout:45000,env:{...process.env,KITS_TEST_REPO:repo,...extra}});}
@@ -21,6 +21,22 @@ async function fixture(t){
  const api=await import('../../scripts/installed-autostart-plan.mjs'),plan=await api.readInstalledAutostartPlan({ownerSid:sid,installRoot:install,settingsDirectory:settings}),data={ok:true,plan,spec:api.installedAutostartTaskSpec(plan)},manifestPath=path.join(settings,'installed-autostart','manifest.json');
  fs.writeFileSync(manifestPath,JSON.stringify(plan));
  return {directory,settings,install,release,client,server,manifest,manifestPath,api,plan,data,env:{KITS_TEST_SETTINGS:settings,KITS_TEST_INSTALL:install,KITS_TEST_MANIFEST:manifestPath,KITS_TEST_PLAN_SHA:plan.sha256,KITS_TEST_RELEASE:release,KITS_TEST_DATA:JSON.stringify(data),KITS_TEST_RUNNER:path.join(release,'app/scripts/run-installed-autostart-windows.ps1')}};
+}
+function databaseCertificate(f,{ca=true,expired=false}={}){
+ const filename=path.join(f.settings,'database-ca.pem');
+ const result=run(`$ErrorActionPreference='Stop';$rsa=[Security.Cryptography.RSA]::Create(2048);try{$request=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=fixture-database-ca',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1);$request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new(($env:KITS_TEST_IS_CA -ceq 'true'),$false,0,$true));$from=[DateTimeOffset]::UtcNow.AddMinutes(-1);$to=[DateTimeOffset]::UtcNow.AddDays(1);if($env:KITS_TEST_EXPIRED -ceq 'true'){$from=[DateTimeOffset]::UtcNow.AddDays(-2);$to=[DateTimeOffset]::UtcNow.AddDays(-1)};$cert=$request.CreateSelfSigned($from,$to);try{[IO.File]::WriteAllText($env:KITS_TEST_CA,$cert.ExportCertificatePem());Write-Output 'PASS'}finally{$cert.Dispose()}}finally{$rsa.Dispose()}`,{...f.env,KITS_TEST_CA:filename,KITS_TEST_IS_CA:String(ca),KITS_TEST_EXPIRED:String(expired)});
+ assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),'PASS');const bytes=fs.readFileSync(filename),certificate=new X509Certificate(bytes);assert.equal(certificate.ca,ca);
+ f.server.databaseCertificatePath=filename;f.server.databaseCertificateSha256=sha(certificate.raw);fs.writeFileSync(path.join(f.settings,'admin-server.json'),JSON.stringify(f.server));return {filename,bytes,derSha256:sha(certificate.raw)};
+}
+function reviewedPublicPlan(f){
+ const files=new Map(f.plan.files.map(file=>[file.path,{path:file.path,sha256:sha(fs.readFileSync(file.path))}]));
+ if(f.server.databaseCertificatePath)files.set(f.server.databaseCertificatePath,{path:f.server.databaseCertificatePath,sha256:sha(fs.readFileSync(f.server.databaseCertificatePath))});
+ return f.api.createInstalledAutostartPlan({...f.plan,files:[...files.values()]});
+}
+function checkNativePlan(f,plan,expectedReason=''){
+ fs.writeFileSync(f.manifestPath,JSON.stringify(plan));
+ const result=run(`$ErrorActionPreference='Stop';. $env:KITS_TEST_RUNNER -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA;$handles=[Collections.Generic.List[IO.FileStream]]::new();try{$reason='';try{Open-KitsnodeInstalledAutostartPlan -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA -Handles $handles|Out-Null}catch{$reason=$_.Exception.Message};if($reason -cne [string]$env:KITS_TEST_EXPECT_REASON){throw ('unexpected native result '+$reason)};Write-Output 'PASS'}finally{foreach($handle in $handles){$handle.Dispose()}}`,{...f.env,KITS_TEST_PLAN_SHA:plan.sha256,KITS_TEST_EXPECT_REASON:expectedReason});
+ assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'PASS');assert.equal(fs.existsSync(path.join(f.install,'.install.lock')),false);
 }
 
 test('installed v2 task pins release, public settings, reviewed digest and the same user task name',{skip:process.platform!=='win32',timeout:30000},async t=>{
@@ -53,10 +69,24 @@ test('native boot rechecks certificate validity even when its old bytes remain r
 });
 
 test('preview and native boot reject an expired database CA instead of promising a later unusable task',{skip:process.platform!=='win32',timeout:30000},async t=>{
- const f=await fixture(t),caPath=path.join(f.settings,'database-ca.pem');const expired=run(`$ErrorActionPreference='Stop';$rsa=[Security.Cryptography.RSA]::Create(2048);try{$request=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=database-ca',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1);$cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-2),[DateTimeOffset]::UtcNow.AddDays(-1));try{[IO.File]::WriteAllText($env:KITS_TEST_CA,$cert.ExportCertificatePem());Write-Output 'PASS'}finally{$cert.Dispose()}}finally{$rsa.Dispose()}`,{...f.env,KITS_TEST_CA:caPath});assert.equal(expired.status,0,expired.stderr);
- f.server.databaseCertificatePath=caPath;f.server.databaseCertificateSha256=sha(fs.readFileSync(caPath));fs.writeFileSync(path.join(f.settings,'admin-server.json'),JSON.stringify(f.server));await assert.rejects(f.api.readInstalledAutostartPlan(f.plan),/invalid_database_certificate/);
- const plan=f.api.createInstalledAutostartPlan({...f.plan,files:[...f.plan.files.map(file=>({...file,sha256:sha(fs.readFileSync(file.path))})),{path:caPath,sha256:sha(fs.readFileSync(caPath))}]});fs.writeFileSync(f.manifestPath,JSON.stringify(plan));
- const result=run(`$ErrorActionPreference='Stop';. $env:KITS_TEST_RUNNER -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA;$handles=[Collections.Generic.List[IO.FileStream]]::new();try{$reason='';try{Open-KitsnodeInstalledAutostartPlan -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA -Handles $handles|Out-Null}catch{$reason=$_.Exception.Message};if($reason -cne 'installed_database_certificate_expired'){throw ('unexpected CA result '+$reason)};Write-Output 'PASS'}finally{foreach($handle in $handles){$handle.Dispose()}}`,{...f.env,KITS_TEST_PLAN_SHA:plan.sha256});assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'PASS');
+ const f=await fixture(t);databaseCertificate(f,{expired:true});await assert.rejects(f.api.readInstalledAutostartPlan(f.plan),/invalid_database_certificate/);checkNativePlan(f,reviewedPublicPlan(f),'installed_database_certificate_expired');
+});
+
+test('database CA DER pin matches the existing pool while the task separately pins PEM serialization',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const f=await fixture(t),ca=databaseCertificate(f),{createAdminDatabasePoolConfig}=await import('../../keyword-api/src/autobid-database-pool-config.mjs');
+ assert.notEqual(sha(ca.bytes),ca.derSha256);const poolConfig={databaseUrl:'postgresql://fixture:TEST@127.0.0.1/test',databaseCertificatePath:ca.filename,databaseCertificateSha256:ca.derSha256};assert.equal(createAdminDatabasePoolConfig(poolConfig).ssl.rejectUnauthorized,true);
+ const reviewed=await f.api.readInstalledAutostartPlan(f.plan);assert.equal(reviewed.files.find(file=>file.path===ca.filename).sha256,sha(ca.bytes));checkNativePlan(f,reviewed);
+ fs.writeFileSync(ca.filename,ca.bytes.toString('utf8').replace(/\r?\n/g,'\r\n'));assert.equal(sha(new X509Certificate(fs.readFileSync(ca.filename)).raw),ca.derSha256);assert.equal(createAdminDatabasePoolConfig(poolConfig).ssl.rejectUnauthorized,true);assert.equal(await f.api.verifyInstalledAutostartPlan(reviewed),false);checkNativePlan(f,reviewed,'installed_autostart_bundle_changed');
+ const updated=await f.api.readInstalledAutostartPlan(f.plan);assert.notEqual(updated.sha256,reviewed.sha256);checkNativePlan(f,updated);
+});
+
+test('database CA verification rejects a leaf certificate even with its correct DER pin',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const f=await fixture(t),ca=databaseCertificate(f,{ca:false}),{createAdminDatabasePoolConfig}=await import('../../keyword-api/src/autobid-database-pool-config.mjs');assert.throws(()=>createAdminDatabasePoolConfig({databaseUrl:'postgresql://fixture:TEST@127.0.0.1/test',databaseCertificatePath:ca.filename,databaseCertificateSha256:ca.derSha256}),/invalid_database_tls_configuration/);await assert.rejects(f.api.readInstalledAutostartPlan(f.plan),/invalid_database_certificate/);checkNativePlan(f,reviewedPublicPlan(f),'installed_database_certificate_not_ca');
+});
+
+test('database CA verification rejects a PEM-file hash and multiple PEM certificates',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const f=await fixture(t),ca=databaseCertificate(f);f.server.databaseCertificateSha256=sha(ca.bytes);fs.writeFileSync(path.join(f.settings,'admin-server.json'),JSON.stringify(f.server));await assert.rejects(f.api.readInstalledAutostartPlan(f.plan),/invalid_database_certificate/);checkNativePlan(f,reviewedPublicPlan(f),'installed_database_certificate_changed');
+ f.server.databaseCertificateSha256=ca.derSha256;fs.writeFileSync(path.join(f.settings,'admin-server.json'),JSON.stringify(f.server));fs.writeFileSync(ca.filename,Buffer.concat([ca.bytes,Buffer.from('\n'),ca.bytes]));await assert.rejects(f.api.readInstalledAutostartPlan(f.plan),/invalid_database_certificate/);checkNativePlan(f,reviewedPublicPlan(f),'installed_database_certificate_format');
 });
 
 test('task mutation bundle lease prevents concurrent installer pointer replacement',{skip:process.platform!=='win32',timeout:30000},async t=>{

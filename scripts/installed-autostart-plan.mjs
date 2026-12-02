@@ -51,7 +51,15 @@ export async function readInstalledAutostartPlan({installRoot,settingsDirectory,
  const certificateBytes=await bounded(client.serverCertificatePath,32768),certificate=new X509Certificate(certificateBytes);
  if(sha(certificate.raw)!==client.serverCertificateSha256.toLowerCase()||Date.parse(certificate.validFrom)>Date.now()||Date.parse(certificate.validTo)<=Date.now())throw Error('invalid_local_certificate');
  const extras=[{path:clientPath,bytes:clientBytes},{path:serverPath,bytes:serverBytes},{path:client.serverCertificatePath,bytes:certificateBytes},{path:path.join(installRoot,'current.json'),bytes:await bounded(path.join(installRoot,'current.json'),4096)},{path:path.join(installed.releaseRoot,'release-manifest.json'),bytes:await bounded(path.join(installed.releaseRoot,'release-manifest.json'),8388608)}];
- if(server.databaseCertificatePath){const bytes=await bounded(server.databaseCertificatePath,32768),certificate=new X509Certificate(bytes);if(sha(bytes)!==server.databaseCertificateSha256.toLowerCase()||Date.parse(certificate.validFrom)>Date.now()||Date.parse(certificate.validTo)<=Date.now())throw Error('invalid_database_certificate');extras.push({path:server.databaseCertificatePath,bytes});}
+ if(server.databaseCertificatePath){
+  const bytes=await bounded(server.databaseCertificatePath,32768),pem=bytes.toString('utf8');
+  if(!/^\s*-----BEGIN CERTIFICATE-----[\sA-Za-z0-9+/=]+-----END CERTIFICATE-----\s*$/.test(pem))throw Error('invalid_database_certificate');
+  const certificate=new X509Certificate(pem),now=Date.now();
+  // The public settings pin identifies the certificate's DER bytes, matching
+  // the existing pool/import contract. Plan.files separately pins the PEM file.
+  if(certificate.ca!==true||sha(certificate.raw)!==server.databaseCertificateSha256.toLowerCase()||Date.parse(certificate.validFrom)>now||Date.parse(certificate.validTo)<=now)throw Error('invalid_database_certificate');
+  extras.push({path:server.databaseCertificatePath,bytes});
+ }
  const files=new Map(manifest.files.map(file=>[path.join(installed.releaseRoot,file.path),{path:path.join(installed.releaseRoot,file.path),sha256:file.sha256}]));
  for(const file of extras)files.set(file.path,{path:file.path,sha256:sha(file.bytes)});
  await noPending(settingsDirectory);

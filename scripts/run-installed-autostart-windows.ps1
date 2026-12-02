@@ -52,8 +52,17 @@ function Open-KitsnodeInstalledAutostartPlan {
  $certificate=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText($client.serverCertificatePath))
  try{$now=[DateTime]::UtcNow;if($certificate.NotBefore.ToUniversalTime() -gt $now -or $certificate.NotAfter.ToUniversalTime() -le $now -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant() -cne $client.serverCertificateSha256.ToLowerInvariant()){throw 'installed_certificate_expired_or_changed'}}finally{$certificate.Dispose()}
  if($null -ne $server.databaseCertificatePath){
-  if(-not $seen.Contains($server.databaseCertificatePath) -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($server.databaseCertificatePath))).ToLowerInvariant() -cne $server.databaseCertificateSha256.ToLowerInvariant()){throw 'installed_database_certificate_changed'}
-  $certificate=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText($server.databaseCertificatePath));try{$now=[DateTime]::UtcNow;if($certificate.NotBefore.ToUniversalTime() -gt $now -or $certificate.NotAfter.ToUniversalTime() -le $now){throw 'installed_database_certificate_expired'}}finally{$certificate.Dispose()}
+  if(-not $seen.Contains($server.databaseCertificatePath)){throw 'installed_database_certificate_changed'}
+  $pem=[IO.File]::ReadAllText($server.databaseCertificatePath)
+  if($pem -cnotmatch '\A\s*-----BEGIN CERTIFICATE-----[\sA-Za-z0-9+/=]+-----END CERTIFICATE-----\s*\z'){throw 'installed_database_certificate_format'}
+  $certificate=[Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem($pem)
+  try{
+   $constraints=@($certificate.Extensions|Where-Object{$_.Oid.Value -eq '2.5.29.19'})
+   if($constraints.Count -ne 1){throw 'installed_database_certificate_not_ca'}
+   $basic=[Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new();$basic.CopyFrom($constraints[0]);if(-not $basic.CertificateAuthority -or $certificate.HasPrivateKey){throw 'installed_database_certificate_not_ca'}
+   if([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($certificate.RawData)).ToLowerInvariant() -cne $server.databaseCertificateSha256.ToLowerInvariant()){throw 'installed_database_certificate_changed'}
+   $now=[DateTime]::UtcNow;if($certificate.NotBefore.ToUniversalTime() -gt $now -or $certificate.NotAfter.ToUniversalTime() -le $now){throw 'installed_database_certificate_expired'}
+  }finally{$certificate.Dispose()}
  }
  . (Join-Path $PSScriptRoot 'run-admin-installed-windows.ps1') -InstallRoot $plan.installRoot -SettingsDirectory $settings -ExpectedSha256 $plan.releaseSha256
  $null=Open-KitsnodeInstalledVerifiedRelease -InstallRoot $plan.installRoot -ExpectedSha256 $plan.releaseSha256 -Handles $Handles
