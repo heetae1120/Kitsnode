@@ -1,15 +1,19 @@
 #requires -Version 7.0
-param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [string]$NodeExecutable = '')
 $ErrorActionPreference = 'Stop'
 function New-KitsnodeAdminServerProcessInfo {
-param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
+param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [string]$NodeExecutable = '')
 $settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
 $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
 . (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
 $runtimeCredential = Get-KitsnodeRuntimeCredential -SettingsDirectory $SettingsDirectory -ProjectRef $settings.projectRef
 if ($settings.retentionEnabled -eq $true) { throw 'Separate maintenance role required.' }
-$nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
-if (-not (Test-Path -LiteralPath $nodeExecutable)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
+if ($NodeExecutable) {
+  if (-not [IO.Path]::IsPathFullyQualified($NodeExecutable) -or -not (Test-Path -LiteralPath $NodeExecutable -PathType Leaf)) { throw 'Invalid packaged Node executable.' }
+} else {
+  $NodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
+  if (-not (Test-Path -LiteralPath $NodeExecutable)) { $NodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
+}
 $serverEntry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\keyword-api\admin-server.mjs'))
 $processInfo = [Diagnostics.ProcessStartInfo]::new($nodeExecutable)
 $processInfo.UseShellExecute = $false; $processInfo.CreateNoWindow = $true
@@ -53,7 +57,7 @@ return $processInfo
 if ($MyInvocation.InvocationName -ne '.') {
 $serverProcess = $null
 try {
-  $processInfo = New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory
+  $processInfo = New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory -NodeExecutable $NodeExecutable
   $serverProcess = [Diagnostics.Process]::Start($processInfo)
   foreach ($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_AUTOBID_WORKER_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')) { $processInfo.Environment.Remove($secretName) | Out-Null }
   $serverProcess.WaitForExit(); if ($serverProcess.ExitCode -ne 0) { throw 'Administrator server startup failed.' }
