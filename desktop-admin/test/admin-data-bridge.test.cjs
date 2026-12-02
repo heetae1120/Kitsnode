@@ -39,3 +39,7 @@ test('cleanup always removes handler even if subscriber cleanup throws',()=>{
  const f=fixture({subscribeSession:()=>()=>{throw Error('cleanup failed')}});assert.doesNotThrow(f.dispose);assert.equal(f.handlers.size,0);assert.doesNotThrow(f.dispose);
  let cleaned=0;assert.throws(()=>fixture({ipcMain:{handle(){throw Error('registration failed')},removeHandler(){}},subscribeSession:()=>()=>{cleaned++;throw Error('cleanup failed')}}),/registration failed/);assert.equal(cleaned,1);
 });
+test('expired connection metadata remains selectable with a label only and cannot carry new authority',async()=>{
+ const f=fixture({transport:async()=>Response.json({ok:true,items:[{connectionId,accountSuffix:'1234',delegationExpired:true}],nextCursor:null})});assert.deepEqual(await f.list(),{status:'ready',actorId,sessionId,items:[{scopeId:connectionId,name:'광고계정 · 1234 · 권한 만료'}]});f.dispose();
+ for(const patch of [{delegationExpired:'true'},{delegationExpired:false},{delegationExpired:true,writeAllowed:true},{delegationExpired:true,ownerId:actorId}]){const g=fixture({transport:async()=>Response.json({ok:true,items:[{connectionId,accountSuffix:'1234',...patch}],nextCursor:null})});assert.deepEqual(await g.list(),{status:'unavailable'});g.dispose();}
+});

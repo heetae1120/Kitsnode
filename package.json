@@ -54,7 +54,9 @@
     "test:autobid:gate": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-execution-gate.postgres.test.mjs",
     "test:autobid:release": "node --test scripts/release-build.test.mjs keyword-api/src/autobid-windows-release-install.test.mjs desktop-admin/test/windows-installed-launch.test.cjs",
     "typecheck": "tsc --noEmit",
-    "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"
+    "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs",
+    "autobid:install-connection-authorization": "scripts\\install-connection-authorization-windows.cmd",
+    "test:autobid:connection-authorization": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-managed-connection-authorization.postgres.test.mjs keyword-api/src/autobid-connection-authorization-install.postgres.test.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

@@ -142,14 +142,16 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
       const actor=await verifySession(token);if(!actor)return reply(401,{ok:false});
       if(await store.allowRequest(actor.id)!==true)return reply(429,{ok:false});
       const before=await store.administratorState({actorId:actor.id,sessionId:actor.sessionId});
-      const rows=await store.listConnections({actor,accessibleOnly:true});if(rows?.ok!==true||!Array.isArray(rows.items))return reply(409,{ok:false});
-      const latest=await store.listConnections({actor,accessibleOnly:true});
+      const rows=await store.listConnections({actor,accessibleOnly:true,includeExpiredMetadata:true});if(rows?.ok!==true||!Array.isArray(rows.items))return reply(409,{ok:false});
+      const latest=await store.listConnections({actor,accessibleOnly:true,includeExpiredMetadata:true});
       if(latest?.ok!==true||JSON.stringify(latest.items)!==JSON.stringify(rows.items))return reply(409,{ok:false});
       const current=await verifySession(token),after=await store.administratorState({actorId:actor.id,sessionId:actor.sessionId});
       const finalTime=now();
       if(!current||!Number.isSafeInteger(finalTime)||finalTime>=current.expiresAtMs||current.id!==actor.id||current.sessionId!==actor.sessionId||before?.active!==true||after?.active!==true||before.generation!==after.generation)return reply(401,{ok:false});
-      const items=rows.items.filter(row=>row.active===true&&row.read_allowed===true&&Date.parse(row.delegation_expires_at)>now())
-        .map(row=>({connectionId:row.id,accountSuffix:String(row.ad_account_id).padStart(4,'0').slice(-4)}));
+      // Account labels remain available for explicit renewal review. Actual
+      // catalog, document, rule and worker authority still checks live expiry.
+      const items=rows.items.filter(row=>row.active===true&&row.read_allowed===true&&Number.isFinite(Date.parse(row.delegation_expires_at)))
+        .map(row=>({connectionId:row.id,accountSuffix:String(row.ad_account_id).padStart(4,'0').slice(-4),...(Date.parse(row.delegation_expires_at)<=finalTime?{delegationExpired:true}:{})}));
       if(items.length>100||items.some(row=>!uuid(row.connectionId)))return reply(409,{ok:false});
       return reply(200,{ok:true,items,nextCursor:null});
     }catch{return reply(503,{ok:false});}

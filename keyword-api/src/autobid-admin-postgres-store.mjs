@@ -205,16 +205,18 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
         return {ok:true,due:row.due};
       });
     },
-    listConnections({actor,accessibleOnly=false}={}){
-      if(typeof accessibleOnly!=='boolean')return Promise.resolve(null);
+    listConnections({actor,accessibleOnly=false,includeExpiredMetadata=false}={}){
+      // This opt-in only lets the administrator select an existing connection
+      // for renewed review. It never changes authorizePersistentConnection.
+      if(typeof accessibleOnly!=='boolean'||typeof includeExpiredMetadata!=='boolean'||includeExpiredMetadata&&!accessibleOnly)return Promise.resolve(null);
       return transaction(actor,async (client,actor)=>{
       if(!await lockAdministrator(client,actor,trustedAdminActorId))return null;
       const result=await client.query(`SELECT c.id,c.owner_id,c.customer_id,c.ad_account_id,c.revision,c.connection_generation,c.delegation_generation,c.active,c.read_allowed,c.configure_allowed,c.write_allowed,c.evidence_ref,c.terms_version,c.delegation_scope,c.delegation_expires_at
         FROM kitsnode_autobid_admin.connections c
-        WHERE NOT $1::boolean OR (c.active AND c.read_allowed AND c.delegation_expires_at>clock_timestamp()
+        WHERE NOT $1::boolean OR (c.active AND c.read_allowed AND ($2::boolean OR c.delegation_expires_at>clock_timestamp())
           AND kitsnode_autobid_admin.subject_health(c.owner_id)
           AND NOT kitsnode_autobid_admin.lifecycle_blocked(c.owner_id))
-        ORDER BY c.id LIMIT 1001`,[accessibleOnly]);
+        ORDER BY c.id LIMIT 1001`,[accessibleOnly,includeExpiredMetadata]);
       if(result.rows.length>1000)throw Error('too_many_connections');return {ok:true,items:result.rows.map(row=>({...row,revision:toRevision(row.revision)}))};
     });},
     // Only mount after manual evidence review; an API access result is never

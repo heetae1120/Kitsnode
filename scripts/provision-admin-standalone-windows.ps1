@@ -37,8 +37,11 @@ function New-KitsnodeStandaloneProcessInfo {
   $settings = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json
   $stored = Import-Clixml -LiteralPath $secretsPath
   if ($stored.databaseUrl -isnot [Security.SecureString] -or $stored.databaseUrl.Length -eq 0) { throw 'invalid_local_settings' }
-  $nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
-  if (-not (Test-Path -LiteralPath $nodeExecutable)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
+  $nodeExecutable = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../runtime/node/node.exe'))
+  if (-not (Test-Path -LiteralPath $nodeExecutable -PathType Leaf)) {
+    $nodeExecutable = Join-Path $env:USERPROFILE 'node24-kits\node-v24.14.1-win-x64\node.exe'
+    if (-not (Test-Path -LiteralPath $nodeExecutable -PathType Leaf)) { $nodeExecutable = (Get-Command node.exe -ErrorAction Stop).Source }
+  }
   $entry = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'provision-admin-standalone.mjs'))
   $processInfo = [Diagnostics.ProcessStartInfo]::new($nodeExecutable)
   $processInfo.UseShellExecute = $false; $processInfo.CreateNoWindow = $true

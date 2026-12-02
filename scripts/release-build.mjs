@@ -11,9 +11,9 @@ const root=fileURLToPath(new URL('../',import.meta.url));
 import {validateReleasePath,regularSource,inventory,inventoryDigest,verifyWindowsRelease,writeWindowsReleaseManifest} from './windows-release-manifest.mjs';
 export {validateReleasePath,regularSource,inventory,inventoryDigest} from './windows-release-manifest.mjs';
 export function validateRuntimeSourcePath(file){validateReleasePath(file);if(!/^(?:scripts\/|keyword-api\/|src\/lib\/|supabase\/|desktop-admin\/)/.test(file)||! /\.(?:mjs|ts|cjs|ps1|cmd|cs|js|css|html|sql)$/.test(file)||/\.(?:test|spec)\./.test(file)||/\/(?:node_modules|secrets|settings|dist|tests?)\//i.test(file))throw Error('unexpected_runtime_source');return file;}
-const scripts=Object.freeze(['autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection']);
+const scripts=Object.freeze(['autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection','install-connection-authorization']);
 const supportScripts=Object.freeze(['admin-performance-settings.ps1','admin-settings-guard.ps1','admin-settings-write-lease.ps1','manage-admin-settings-windows.ps1','manage-admin-settings-windows.cmd','autostart-job.cs',
- 'read-admin-runtime-credential.ps1','read-admin-worker-credential.ps1','update-admin-naver-windows.ps1','update-admin-naver-windows.cmd','set-admin-password-windows.ps1','set-admin-password-windows.cmd','install-managed-connection-windows.ps1','install-managed-connection-windows.cmd','provision-admin-standalone-windows.ps1',
+ 'read-admin-runtime-credential.ps1','read-admin-worker-credential.ps1','update-admin-naver-windows.ps1','update-admin-naver-windows.cmd','set-admin-password-windows.ps1','set-admin-password-windows.cmd','install-managed-connection-windows.ps1','install-managed-connection-windows.cmd','install-connection-authorization-windows.ps1','install-connection-authorization-windows.cmd','provision-admin-standalone-windows.ps1',
  'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','observe-installed-reboot-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
 export const immutableSql=Object.freeze([
  'keyword-api/sql/autobid-standalone-bootstrap.sql',
@@ -75,7 +75,7 @@ export async function buildWindowsRelease({repoRoot=root,nodePath,powershellRoot
  for(const output of Object.values(traced.metafile.outputs))for(const item of output.imports??[]){
   if(item.external&&!item.path.startsWith('node:')&&!['pg','@supabase/supabase-js'].includes(item.path))throw Error('unexpected_external_dependency');
  }
- const sourceFiles=new Set([...Object.keys(traced.metafile.inputs),...immutableSql,'supabase/migrations/20261202105356_autobid_managed_connection.sql',...supportScripts.map(x=>'scripts/'+x),
+ const sourceFiles=new Set([...Object.keys(traced.metafile.inputs),...immutableSql,'supabase/migrations/20261202105356_autobid_managed_connection.sql','supabase/migrations/20261202163832_autobid_connection_authorization.sql',...supportScripts.map(x=>'scripts/'+x),
   'scripts/windows-release-manifest.mjs',
   ...desktopBuilder.files.map(file=>'desktop-admin/'+file)]);
  for(const file of sourceFiles){validateRuntimeSourcePath(file);await regularSource(path.join(repoRoot,file));}

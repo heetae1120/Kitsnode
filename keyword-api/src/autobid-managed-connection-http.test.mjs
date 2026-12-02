@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createAutobidManagedConnectionHttp} from './autobid-managed-connection-http.mjs';
+import {createAutobidManagedConnectionHttp,validManagedConnectionInput} from './autobid-managed-connection-http.mjs';
 import {managedConnectionStandingPolicy,createManagedConnectionStandingEvidence} from './autobid-managed-connection-policy.mjs';
 const origin='https://desktop.example.invalid',time=Date.parse('2026-12-02T00:00:00.000Z'),id='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',connectionId='33333333-3333-4333-8333-333333333333';
 const actor={id,sessionId,generation:id,expiresAtMs:time+3600000},evidence={reference:'Synthetic consent record',termsVersion:'managed-read-v1',scope:'READ_ONLY',expiresAt:'2027-12-02T00:00:00.000Z'};
@@ -26,3 +26,39 @@ test('malformed provider results and operator rejection never reach storage or l
 test('aborted or timed out request cancels blocked body and forbids late provider writes',async()=>{let cancelled=false;const f=fixture({timeoutMs:10}),body=new ReadableStream({pull(){return new Promise(()=>{});},cancel(){cancelled=true;}});const response=await f.request(null,{body,duplex:'half'});assert.equal(response.status,503);assert.equal(cancelled,true);assert.deepEqual(f.calls,[]);const controller=new AbortController();controller.abort();const g=fixture();assert.equal((await g.request({action:'discover'},{signal:controller.signal})).status,503);assert.deepEqual(g.calls,[]);});
 test('preview accepts bounded PostgreSQL clock skew but rejects older review snapshots',async()=>{for(const skew of [-1000,1000,-1001]){const f=fixture({store:{review:async()=>({...review(),reviewedAtMs:time+skew,expiresAtMs:time+skew+120000}),apply:async()=>null}});const response=await f.request({action:'review',mode:'connect',adAccountId:'456',customerId:'123',evidence});assert.equal(response.status,skew===-1001?409:200);}});
 test('discovery that ignores abort cannot write a connection after the deadline',async()=>{let entered,release;const begun=new Promise(r=>entered=r),f=fixture({timeoutMs:10,discoverAccounts:async()=>{entered();await new Promise(r=>release=r);return structuredClone(discovery);}});const pending=f.request({action:'apply',operationId:id,review:review()});await begun;const response=await pending;assert.equal(response.status,503);release();await new Promise(r=>setImmediate(r));assert.equal(f.calls.some(x=>x[0]==='apply'),false);});
+
+const writeEvidence={reference:'Synthetic explicit autobid approval',termsVersion:'managed-autobid-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:new Date(time+3600000).toISOString()};
+const authorizationReview=()=>({...review('disconnect'),mode:'authorize',evidence:{...writeEvidence},readAllowed:true,configureAllowed:true,writeAllowed:true});
+const authorizationInput=()=>({action:'review',mode:'authorize',connectionId,adAccountId:'456',customerId:'123',evidence:{...writeEvidence}});
+function authorizeFixture(overrides={}){const applied=[];const f=fixture({store:{review:async input=>{applied.push(['review',input]);return authorizationReview();},apply:async input=>{applied.push(['apply',input]);return{ok:true,mode:'authorize',connectionId,revision:3};}},...overrides});return{...f,applied};}
+
+test('authorize review and apply each independently rediscover the exact OWNER or MASTER account',async()=>{
+ for(const role of ['OWNER','MASTER']){let discoveries=0;const f=authorizeFixture({discoverAccounts:async()=>{discoveries++;return {...discovery,items:[{...candidate,role}]};}});
+  const input=authorizationInput(),preview=await f.request(input);assert.equal(preview.status,200);assert.deepEqual(await preview.json(),{ok:true,review:authorizationReview()});assert.equal(f.applied[0][1].connectionId,connectionId);assert.deepEqual(f.applied[0][1].evidence,writeEvidence);
+  const result=await f.request({action:'apply',operationId:id,review:authorizationReview()});assert.equal(result.status,200);assert.deepEqual(await result.json(),{ok:true,mode:'authorize',connectionId,revision:3});assert.equal(discoveries,2);assert.equal(f.applied.length,2);
+ }
+});
+test('authorize requires fixed explicit evidence with a future expiry no longer than 24 hours',async()=>{
+ const input=authorizationInput();for(const delta of [1,86400000])assert.equal(validManagedConnectionInput({...input,evidence:{...writeEvidence,expiresAt:new Date(time+delta).toISOString()}},time),true);
+ for(const invalid of [{...input,ownerId:id},{...input,connectionId:undefined},{...input,adAccountId:undefined},{...input,customerId:undefined},{...input,evidence:undefined},{...input,evidence:{...writeEvidence,termsVersion:'managed-read-v1'}},{...input,evidence:{...writeEvidence,scope:'READ_ONLY'}},{...input,evidence:{...writeEvidence,reference:' '}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time).toISOString()}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time+86400001).toISOString()}},{...input,evidence:{...writeEvidence,token:'SECRET'}}]){
+  const f=authorizeFixture();assert.equal((await f.request(invalid)).status,400);assert.equal(f.calls.length,0);assert.equal(f.applied.length,0);
+ }
+});
+test('authorize READ_ONLY role or changed exact customer/account mapping fails before review or apply',async()=>{
+ for(const changed of [{...candidate,role:'READ_ONLY'},{...candidate,customerId:'999'},{...candidate,adAccountId:'999'}])for(const action of ['review','apply']){
+  const f=authorizeFixture({discoverAccounts:async()=>({...discovery,items:[changed]})}),response=await f.request(action==='review'?authorizationInput():{action:'apply',operationId:id,review:authorizationReview()});assert.equal(response.status,403);assert.deepEqual(await response.json(),{ok:false,code:'not_accessible'});assert.equal(f.applied.length,0);
+ }
+ let role='OWNER';const f=authorizeFixture({discoverAccounts:async()=>({...discovery,items:[{...candidate,role}]})});assert.equal((await f.request(authorizationInput())).status,200);role='READ_ONLY';assert.equal((await f.request({action:'apply',operationId:id,review:authorizationReview()})).status,403);assert.equal(f.applied.filter(x=>x[0]==='apply').length,0);
+});
+test('authorize rejects altered connection, scope, evidence or rights in the store preview',async()=>{
+ for(const patch of [{connectionId:sessionId},{customerId:'999'},{adAccountId:'999'},{expectedRevision:0},{connectionGeneration:null},{delegationGeneration:null},{readAllowed:false},{configureAllowed:false},{writeAllowed:false},{evidence:{...writeEvidence,reference:'another approval'}},{evidence:{...writeEvidence,scope:'READ_ONLY'}}]){
+  const f=authorizeFixture({store:{review:async()=>({...authorizationReview(),...patch}),apply:async()=>null}});assert.equal((await f.request(authorizationInput())).status,409);
+ }
+});
+test('authorize retains origin, administrator, rate, stale-session and deadline fences',async()=>{
+ const noRate=authorizeFixture({allowRequest:async()=>false});assert.equal((await noRate.request(authorizationInput())).status,429);assert.equal(noRate.applied.length,0);
+ const noAdmin=authorizeFixture({verifyOperator:async()=>false});assert.equal((await noAdmin.request(authorizationInput())).status,403);assert.equal(noAdmin.applied.length,0);
+ const wrongOrigin=authorizeFixture();assert.equal((await wrongOrigin.request(authorizationInput(),{headers:{origin:'https://other.invalid',authorization:'Bearer SYNTHETIC','content-type':'application/json'}})).status,403);assert.equal(wrongOrigin.applied.length,0);
+ let count=0;const stale=authorizeFixture({verifySession:async()=>({...actor,generation:++count>1?sessionId:id})});assert.equal((await stale.request({action:'apply',operationId:id,review:authorizationReview()})).status,401);assert.equal(stale.applied.length,0);
+ let release,entered;const begun=new Promise(resolve=>entered=resolve),late=authorizeFixture({timeoutMs:10,discoverAccounts:async()=>{entered();await new Promise(resolve=>release=resolve);return discovery;}}),pending=late.request({action:'apply',operationId:id,review:authorizationReview()});await begun;assert.equal((await pending).status,503);release();await new Promise(resolve=>setImmediate(resolve));assert.equal(late.applied.length,0);
+});

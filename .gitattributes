@@ -1,2 +1,4 @@
 # Consent integrity tests compare canonical bytes on Windows and Unix.
 /tests/autobid-live-consent-integration/policy-draft.txt text eol=lf
+# The independent authorization receipt pins these exact migration bytes.
+/supabase/migrations/20261202163832_autobid_connection_authorization.sql text eol=lf

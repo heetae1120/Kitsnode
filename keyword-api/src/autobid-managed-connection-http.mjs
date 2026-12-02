@@ -1,5 +1,5 @@
 import {readStrictRequestJson} from './advertiser-request-json.mjs';
-import {validManagedConnectionEvidence,validManagedConnectionReview} from './autobid-managed-connection-store.mjs';
+import {validManagedConnectionEvidence,validManagedConnectionReview,validManagedConnectionAuthorizationEvidence} from './autobid-managed-connection-store.mjs';
 import {createManagedConnectionStandingEvidence} from './autobid-managed-connection-policy.mjs';
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -7,6 +7,7 @@ const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,15}$/.test(x);
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[\u0000-\u001f\u007f]/.test(x);
 const stamp=x=>Number.isSafeInteger(x)&&x>=0&&x<=8640000000000000-32400000;
 const consent=e=>validManagedConnectionEvidence(e)&&e.termsVersion==='managed-read-v1'&&e.scope==='READ_ONLY';
+const writeConsent=validManagedConnectionAuthorizationEvidence;
 async function readBody(request,signal){
  const reader=request.body?.getReader();if(!reader)throw Error('invalid_body');
  const cancel=()=>{try{Promise.resolve(reader.cancel()).catch(()=>{});}catch{}};
@@ -17,8 +18,9 @@ async function readBody(request,signal){
 export function validManagedConnectionInput(x,time){
  if(x?.action==='discover')return exact(x,['action']);
  if(x?.action==='review'&&x.mode==='connect')return numeric(x.adAccountId)&&numeric(x.customerId)&&(exact(x,['action','mode','adAccountId','customerId'])||exact(x,['action','mode','adAccountId','customerId','evidence'])&&consent(x.evidence)&&Date.parse(x.evidence.expiresAt)>time);
+ if(x?.action==='review'&&x.mode==='authorize')return exact(x,['action','mode','connectionId','adAccountId','customerId','evidence'])&&uuid(x.connectionId)&&numeric(x.adAccountId)&&numeric(x.customerId)&&writeConsent(x.evidence,time);
  if(x?.action==='review'&&x.mode==='disconnect')return exact(x,['action','mode','connectionId'])&&uuid(x.connectionId);
- return x?.action==='apply'&&exact(x,['action','operationId','review'])&&uuid(x.operationId)&&validManagedConnectionReview(x.review,time)&&(x.review.mode==='disconnect'||consent(x.review.evidence));
+ return x?.action==='apply'&&exact(x,['action','operationId','review'])&&uuid(x.operationId)&&validManagedConnectionReview(x.review,time)&&(x.review.mode==='disconnect'||(x.review.mode==='authorize'?writeConsent(x.review.evidence,time):consent(x.review.evidence)));
 }
 export function validManagedAccountDiscovery(x){
  return exact(x,['ok','items','nextCursor'])&&x.ok===true&&x.nextCursor===null&&Array.isArray(x.items)&&x.items.length<=100&&x.items.every((v,i)=>exact(v,['adAccountId','customerId','name','role'])&&numeric(v.adAccountId)&&numeric(v.customerId)&&text(v.name,100)&&['OWNER','MASTER','READ_ONLY'].includes(v.role)&&!x.items.slice(0,i).some(a=>a.adAccountId===v.adAccountId));
@@ -50,11 +52,11 @@ export function createAutobidManagedConnectionHttp({enabled=false,origin,verifyS
    const sessionCurrent=async()=>{const after=await call(()=>verifySession(token)),ended=now();return !signal.aborted&&stamp(ended)&&ended>=started&&ended<actor.expiresAtMs&&after&&['id','sessionId','expiresAtMs','generation'].every(k=>after[k]===actor[k]);};
    if(await call(()=>allowRequest(actor.id))!==true)return failure(429,'rate_limited');
    if(await call(()=>verifyOperator(actor.id))!==true)return failure(403,'unauthorized');
-   if(body.action==='discover'||body.action==='review'&&body.mode==='connect'||body.action==='apply'&&body.review.mode==='connect'){
+   if(body.action==='discover'||body.action==='review'&&['connect','authorize'].includes(body.mode)||body.action==='apply'&&['connect','authorize'].includes(body.review.mode)){
     const discovery=await call(()=>discoverAccounts({signal}));if(!await sessionCurrent())return failure(401,'unauthorized');
     if(!validManagedAccountDiscovery(discovery))return failure(409,exact(discovery,['ok','code'])&&discovery.ok===false&&errors.has(discovery.code)?discovery.code:'discovery_unavailable');
     if(body.action==='discover')return reply(200,structuredClone(discovery));
-    const selected=body.action==='apply'?body.review:body;if(!discovery.items.some(v=>v.customerId===selected.customerId&&v.adAccountId===selected.adAccountId))return failure(403,'not_accessible');
+    const selected=body.action==='apply'?body.review:body;if(!discovery.items.some(v=>v.customerId===selected.customerId&&v.adAccountId===selected.adAccountId&&(selected.mode!=='authorize'||['OWNER','MASTER'].includes(v.role))))return failure(403,'not_accessible');
    }
    if(!await sessionCurrent())return failure(401,'unauthorized');
    if(body.action==='review'){
@@ -62,7 +64,7 @@ export function createAutobidManagedConnectionHttp({enabled=false,origin,verifyS
     if(input.mode==='connect'&&!Object.hasOwn(input,'evidence'))input.evidence=createManagedConnectionStandingEvidence();
     const review=await call(()=>store.review({...input,actor,signal})),ended=now();
     if(!await sessionCurrent())return failure(401,'unauthorized');
-    if(!validManagedConnectionReview(review,ended)||review.mode!==input.mode||review.authorityGeneration!==actor.generation||review.expiresAtMs>actor.expiresAtMs||review.reviewedAtMs<started-1000||review.reviewedAtMs>ended+1000||review.expiresAtMs-review.reviewedAtMs>120000||(input.mode==='connect'?review.adAccountId!==input.adAccountId||review.customerId!==input.customerId||!['reference','termsVersion','scope','expiresAt'].every(k=>review.evidence[k]===input.evidence[k]):review.connectionId!==input.connectionId))return failure(409,'review_required');
+    if(!validManagedConnectionReview(review,ended)||review.mode!==input.mode||review.authorityGeneration!==actor.generation||review.expiresAtMs>actor.expiresAtMs||review.reviewedAtMs<started-1000||review.reviewedAtMs>ended+1000||review.expiresAtMs-review.reviewedAtMs>120000||(['connect','authorize'].includes(input.mode)?review.adAccountId!==input.adAccountId||review.customerId!==input.customerId||!['reference','termsVersion','scope','expiresAt'].every(k=>review.evidence[k]===input.evidence[k]):review.connectionId!==input.connectionId)||input.mode==='authorize'&&(review.connectionId!==input.connectionId||![review.readAllowed,review.configureAllowed,review.writeAllowed].every(x=>x===true)||!writeConsent(review.evidence,ended)))return failure(409,'review_required');
     return reply(200,{ok:true,review:structuredClone(review)});
    }
    if(body.review.authorityGeneration!==actor.generation||!validManagedConnectionReview(body.review,now()))return failure(409,'review_changed');
