@@ -61,10 +61,10 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
 /** Private PostgreSQL persistence, server only. A pool is injected and no
  * connection occurs until a method is called. Install source migration first;
  * never pass a service pool or this store into a renderer. */
-export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdminActorId}={}){
+export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdminActorId,allowReadOnlyDraftEditing=false}={}){
   const off={read:async()=>null,save:async()=>null};
   if(enabled!==true)return Object.freeze({preferences:off,productDrafts:off,allowRequest:async()=>false,administratorState:async()=>({active:false}),authorize:async()=>null,resolveConnection:async()=>null,resolveReportTarget:async()=>null,resolveBudgetTarget:async()=>null,listCollectionTargets:async()=>null,collectionDue:async()=>null,listConnections:async()=>null,recordConnection:async()=>null,disconnectConnection:async()=>null,recordVerifiedTarget:async()=>null,recordCatalogTargets:async()=>null});
-  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId))throw TypeError('invalid_dependencies');
+  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||typeof allowReadOnlyDraftEditing!=='boolean')throw TypeError('invalid_dependencies');
   async function transaction(submittedActor,work){
     const actor=Object.freeze({...submittedActor});
     if(!validActor(actor))return null;
@@ -116,7 +116,10 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
         const payload=JSON.parse(json({generation:input.generation,expectedRevision:input.expectedRevision,...(draft?{productId:input.productId}:{}),[field]:value}));
         const actor={...input.actor};
         return transaction(actor,async (client,actor)=>{
-          const c=await guard(client,actor,connectionId,'configure');if(!c||c.delegation_generation!==payload.generation)return null;
+          // Program-owned preferences/drafts may be edited under current read
+          // access by the designated administrator. This opt-in never changes
+          // connection flags or rule preparation/approval/execution authority.
+          const c=await guard(client,actor,connectionId,allowReadOnlyDraftEditing?'read':'configure');if(!c||c.delegation_generation!==payload.generation)return null;
           if(draft&&!await verifiedTarget(client,c,payload.productId))return null;
           const result=await operation(client,{actor,connectionId,operationId:input.operationId,kind},payload,async()=>{
             const args=draft?[connectionId,payload.productId]:[connectionId];

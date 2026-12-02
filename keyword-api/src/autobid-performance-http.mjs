@@ -7,7 +7,7 @@ export function createAutobidPerformanceHttp({enabled=false,origin,verifySession
  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
  let target;try{target=new URL(origin);}catch{throw TypeError('invalid_dependencies');}
  if(!['generate','verify'].includes(mode)||target.protocol!=='https:'||target.origin!==origin||![verifySession,allowRequest,resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw TypeError('invalid_dependencies');
- const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,now});
+ const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,dailyReportsEnabled:true,now});
  return async request=>{
   const headers={'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',vary:'Origin'};
   const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});

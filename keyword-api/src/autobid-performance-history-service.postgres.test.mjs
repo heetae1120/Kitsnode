@@ -75,20 +75,22 @@ test('restricted HTTP service persists fresh stats and reads old history without
   hours:[{hour:10,impressions:10,clicks:1,spendWon:100,purchases:1,purchaseRevenue:300,conversionType:'purchase'}]};
  assert.equal((await history.saveDay({actor,binding,result:historical}))?.ok,true);
  const token=['e30',Buffer.from(JSON.stringify({sub:admin,session_id:sid,aud:'authenticated',exp:Math.floor(actor.expiresAtMs/1000)})).toString('base64url'),'synthetic'].join('.');
- let providerReads=0;
+ let providerReads=0,hourlyReads=0;
  const dependencies={enabled:true,pool:runtime,trustedAdminActorId:admin,origin:'https://desktop.invalid',performanceReportsEnabled:true,
   authClient:{auth:{getUser:async()=>({data:{user:{id:admin,aud:'authenticated',is_anonymous:false}}})}},getOperatorCredentials:async()=>({apiKey:'fixture-api',secretKey:'DO-NOT-LOG',principalCustomerId:'910101'}),
   fetcher:async(url)=>{providerReads++;if(url.pathname==='/ad-accounts')return Response.json({content:[{adAccountNo:910303,roleName:'READ_ONLY',adAccount:{masterCustomerId:910202}}],last:true});
-   assert.equal(url.pathname,'/stats');return Response.json({data:[{id:'nad-history',breakdowns:[{name:'10 hour ~ 11 hour',impCnt:10,clkCnt:1,salesAmt:100,purchaseCcnt:1,purchaseConvAmt:300}]}]});}};
+   assert.equal(url.pathname,'/stats');
+   if(!url.searchParams.has('breakdown')){assert.deepEqual(JSON.parse(url.searchParams.get('fields')),['impCnt','clkCnt','salesAmt','ccnt','convAmt']);return Response.json({data:[{id:'nad-history',impCnt:100,clkCnt:5,salesAmt:500,ccnt:1,convAmt:2000}]});}
+   hourlyReads++;return Response.json({data:[{id:'nad-history',breakdowns:[{name:'10 hour ~ 11 hour',impCnt:10,clkCnt:1,salesAmt:100,purchaseCcnt:1,purchaseConvAmt:300}]}]});}};
  const handle=createAutobidPersistentAdminService({...dependencies,performanceHistoryEnabled:true});
  const request=(date,service=handle)=>service(new Request('https://server.invalid/api/admin/performance-report',{method:'POST',headers:{origin:'https://desktop.invalid',authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({action:'generate',connectionId,productId:'nad-history',since:date,until:date,format:'html'})}));
  const oldResponse=await request(old);assert.equal(oldResponse.status,200);const saved=await oldResponse.json();
- assert.equal(saved.report.sources[0].storage,'history');assert.equal(saved.report.sources[0].observedAtMs,historical.observedAtMs);assert.equal(saved.report.metrics.slots[10].roas,300);assert.equal(saved.report.metrics.total.cost,null);assert.equal(providerReads,0);
+ assert.equal(saved.report.sources[0].storage,'history');assert.equal(saved.report.sources[0].observedAtMs,historical.observedAtMs);assert.equal(saved.report.metrics.slots[10].roas,300);assert.equal(saved.report.metrics.total.cost,null);assert.equal(hourlyReads,0);assert.equal(saved.report.daily.rows[0].cost,500);assert.equal(saved.report.daily.total.roas,400);
  assert.doesNotMatch(JSON.stringify(saved),/DO-NOT-LOG|910202/);
- const absent=await (await request(day(11))).json();assert.equal(absent.report.sources[0].reason,'history_not_collected');assert.equal(providerReads,0);
+ const absent=await (await request(day(11))).json();assert.equal(absent.report.sources[0].reason,'history_not_collected');assert.equal(hourlyReads,0);assert.equal(absent.report.daily.rows[0].status,'observed');
  const fresh=await request(recent);assert.equal(fresh.status,200);assert.equal((await fresh.json()).report.sources[0].storage,'live');assert.ok(providerReads>0);
  const persisted=await history.readDays({actor,binding,since:recent,until:recent});assert.equal(persisted.days.length,1);
- const withoutHistory=createAutobidPersistentAdminService(dependencies);assert.equal((await request(old,withoutHistory)).status,409);
+ const withoutHistory=createAutobidPersistentAdminService(dependencies);const dailyOnly=await request(old,withoutHistory);assert.equal(dailyOnly.status,200);assert.equal((await dailyOnly.json()).report.daily.total.cost,500);
  const calls=providerReads;assert.equal((await request(day(365))).status,409);assert.equal(providerReads,calls);
  historyIds.push(...(await pool.query('SELECT id FROM kitsnode_autobid_admin.performance_days WHERE connection_id=$1',[connectionId])).rows.map(row=>row.id));
  await pool.query('UPDATE kitsnode_autobid_admin.connections SET read_allowed=false,configure_allowed=false WHERE id=$1',[connectionId]);

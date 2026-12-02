@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {AdvertiserRequestPanel} from '../../src/components/agency/advertiser-request-panel';
 import type {AdvertiserRequest} from '../../src/lib/advertiser-request';
+import {AdvertiserRequestImport} from './advertiser-request-import';
 
 type Identity = {actorId:string; sessionId:string; scopeId:string};
 type Account = {scopeId:string; name:string};
@@ -34,6 +35,6 @@ export function RequestWorkspace({adapter}:{adapter?:Adapter}) {
   if (!valid || !adapter || !identity) return <p role="status">관리자와 광고주 정보가 연결되지 않아 요청사항을 편집할 수 없습니다.</p>;
   return <section aria-label="광고주 요청사항 관리">
     <label>광고주 선택<select value={account ? selected : ''} onChange={event=>{setView({status:'loading'});setSelected(event.target.value)}}><option value="">광고주를 선택하세요</option>{accounts.map(a=><option key={a.scopeId} value={a.scopeId}>{a.name}</option>)}</select></label>
-    {account && <><button type="button" onClick={()=>setRefresh(n=>n+1)}>요청사항 다시 불러오기</button><AdvertiserRequestPanel enabled actorId={identity.actorId} sessionId={identity.sessionId} scopeId={account.scopeId} advertiserName={account.name} view={view} save={adapter.save}/></>}
+    {account && <><button type="button" onClick={()=>setRefresh(n=>n+1)}>요청사항 다시 불러오기</button>{view.status==='ready'&&view.scopeId===account.scopeId&&view.actorId===identity.actorId&&view.sessionId===identity.sessionId&&<AdvertiserRequestImport key={`${identity.actorId}:${identity.sessionId}:${account.scopeId}:${view.loadId}`} scopeId={account.scopeId} advertiserName={account.name} save={async preferences=>{const result=await adapter.save({...identity,scopeId:account.scopeId,expectedRevision:view.revision,operationId:globalThis.crypto.randomUUID(),preferences});if(result.status==='saved'){setRefresh(n=>n+1);return true;}return false;}}/>}<AdvertiserRequestPanel enabled actorId={identity.actorId} sessionId={identity.sessionId} scopeId={account.scopeId} advertiserName={account.name} view={view} save={adapter.save}/></>}
   </section>;
 }

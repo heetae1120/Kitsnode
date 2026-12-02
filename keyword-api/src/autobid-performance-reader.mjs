@@ -61,7 +61,7 @@ export function createAutobidPerformanceReader({enabled=false,apiKey,secretKey,c
   if(!Number.isInteger(age)||age<0||age>(kind==='hourly'?6:729))return unavailable('outside_horizon');
   if(externalSignal?.aborted)return unavailable('cancelled');
   const url=new URL('https://api.searchad.naver.com/stats');
-  url.searchParams.set('ids',targetId);url.searchParams.set('fields',JSON.stringify(['impCnt','clkCnt','salesAmt',...(kind==='hourly'?['purchaseCcnt','purchaseConvAmt']:[])]));
+  url.searchParams.set('ids',targetId);url.searchParams.set('fields',JSON.stringify(['impCnt','clkCnt','salesAmt',...(kind==='hourly'?['purchaseCcnt','purchaseConvAmt']:['ccnt','convAmt'])]));
   url.searchParams.set('timeRange',JSON.stringify({since:day,until:day}));url.searchParams.set('timeIncrement','allDays');if(kind==='hourly')url.searchParams.set('breakdown','hh24');
   const controller=new AbortController();let timedOut=false,response;
   const abort=()=>controller.abort();externalSignal?.addEventListener('abort',abort,{once:true});
@@ -87,7 +87,11 @@ export function createAutobidPerformanceReader({enabled=false,apiKey,secretKey,c
     if(body.data.length===0)return freeze({...base,status:'no_data',...(kind==='hourly'?{hours:[]}:{metrics:null,revenue:null,conversionType:'unknown'})});
     const row=body.data[0];if(!row||typeof row!=='object'||Array.isArray(row)||row.id!==targetId||row.customerId!==undefined&&!accountMatches(row.customerId)
      ||['dateStart','dateEnd'].some(key=>row[key]!==undefined&&row[key]!==day))return unavailable('invalid_response');
-    if(kind==='daily'){const values=metrics(row);return values?freeze({...base,status:'observed',metrics:values,revenue:null,conversionType:'unknown'}):unavailable('invalid_response');}
+    if(kind==='daily'){
+     const values=metrics(row),conversions=row.ccnt??null,conversionRevenue=row.convAmt??null;
+     if(!values||!count(conversions)||!amount(conversionRevenue))return unavailable('invalid_response');
+     return freeze({...base,status:'observed',metrics:values,revenue:null,conversionType:'unknown',allConversions:{count:conversions,revenue:conversionRevenue}});
+    }
     if(!Array.isArray(row.breakdowns)||row.breakdowns.length>24)return unavailable('invalid_response');
     const hours=[];for(const item of row.breakdowns){
      if(!item||typeof item!=='object'||Array.isArray(item))return unavailable('invalid_response');

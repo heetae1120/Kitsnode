@@ -6,6 +6,7 @@ import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-gu
 import {createAutobidAdminPostgresStore} from './autobid-admin-postgres-store.mjs';
 import {createAutobidPersistentAdminService} from './autobid-persistent-admin-service.mjs';
 import {createAutobidNodeServer} from './autobid-node-server.mjs';
+import {createAutobidRulePreparationStore} from './autobid-rule-preparation-store.mjs';
 
 test('persistent HTTP composition serves a real DB through a loopback listener',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
  const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:6});await assertIsolatedAutobidPool(pool);t.after(()=>pool.end());
@@ -16,7 +17,7 @@ test('persistent HTTP composition serves a real DB through a loopback listener',
  await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true,version=version+1');
  await pool.query('INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES($1)',[admin]);
  const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId:admin});
- const evidence={reference:'synthetic-reviewed-only',termsVersion:'fixture-v1',scope:'조회와 운영 요청사항 저장',expiresAt:new Date(Date.now()+3600000).toISOString(),readAllowed:true,configureAllowed:true,writeAllowed:false};
+ const evidence={reference:'synthetic-reviewed-only',termsVersion:'fixture-v1',scope:'READ_ONLY',expiresAt:new Date(Date.now()+3600000).toISOString(),readAllowed:true,configureAllowed:false,writeAllowed:false};
  await store.recordConnection({actor,connectionId,ownerId:owner,customerId:'202',adAccountId:'303',operationId:randomUUID(),expectedRevision:0,evidence});
  const expires=Math.floor(Date.now()/1000)+300,token=['e30',Buffer.from(JSON.stringify({sub:admin,session_id:sid,aud:'authenticated',exp:expires})).toString('base64url'),'synthetic'].join('.');
  let providerReads=0;
@@ -40,17 +41,31 @@ test('persistent HTTP composition serves a real DB through a loopback listener',
  assert.equal(initial.revision,0);
  const preferences={days:[0],startMinute:540,endMinute:1080,minBid:50,maxBid:1000,dailyBudget:10000,notes:'실제 DB 합성 저장'};
  const save={action:'save',scopeId:connectionId,generation:initial.generation,operationId:randomUUID(),expectedRevision:0,preferences};
+ // The opt-in belongs to the designated program composition, not the public
+ // store default or a submitted document. Read-only provider access is intact.
+ assert.equal(await store.preferences.save({actor,scopeId:connectionId,generation:initial.generation,operationId:randomUUID(),expectedRevision:0,preferences}),null);
  assert.equal((await request('/api/advertiser-requests',save)).status,200);
  assert.deepEqual((await (await request('/api/advertiser-requests',{action:'read',scopeId:connectionId})).json()).preferences,preferences);
  const catalog=await request('/api/admin/catalog',{action:'campaigns',connectionId});assert.equal(catalog.status,200);assert.equal(providerReads,2);
  const productQuery={action:'products',connectionId,campaignId:'cmp-one',groupId:'grp-one'};
  const products=await request('/api/admin/catalog',productQuery);assert.equal(products.status,200);
- assert.equal((await products.json()).items[0].id,'nad-one');assert.equal(providerReads,8);
+ assert.equal((await products.json()).items[0].id,'nad-one');assert.equal(providerReads,6);
  const draftIdentity={action:'read',connectionId,productId:'nad-one'};
  const initialDraft=await (await request('/api/autobid-product-drafts',draftIdentity)).json();assert.equal(initialDraft.revision,0);
  const settings={minBid:50,maxBid:1000,maxChange:100,dailyBudget:10000,windows:[{day:0,startMinute:540,endMinute:1080,pcRank:1,mobileRank:2,maxBid:800}]};
  assert.equal((await request('/api/autobid-product-drafts',{action:'save',connectionId,productId:'nad-one',generation:initialDraft.generation,operationId:randomUUID(),expectedRevision:0,settings})).status,200);
  assert.deepEqual((await (await request('/api/autobid-product-drafts',draftIdentity)).json()).settings,settings);
+ assert.equal(await store.productDrafts.save({actor,connectionId,productId:'nad-one',generation:initialDraft.generation,operationId:randomUUID(),expectedRevision:1,settings}),null);
+ const flags=(await pool.query('SELECT read_allowed,configure_allowed,write_allowed FROM kitsnode_autobid_admin.connections WHERE id=$1',[connectionId])).rows[0];
+ assert.deepEqual(flags,{read_allowed:true,configure_allowed:false,write_allowed:false});
+ if((await pool.query("SELECT to_regprocedure('kitsnode_autobid_admin.rule_preparation(uuid,uuid,bigint,uuid,text,text,jsonb,jsonb)') IS NOT NULL AS present")).rows[0].present){
+  const preparation=createAutobidRulePreparationStore({enabled:true,pool,trustedAdminActorId:admin});
+  const target={actor:{...actor,expiresAtMs:expires*1000},connectionId,productId:'nad-one'};
+  assert.equal(await preparation.call({...target,action:'context'}),null);
+  assert.equal(await preparation.call({...target,action:'prepare'}),null);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM kitsnode_autobid_execution.rule_preparations WHERE connection_id=$1',[connectionId])).rows[0].n,0);
+ }
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM kitsnode_autobid_execution.rules WHERE connection_id=$1',[connectionId])).rows[0].n,0);
  assert.equal((await request('/api/autobid-product-drafts',{...draftIdentity,productId:'nad-unverified'})).status,409);
  assert.equal((await request('/api/admin/start',{})).status,404);
  assert.equal((await request('/api/admin/session',{},'forged-token')).status,401);

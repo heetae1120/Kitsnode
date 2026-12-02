@@ -10,6 +10,24 @@ const input={actor:{id:ownerId,sessionId:generation,expiresAtMs:now+60000},conne
 const observed=(day=date)=>({status:'observed',source:'naver_searchad_stats',kind:'hourly',binding:{customerId:'101',targetId:'nad-one',date:day},observedAtMs:now,currency:'KRW',vatIncluded:true,coverage:'unverified',dataThroughMs:null,budgetEligible:false,sourceTimes:{compTm:'202612021200',cycleBaseTm:'202612021100'},hours:[{hour:10,impressions:5,clicks:1,spendWon:100,purchases:1,purchaseRevenue:300,conversionType:'purchase'}]});
 const service=(extra={})=>createAutobidPerformanceReportService({enabled:true,resolveTarget:async()=>({...binding}),readerForTarget:async()=>({readHourly:async()=>observed()}),now:()=>now,...extra});
 
+test('old uncollected shopping days are read as daily statistics without synthesizing hourly history',async()=>{
+ const requested=[],range={...input,since:'2026-11-17',until:'2026-11-19'};
+ const daily=day=>({source:'naver_searchad_stats',kind:'daily',binding:{customerId:'101',targetId:'nad-one',date:day},observedAtMs:now,currency:'KRW',vatIncluded:true,coverage:'unverified',dataThroughMs:null,budgetEligible:false,status:day==='2026-11-18'?'observed':'no_data',metrics:day==='2026-11-18'?{impressions:500,clicks:10,spendWon:5000}:null,allConversions:{count:2,revenue:60000}});
+ const generate=service({dailyReportsEnabled:true,readerForTarget:async()=>({readHourly:async()=>{throw Error('past seven days must not call hourly')},readDaily:async query=>{requested.push(query.date);return daily(query.date)}})});
+ const result=await generate(range);assert.equal(result.ok,true);assert.equal(result.status,'partial');assert.deepEqual(requested,['2026-11-17','2026-11-18','2026-11-19']);
+ const report=result.report;assert.equal(report.metrics.total.observedHours,0);assert.equal(report.metrics.total.cost,null);assert.equal(report.daily.rows[0].cost,null);assert.equal(report.daily.rows[1].cpc,500);assert.equal(report.daily.rows[1].cvr,20);assert.equal(report.daily.total.cost,null);assert.equal(report.daily.conversionScope,'all_conversions');
+ assert.equal(desktopReportSchema.validatePerformanceReport(report,{connectionId,productId:input.productId,since:range.since,until:range.until},result.status),true);const html=renderAutobidPerformanceReportHtml(report);assert.match(html,/일별 광고 분석/);assert.match(html,/5,000/);assert.match(html,/계정·캠페인 전체 합계가 아닙니다/);
+ const forged=structuredClone(report);forged.daily.rows[1].roas=100;delete forged.id;forged.id=createHash('sha256').update(JSON.stringify(forged)).digest('hex');assert.equal(desktopReportSchema.validatePerformanceReport(forged,{connectionId,productId:input.productId,since:range.since,until:range.until},result.status),false);
+});
+
+test('daily analysis preserves explicit zero, never claims purchase revenue and fences live authority changes',async()=>{
+ const day='2026-11-18',range={...input,since:day,until:day};let current={...binding};
+ const daily={source:'naver_searchad_stats',kind:'daily',binding:{customerId:'101',targetId:'nad-one',date:day},observedAtMs:now,currency:'KRW',vatIncluded:true,coverage:'unverified',dataThroughMs:null,budgetEligible:false,status:'observed',metrics:{impressions:500,clicks:10,spendWon:5000},allConversions:{count:0,revenue:0}};
+ const generate=service({dailyReportsEnabled:true,resolveTarget:async()=>current,readerForTarget:async()=>({readHourly:async()=>{throw Error('not available')},readDaily:async()=>daily})});
+ const result=await generate(range);assert.equal(result.report.daily.total.conversions,0);assert.equal(result.report.daily.total.roas,0);assert.equal(result.report.daily.total.cpa,null);assert.equal(result.report.metrics.total.purchaseRevenue,null);assert.match(result.report.daily.feedback.join(' '),/全体|전체 전환은 0건/);
+ const revoked=service({dailyReportsEnabled:true,resolveTarget:async()=>current,readerForTarget:async()=>({readHourly:async()=>null,readDaily:async()=>{current=null;return daily}})});assert.equal((await revoked(range)).reason,'access_denied');
+});
+
 test('report stays disabled without touching dependencies; bounded dates reject before reads',async()=>{
  assert.deepEqual(await createAutobidPerformanceReportService()(input),{ok:false,status:'disabled'});
  let calls=0;const generate=service({resolveTarget:async()=>{calls++;throw Error('must not call')}});

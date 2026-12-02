@@ -17,11 +17,13 @@ async function readAutostart({releaseRoot,installRoot,settingsDirectory}){
 /** Local installation checks only. No credential, DB, login, provider or program
  * startup is constructed. A disabled task cannot prove a login event occurred. */
 export async function verifyWindowsOperations(options={},dependencies={}){
- const checks={reviewed_release:'unverified',installed_files:'unverified',public_settings:'unverified',local_features_off:'unverified',disabled_installed_autostart:'unverified',idle_host:'unverified'};
+ const featureProfile=options.featureProfile??'off',featureCheck=featureProfile==='reports'?'local_read_only_reports':'local_features_off';
+ const checks={reviewed_release:'unverified',installed_files:'unverified',public_settings:'unverified',[featureCheck]:'unverified',disabled_installed_autostart:'unverified',idle_host:'unverified'};
  const result={ok:false,phase:'attention',readOnly:true,startsProgram:false,changesSettings:false,changesDatabase:false,checks,unverified:['database_gate_and_administrator','actual_auth_and_naver','actual_windows_reboot_and_logon','power_loss_durability']};
  const inspectInstallation=dependencies.readInstallation??readInstalledWindowsRelease,inspectSettings=dependencies.readSettings??readAdminOperationsPlan,inspectTask=dependencies.readAutostart??readAutostart,inspectHost=dependencies.inspectHost??inspectWindowsReleaseHost;
  try{
-  if(!/^[a-f0-9]{64}$/.test(options.expectedSha256??''))return result;
+  if(!['off','reports'].includes(featureProfile)||!/^[a-f0-9]{64}$/.test(options.expectedSha256??''))return result;
+  result.expectedFeatureProfile=featureProfile;
   const installRoot=options.installRoot??path.join(process.env.LOCALAPPDATA??'','KitsnodeAdminProgram'),settingsDirectory=options.settingsDirectory??path.join(process.env.LOCALAPPDATA??'','KitsnodeAdmin');
   if(![installRoot,settingsDirectory].every(value=>typeof value==='string'&&path.isAbsolute(value)))return result;
   const installed=await inspectInstallation({installRoot,settingsDirectory});checks.installed_files='passed';
@@ -29,7 +31,11 @@ export async function verifyWindowsOperations(options={},dependencies={}){
   result.releaseSha256=installed.aggregateSha256;
   const settings=await inspectSettings({settingsDirectory,releaseRoot:installed.releaseRoot,expectedSha256:options.expectedSha256});
   checks.public_settings=settings.ok===true&&settings.release?.status==='verified'?'passed':'failed';
-  checks.local_features_off=settings.ok===true&&settings.phase==='configured_only'&&Object.keys(settings.features??{}).length===7&&Object.values(settings.features).every(value=>value===false)?'passed':'failed';
+  const reportFlags=['performanceReportsEnabled','performanceHistoryEnabled'],disabledFlags=['performanceCollectionEnabled','dailyBudgetEnabled','executionControlEnabled','rulePreparationEnabled','executionWorkerEnabled'];
+  const featuresMatch=featureProfile==='off'
+   ?settings.phase==='configured_only'&&Object.keys(settings.features??{}).length===7&&Object.values(settings.features).every(value=>value===false)
+   :settings.phase==='requires_review'&&Object.keys(settings.features??{}).length===7&&reportFlags.every(key=>settings.features?.[key]===true)&&disabledFlags.every(key=>settings.features?.[key]===false);
+  checks[featureCheck]=settings.ok===true&&featuresMatch?'passed':'failed';
   const task=await inspectTask({releaseRoot:installed.releaseRoot,installRoot,settingsDirectory});
   checks.disabled_installed_autostart=task.ok===true&&task.phase==='verified'&&task.enabled===false&&task.releaseSha256===options.expectedSha256&&/^[a-f0-9]{64}$/.test(task.manifestSha256??'')?'passed':'failed';
   if(checks.disabled_installed_autostart==='passed')result.autostartManifestSha256=task.manifestSha256;
@@ -41,6 +47,6 @@ export async function verifyWindowsOperations(options={},dependencies={}){
  }catch{return result;}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{const args=process.argv.slice(2),options={},keys={'--sha256':'expectedSha256','--install-root':'installRoot','--settings-directory':'settingsDirectory'};for(let i=0;i<args.length;i+=2){const key=keys[args[i]];if(!key||Object.hasOwn(options,key)||!args[i+1]||args[i+1].startsWith('--'))throw Error();options[key]=args[i+1];}const result=await verifyWindowsOperations(options);console.log(JSON.stringify(result));process.exitCode=result.ok?0:1;}
+ try{const args=process.argv.slice(2),options={},keys={'--sha256':'expectedSha256','--install-root':'installRoot','--settings-directory':'settingsDirectory','--feature-profile':'featureProfile'};for(let i=0;i<args.length;i+=2){const key=keys[args[i]];if(!key||Object.hasOwn(options,key)||!args[i+1]||args[i+1].startsWith('--'))throw Error();options[key]=args[i+1];}const result=await verifyWindowsOperations(options);console.log(JSON.stringify(result));process.exitCode=result.ok?0:1;}
  catch{console.log(JSON.stringify({ok:false,phase:'attention',readOnly:true,code:'operating_verification_failed'}));process.exitCode=1;}
 }

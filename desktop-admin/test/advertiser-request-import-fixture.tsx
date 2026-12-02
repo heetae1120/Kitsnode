@@ -1,0 +1,10 @@
+import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
+import {DesktopRequestRoot} from '../renderer/desktop-request-root';
+import {AutobidProductSettingsPanel} from '../../src/components/agency/autobid-product-settings-panel';
+import type {AdvertiserRequest} from '../../src/lib/advertiser-request';
+const actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',connectionId='33333333-3333-4333-8333-333333333333',contextId='44444444-4444-4444-8444-444444444444',loadId='55555555-5555-4555-8555-555555555555';
+const identity={actorId,sessionId},accounts=[{scopeId:connectionId,name:'합성 광고주'}],calls:unknown[]=[],drafts:unknown[]=[];Object.assign(window,{requestCalls:calls,draftCalls:drafts});
+function App(){const [preferences,setPreferences]=useState<AdvertiserRequest|null>(null),[different,setDifferent]=useState(false);const productId=different?'nad-other':'nad-one';let revision=0;
+ return <><DesktopRequestRoot enabled identity={identity} accounts={accounts} session={{status:async()=>({status:'authenticated',...identity})}} requests={{read:async()=>({status:'ready',...identity,scopeId:connectionId,loadId:crypto.randomUUID(),revision,preferences}),save:async input=>{calls.push(input);revision++;setPreferences(input.preferences);return {status:'saved',revision:input.expectedRevision+1};}}}/><button onClick={()=>setDifferent(!different)}>다른 상품 전환</button><AutobidProductSettingsPanel enabled {...identity} connectionId={connectionId} contextId={contextId} productId={productId} productName={different?'다른 상품':'상품'} campaignId="cmp-one" campaignName="캠페인" groupId="grp-one" groupName="그룹" requestView={{status:'ready',...identity,connectionId,contextId,preferences}} settingsView={{status:'ready',...identity,connectionId,contextId,productId,loadId,revision:0,settings:null}} save={async input=>{drafts.push(input);return {status:'saved',revision:1};}}/></>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);

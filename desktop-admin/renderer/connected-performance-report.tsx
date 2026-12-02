@@ -6,7 +6,9 @@ export type PerformanceReportsApi={generate:(input:{connectionId:string;productI
 type Slot={date:string;hour:number;observed:boolean;cost:number|null;purchaseRevenue:number|null;roas:number|null};
 type Summary={expectedHours:number;observedHours:number;cost:number|null;purchaseRevenue:number|null;roas:number|null};
 type Source={date:string;status:'observed'|'no_data'|'unavailable';observedAtMs:number|null;storage:'history'|'live'|null;reason:string|null};
-type Preview={reportId:string;reportStatus:'partial'|'observed'|'no_data';generatedAtMs:number;accountSuffix:string;slots:Slot[];total:Summary;sources:Source[]};
+type DailyValues={impressions:number|null;clicks:number|null;cost:number|null;conversions:number|null;conversionRevenue:number|null;ctr:number|null;cpc:number|null;cvr:number|null;cpa:number|null;roas:number|null};
+type Daily={rows:(DailyValues&{date:string;status:string})[];total:DailyValues&{expectedDays:number;observedDays:number};feedback:string[]};
+type Preview={reportId:string;reportStatus:'partial'|'observed'|'no_data';generatedAtMs:number;accountSuffix:string;slots:Slot[];total:Summary;sources:Source[];daily:Daily|null};
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const dayMs=86400000,kst=32400000;
 const date=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
@@ -14,6 +16,7 @@ const money=(value:unknown):value is number|null=>value===null||typeof value==='
 const stamp=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=8640000000000000;
 const digest=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const format=(value:number|null)=>value===null?'확인 불가':value.toLocaleString('ko-KR',{maximumFractionDigits:2});
+const formatUnit=(value:number|null,unit:string)=>value===null?'확인 불가':format(value)+unit;
 function period(now:number){const today=new Date(now+kst).toISOString().slice(0,10),start=Date.parse(today+'T00:00:00Z');return {today,cutoff:new Date(start-364*dayMs).toISOString().slice(0,10),recent:new Date(start-6*dayMs).toISOString().slice(0,10)};}
 function parsePreview(value:unknown,identity:Identity,connectionId:string,productId:string,since:string,until:string):Preview|null{
  if(!object(value)||value.status!=='ready'||value.actorId!==identity.actorId||value.sessionId!==identity.sessionId||value.connectionId!==connectionId||value.productId!==productId||!digest(value.reportId)||typeof value.reportStatus!=='string'||!['partial','observed','no_data'].includes(value.reportStatus)||!object(value.report))return null;
@@ -36,7 +39,14 @@ function parsePreview(value:unknown,identity:Identity,connectionId:string,produc
   if(row.storage!==undefined&&row.storage!=='history'&&row.storage!=='live')return null;
   sources.push({date:sourceDate,status:row.status as Source['status'],observedAtMs:stamp(row.observedAtMs)?row.observedAtMs:null,storage:row.storage==='history'||row.storage==='live'?row.storage:null,reason:typeof row.reason==='string'?row.reason:null});
  }
- return {reportId:value.reportId,reportStatus:value.reportStatus as Preview['reportStatus'],generatedAtMs:report.generatedAtMs,accountSuffix:scope.accountSuffix,slots,total:{expectedHours:slots.length,observedHours:Number(total.observedHours),cost:total.cost,purchaseRevenue:total.purchaseRevenue,roas:total.roas},sources};
+ let daily:Daily|null=null;
+ if(report.daily!==undefined){
+  const d=report.daily,fields=['impressions','clicks','cost','conversions','conversionRevenue','ctr','cpc','cvr','cpa','roas'];
+  if(!object(d)||d.grain!=='day'||d.conversionScope!=='all_conversions'||!Array.isArray(d.rows)||d.rows.length!==expected||!object(d.total)||!fields.every(key=>money((d.total as Record<string,unknown>)[key]))||d.total.expectedDays!==expected||!Number.isInteger(d.total.observedDays)||!Array.isArray(d.feedback)||!d.feedback.every(x=>typeof x==='string'&&x.length<=400))return null;
+  if(!d.rows.every((r,i)=>object(r)&&r.date===new Date(Date.parse(since)+i*dayMs).toISOString().slice(0,10)&&['observed','no_data','unavailable'].includes(String(r.status))&&fields.every(key=>money(r[key]))))return null;
+  daily=d as unknown as Daily;
+ }
+ return {reportId:value.reportId,reportStatus:value.reportStatus as Preview['reportStatus'],generatedAtMs:report.generatedAtMs,accountSuffix:scope.accountSuffix,slots,total:{expectedHours:slots.length,observedHours:Number(total.observedHours),cost:total.cost,purchaseRevenue:total.purchaseRevenue,roas:total.roas},sources,daily};
 }
 
 /** Preview only: main owns proof validation, native file selection and export.
@@ -77,18 +87,19 @@ export function ConnectedPerformanceReport({identity,connectionId,productId,prod
   finally{if(active(expected,ticket))setBusy(null);}
  };
  const displayed=preview?.key===key?preview.value:null;
- return <section className="connected-performance-report" aria-label="상품 성과 보고서"><h3>성과 보고서</h3><p>{productName} · 최근 365일 안에서 최대 7일의 시간별 성과를 확인합니다.</p><p>지표는 수집한 날짜부터 확인할 수 있습니다. 최근 7일보다 이전 날짜는 저장된 자료만 조회하며, 수집을 시작하기 전의 자료는 복원하지 않습니다.</p>
+ return <section className="connected-performance-report" aria-label="상품 성과 보고서"><h3>성과 보고서</h3><p>{productName} · 선택한 상품 1개의 성과입니다. 최근 365일 안에서 최대 7일을 선택하세요.</p><p>이전 광고 실적도 네이버의 일별 자료로 조회합니다. 최근 7일 이전의 시간별 성과는 저장된 기록이 있을 때만 확인할 수 있습니다.</p>
   {!reports?<p>성과 보고서 연결을 사용할 수 없습니다.</p>:<>
    <form onSubmit={event=>void generate(event)}><label>보고서 시작일<input type="date" value={since} min={range.cutoff} max={until<=range.today?until:range.today} onChange={event=>{if(event.target.value!==since){invalidate();setSince(event.target.value);}}}/></label><label>보고서 종료일<input type="date" value={until} min={since>=range.cutoff?since:range.cutoff} max={range.today} onChange={event=>{if(event.target.value!==until){invalidate();setUntil(event.target.value);}}}/></label><button type="submit" disabled={!!busy||!validPeriod}>성과 보고서 만들기</button></form>
    {!validPeriod&&<p role="alert">오늘을 포함한 최근 365일 안에서 최대 7일의 기간을 선택해 주세요.</p>}
    <p role="status" aria-live="polite">{message}</p>
-   {displayed&&<div className="performance-report-preview"><h4>{displayed.reportStatus==='partial'?'일부 자료만 확인됨':displayed.reportStatus==='no_data'?'조회 자료 없음':'성과 응답 관측'}</h4><p>광고계정 끝 4자리 {displayed.accountSuffix} · 작성 {new Date(displayed.generatedAtMs).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} (한국 시간)</p>
-    <p className="performance-report-coverage">집계 범위 미검증 · 누락값은 확인 불가로 표시합니다. 이 보고서를 예산 판정에 사용하지 않습니다.</p>
+   {displayed&&<div className="performance-report-preview"><h4>{displayed.daily?'일별 광고 실적':displayed.reportStatus==='partial'?'일부 자료만 확인됨':displayed.reportStatus==='no_data'?'조회 자료 없음':'성과 응답 관측'}</h4><p>광고계정 끝 4자리 {displayed.accountSuffix} · 작성 {new Date(displayed.generatedAtMs).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})} (한국 시간)</p>
+    {displayed.daily&&<section aria-label="일별 광고 분석"><h4>일별 광고 분석 · 선택 상품</h4><p>전체 전환은 구매 외 전환을 포함할 수 있습니다. 계정 전체·캠페인 전체 합계와 구분해 확인하세요. 일별 응답 {displayed.daily.total.observedDays} / {displayed.daily.total.expectedDays}일.</p>{displayed.daily.total.observedDays<displayed.daily.total.expectedDays&&<p>기간 합계 확인 불가 · 아래 자료가 확인된 날짜의 실적을 확인하세요.</p>}<dl className="performance-report-summary"><div><dt>광고비 · VAT 포함</dt><dd>{formatUnit(displayed.daily.total.cost,"원")}</dd></div><div><dt>노출 / 클릭</dt><dd>{format(displayed.daily.total.impressions)} / {format(displayed.daily.total.clicks)}</dd></div><div><dt>CTR / 평균 CPC</dt><dd>{formatUnit(displayed.daily.total.ctr,"%")} / {formatUnit(displayed.daily.total.cpc,"원")}</dd></div><div><dt>전체 전환 / 전환 매출</dt><dd>{format(displayed.daily.total.conversions)} / {formatUnit(displayed.daily.total.conversionRevenue,"원")}</dd></div><div><dt>전체 전환율 / 전환당 비용</dt><dd>{formatUnit(displayed.daily.total.cvr,"%")} / {formatUnit(displayed.daily.total.cpa,"원")}</dd></div><div><dt>전체 전환 ROAS</dt><dd>{formatUnit(displayed.daily.total.roas,"%")}</dd></div></dl><div className="performance-report-table"><table><caption>일별 광고 실적</caption><thead><tr><th>날짜</th><th>상태</th><th>노출</th><th>클릭</th><th>광고비</th><th>CTR</th><th>CPC</th><th>전체 전환</th><th>전체 전환매출</th><th>ROAS</th></tr></thead><tbody>{displayed.daily.rows.map(row=><tr key={row.date}><td>{row.date}</td><td>{row.status==='observed'?'응답 있음':row.status==='no_data'?'자료 없음':'조회 확인 불가'}</td><td>{format(row.impressions)}</td><td>{format(row.clicks)}</td><td>{format(row.cost)}</td><td>{format(row.ctr)}</td><td>{format(row.cpc)}</td><td>{format(row.conversions)}</td><td>{format(row.conversionRevenue)}</td><td>{format(row.roas)}</td></tr>)}</tbody></table></div><h5>운영 피드백</h5><ul>{displayed.daily.feedback.map((text,i)=><li key={i}>{text}</li>)}</ul></section>}
+    <button type="button" onClick={()=>void save()} disabled={!!busy}>HTML 보고서 저장</button><details open={!displayed.daily}><summary>시간별 성과 · 보관된 기록</summary>{displayed.daily&&<p>최근 7일 이전의 시간별 기록이 미보관이어도 위 일별 원본 실적 조회에는 영향을 주지 않습니다.</p>}<p className="performance-report-coverage">집계 범위 미검증 · 누락값은 확인 불가로 표시합니다. 이 보고서를 예산 판정에 사용하지 않습니다.</p>
     <dl className="performance-report-summary"><div><dt>관측 시간</dt><dd>{displayed.total.observedHours} / {displayed.total.expectedHours}</dd></div><div><dt>총비용 · VAT 포함</dt><dd>{format(displayed.total.cost)}{displayed.total.cost===null?'':'원'}</dd></div><div><dt>구매 전환 매출</dt><dd>{format(displayed.total.purchaseRevenue)}{displayed.total.purchaseRevenue===null?'':'원'}</dd></div><div><dt>구매 ROAS</dt><dd>{format(displayed.total.roas)}{displayed.total.roas===null?'':'%'}</dd></div></dl>
-    <p>구매 전환 필드가 확인된 매출만 표시합니다. HTML 파일은 직접 저장하며 PDF 저장은 아직 제공하지 않습니다.</p><button type="button" onClick={()=>void save()} disabled={!!busy}>HTML 보고서 저장</button>
+    <p>구매 전환 필드가 확인된 매출만 표시합니다. HTML 파일은 직접 저장하며 PDF 저장은 아직 제공하지 않습니다.</p>
     <div className="performance-report-table"><table><caption>시간별 관측 성과</caption><thead><tr><th scope="col">날짜</th><th scope="col">시간</th><th scope="col">관측</th><th scope="col">비용 · 원</th><th scope="col">구매 전환 매출 · 원</th><th scope="col">구매 ROAS</th></tr></thead><tbody>{displayed.slots.map(row=><tr key={`${row.date}:${row.hour}`}><td>{row.date}</td><td>{row.hour}시</td><td>{row.observed?'응답 있음':'자료 없음'}</td><td>{format(row.cost)}</td><td>{format(row.purchaseRevenue)}</td><td>{format(row.roas)}{row.roas===null?'':'%'}</td></tr>)}</tbody></table></div>
     <details><summary>날짜별 수집 상태</summary><ul>{displayed.sources.map(source=><li key={source.date}>{source.date} · {source.status==='unavailable'?(source.reason==='history_not_collected'?'저장된 자료 없음':'수집 확인 불가'):source.status==='no_data'?'자료 없음':'응답 관측'}{source.storage==='history'?' · 저장 자료':source.storage==='live'?' · 이번 조회 자료':''}{source.observedAtMs===null?'':` · 확인 ${new Date(source.observedAtMs).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}`}</li>)}</ul></details>
-   </div>}
+   </details></div>}
   </>}
  </section>;
 }

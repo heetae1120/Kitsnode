@@ -3,6 +3,7 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {loadedAdvertiserRequest, type AdvertiserRequestInput} from '@/lib/advertiser-request';
 import {validTimeWindows, parseWindowTime, formatWindowTime} from '@/lib/autobid-time-windows-candidate.mjs';
+import {storedRequestForm,requestFormMatchesTarget,type AdvertiserRequestForm} from '@/lib/advertiser-request-form.mjs';
 
 export type ProductWindow={day:number;startMinute:number;endMinute:number;pcRank:number;mobileRank:number;maxBid:number};
 export type ProductSettings={minBid:number;maxBid:number;maxChange:number;dailyBudget:number|null;windows:ProductWindow[]};
@@ -10,7 +11,7 @@ type Identity={actorId:string;sessionId:string;connectionId:string;contextId:str
 type RequestView={status:'loading'|'unavailable'}|({status:'ready';preferences:unknown|null}&Identity);
 type SettingsView={status:'loading'|'unavailable'}|({status:'ready';productId:string;loadId:string;revision:number;settings:unknown|null}&Identity);
 type Save=(request:{connectionId:string;productId:string;operationId:string;expectedRevision:number;settings:ProductSettings})=>Promise<{status:'saved';revision:number}|{status:'conflict'|'unavailable'}>;
-type Props=Identity&{enabled?:boolean;productId:string;productName:string;requestView:RequestView;settingsView:SettingsView;save?:Save};
+type Props=Identity&{enabled?:boolean;productId:string;productName:string;campaignId?:string;campaignName?:string;groupId?:string;groupName?:string;requestView:RequestView;settingsView:SettingsView;save?:Save};
 type Row={day:number;start:string;end:string;pcRank:number;mobileRank:number;maxBid:string};
 const uuid=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const product=(x:unknown):x is string=>typeof x==='string'&&/^nad-[A-Za-z0-9-]{1,100}$/.test(x);
@@ -50,10 +51,12 @@ export function AutobidProductSettingsPanel({enabled=false,...props}:Props){
  const bound=request?.status==='ready'&&same(request,props);
  const requested=bound&&request.preferences!==null?loadedAdvertiserRequest(request.preferences):null;
  const requestKnown=bound&&(request.preferences===null||requested!==null);
- return <Editor key={`${props.actorId}:${props.sessionId}:${props.connectionId}:${props.contextId}:${props.productId}:${view.revision}:${view.loadId}`} connectionId={props.connectionId} productId={props.productId} productName={props.productName} initial={initial} revision={view.revision} requested={requested} requestKnown={requestKnown} save={props.save}/>;
+ const form=bound&&request.preferences!==null?storedRequestForm(request.preferences):null;
+ const matches=requestFormMatchesTarget(form,props);
+ return <Editor key={`${props.actorId}:${props.sessionId}:${props.connectionId}:${props.contextId}:${props.productId}:${view.revision}:${view.loadId}`} connectionId={props.connectionId} productId={props.productId} productName={props.productName} initial={initial} revision={view.revision} requested={requested} requestKnown={requestKnown} requestForm={form} targetMatches={matches} save={props.save}/>;
 }
 
-function Editor({connectionId,productId,productName,initial,revision:initialRevision,requested,requestKnown,save}:{connectionId:string;productId:string;productName:string;initial:ProductSettings|null;revision:number;requested:AdvertiserRequestInput|null;requestKnown:boolean;save?:Save}){
+function Editor({connectionId,productId,productName,initial,revision:initialRevision,requested,requestKnown,requestForm,targetMatches,save}:{connectionId:string;productId:string;productName:string;initial:ProductSettings|null;revision:number;requested:AdvertiserRequestInput|null;requestKnown:boolean;requestForm:AdvertiserRequestForm|null;targetMatches:boolean;save?:Save}){
  const [minBid,setMinBid]=useState(initial?String(initial.minBid):'');
  const [maxBid,setMaxBid]=useState(initial?String(initial.maxBid):'');
  const [maxChange,setMaxChange]=useState(initial?String(initial.maxChange):'');
@@ -61,9 +64,18 @@ function Editor({connectionId,productId,productName,initial,revision:initialRevi
  const [rows,setRows]=useState<Row[]>(initial?initial.windows.map(inputRow):[]);
  const [busy,setBusy]=useState(false),[needsReload,setNeedsReload]=useState(false),[message,setMessage]=useState('');
  const active=useRef(true),pending=useRef(false);
+ const [requestConfirmed,setRequestConfirmed]=useState(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
  const disabled=busy||needsReload||!save||!requestKnown||initialRevision===Number.MAX_SAFE_INTEGER;
  const edit=(index:number,patch:Partial<Row>)=>setRows(current=>current.map((row,i)=>i===index?{...row,...patch}:row));
+ function applyRequested(){
+  if(disabled||!requested||!requestForm||!targetMatches||!requestConfirmed)return;
+  const {pcRank,mobileRank}=requestForm.goal;
+  if(pcRank===null||mobileRank===null){setMessage('요청서의 목표 순위를 먼저 확인해 주세요.');return;}
+  setMinBid(requested.minBid);setMaxBid(requested.maxBid);setDailyBudget(requested.dailyBudget);
+  setRows(requested.days.map(day=>({day,start:requested.start,end:requested.end,pcRank,mobileRank,maxBid:requested.maxBid})));
+  setRequestConfirmed(false);setMessage('요청 조건을 편집 초안에 적용했습니다. 1회 최대 변경폭과 금액을 확인한 뒤 별도로 저장해 주세요.');
+ }
  async function submit(event:FormEvent){
   event.preventDefault();if(disabled||pending.current||!save)return;
   const min=amount(minBid),max=amount(maxBid),change=amount(maxChange),budget=amount(dailyBudget,true);
@@ -81,8 +93,9 @@ function Editor({connectionId,productId,productName,initial,revision:initialRevi
  return <section aria-label="상품별 자동입찰 설정">
   <h2>상품별 자동입찰 설정</h2><p>{productName}</p><p>설정 초안입니다. 저장해도 자동입찰은 시작되지 않습니다.</p>
   <div className="autobid-product-settings__comparison">
-   <section aria-label="광고주가 요청한 조건"><h3>광고주 요청사항</h3>{!requestKnown?<p>요청사항을 확인하지 못했습니다. 다시 불러와 주세요.</p>:requested?<dl><div><dt>운영 요일</dt><dd>{requested.days.map(day=>labels[day]).join(', ')}</dd></div><div><dt>운영 시간</dt><dd>{requested.start}~{requested.end} (한국 시간)</dd></div><div><dt>요청 최소 입찰가</dt><dd>{won(requested.minBid===''?null:Number(requested.minBid))}</dd></div><div><dt>요청 최대 입찰가</dt><dd>{won(requested.maxBid===''?null:Number(requested.maxBid))}</dd></div><div><dt>요청 일일 예산</dt><dd>{won(requested.dailyBudget===''?null:Number(requested.dailyBudget))}</dd></div>{requested.notes&&<div><dt>추가 요청</dt><dd>{requested.notes}</dd></div>}</dl>:<p>저장된 요청사항이 없습니다.</p>}</section>
+   <section aria-label="광고주가 요청한 조건"><h3>광고주 요청사항</h3>{!requestKnown?<p>요청사항을 확인하지 못했습니다. 다시 불러와 주세요.</p>:requested?<dl><div><dt>운영 요일</dt><dd>{requested.days.map(day=>labels[day]).join(', ')}</dd></div><div><dt>운영 시간</dt><dd>{requested.start}~{requested.end} (한국 시간)</dd></div><div><dt>요청 최소 입찰가</dt><dd>{won(requested.minBid===''?null:Number(requested.minBid))}</dd></div><div><dt>요청 최대 입찰가</dt><dd>{won(requested.maxBid===''?null:Number(requested.maxBid))}</dd></div><div><dt>요청 일일 예산</dt><dd>{won(requested.dailyBudget===''?null:Number(requested.dailyBudget))}</dd></div>{(requestForm?.preferences.notes??requested.notes)&&<div><dt>추가 요청</dt><dd>{requestForm?.preferences.notes??requested.notes}</dd></div>}</dl>:<p>저장된 요청사항이 없습니다.</p>}</section>
    <section aria-label="관리자 설정 초안"><h3>관리자 설정 초안</h3><p>{initial?'저장된 초안을 불러왔습니다.':'저장된 설정 초안이 없습니다.'}</p>{!save&&<p>설정 저장소가 아직 연결되지 않았습니다.</p>}
+   {requestForm&&<section aria-label="광고주 요청 조건 적용"><p>요청 캠페인: {requestForm.target.campaign.name} · 그룹: {requestForm.target.group.name} · 상품: {requestForm.target.product.name}</p>{!targetMatches?<p role="alert">요청서 대상과 현재 캠페인·광고그룹·상품이 일치하지 않아 적용할 수 없습니다.</p>:requestForm.goal.pcRank===null||requestForm.goal.mobileRank===null?<p>요청서의 PC·모바일 목표 순위를 먼저 확인해 주세요.</p>:<><label><input type="checkbox" disabled={disabled} checked={requestConfirmed} onChange={event=>setRequestConfirmed(event.target.checked)}/>현재 상품의 조건으로 사용할 요청서임을 확인했습니다.</label><button type="button" disabled={disabled||!requestConfirmed} onClick={applyRequested}>요청 조건을 초안에 적용</button></>}</section>}
    <form onSubmit={submit}><label>최소 CPC (원)<input type="number" min="50" max="100000" step="10" value={minBid} disabled={disabled} onChange={e=>setMinBid(e.target.value)}/></label><label>최대 CPC (원)<input type="number" min="50" max="100000" step="10" value={maxBid} disabled={disabled} onChange={e=>setMaxBid(e.target.value)}/></label><label>1회 최대 변경폭 (원)<input type="number" min="10" max="100000" step="10" value={maxChange} disabled={disabled} onChange={e=>setMaxChange(e.target.value)}/></label><label>일일 예산 참고값 (원)<input type="number" min="0" max="1000000000" step="1" value={dailyBudget} disabled={disabled} onChange={e=>setDailyBudget(e.target.value)}/></label><p>일일 예산은 참고값입니다. 집행 제한이나 경고에는 아직 연결되지 않았습니다.</p>
    {rows.map((row,index)=><fieldset key={index} disabled={disabled}><legend>운영 시간 {index+1}</legend><label>요일<select value={row.day} onChange={e=>edit(index,{day:Number(e.target.value)})}>{labels.map((label,day)=><option key={label} value={day}>{label}</option>)}</select></label><label>시작<input value={row.start} placeholder="09:00" onChange={e=>edit(index,{start:e.target.value})}/></label><label>종료<input value={row.end} placeholder="18:00 또는 24:00" onChange={e=>edit(index,{end:e.target.value})}/></label><label>PC 목표 순위<select value={row.pcRank} onChange={e=>edit(index,{pcRank:Number(e.target.value)})}>{[1,2,3].map(n=><option key={n} value={n}>{n}위</option>)}</select></label><label>모바일 목표 순위<select value={row.mobileRank} onChange={e=>edit(index,{mobileRank:Number(e.target.value)})}>{[1,2,3,4].map(n=><option key={n} value={n}>{n}위</option>)}</select></label><label>시간대 최대 CPC (원)<input type="number" min="50" max="100000" step="10" value={row.maxBid} onChange={e=>edit(index,{maxBid:e.target.value})}/></label><button type="button" onClick={()=>setRows(current=>current.filter((_,i)=>i!==index))}>시간 구간 {index+1} 삭제</button></fieldset>)}
    <button type="button" disabled={disabled||rows.length>=42} onClick={()=>setRows(current=>[...current,{day:0,start:'09:00',end:'18:00',pcRank:1,mobileRank:1,maxBid:''}])}>시간 구간 추가</button><button type="submit" disabled={disabled}>{busy?'저장 중…':'설정 초안 저장'}</button></form></section>

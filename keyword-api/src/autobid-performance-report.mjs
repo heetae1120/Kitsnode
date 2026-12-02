@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import reportHtml from '../../desktop-admin/report-html.cjs';
 import {makeAdminHourlyReport} from '../../src/lib/admin-hourly-report.ts';
 import {toHourlyObservations} from './autobid-performance-reader.mjs';
+import reportSchema from '../../desktop-admin/performance-report-schema.cjs';
 
 const DAY=86400000,KST=32400000;
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -15,9 +16,9 @@ const unavailable=reason=>({ok:false,status:'unavailable',reason});
 
 /** One bounded report for a server-authorized shopping product. No scheduler,
  * storage, bidding, delivery or external call is created implicitly. */
-export function createAutobidPerformanceReportService({enabled=false,resolveTarget,readerForTarget,history,now=Date.now,timeoutMs=30000}={}){
+export function createAutobidPerformanceReportService({enabled=false,resolveTarget,readerForTarget,history,dailyReportsEnabled=false,now=Date.now,timeoutMs=30000}={}){
  if(enabled!==true)return async()=>({ok:false,status:'disabled'});
- if(![resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||history!==undefined&&(!history||![history.readDays,history.saveDay].every(fn=>typeof fn==='function'))||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw TypeError('invalid_dependencies');
+ if(typeof dailyReportsEnabled!=='boolean'||![resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||history!==undefined&&(!history||![history.readDays,history.saveDay].every(fn=>typeof fn==='function'))||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000)throw TypeError('invalid_dependencies');
  return async input=>{
   const {connectionId,productId,since,until}=input||{},actor=Object.freeze({...input?.actor});
   if(input?.signal!==undefined&&!(input.signal instanceof AbortSignal))return unavailable('invalid_input');
@@ -25,7 +26,7 @@ export function createAutobidPerformanceReportService({enabled=false,resolveTarg
   if(!uuid(connectionId)||typeof productId!=='string'||!/^nad-[A-Za-z0-9-]{1,100}$/.test(productId)||!validDate(since)||!validDate(until)||since>until)return unavailable('invalid_input');
   let start;try{start=now();}catch{return unavailable('invalid_clock');}
   if(!Number.isSafeInteger(start)||start<0||start>8640000000000000-KST)return unavailable('invalid_clock');
-  const today=new Date(start+KST).toISOString().slice(0,10),liveCutoff=new Date(Date.parse(today+'T00:00:00Z')-6*DAY).toISOString().slice(0,10),cutoff=new Date(Date.parse(today+'T00:00:00Z')-(history?364:6)*DAY).toISOString().slice(0,10);
+  const today=new Date(start+KST).toISOString().slice(0,10),liveCutoff=new Date(Date.parse(today+'T00:00:00Z')-6*DAY).toISOString().slice(0,10),cutoff=new Date(Date.parse(today+'T00:00:00Z')-(history||dailyReportsEnabled?364:6)*DAY).toISOString().slice(0,10);
   if(until>today||since<cutoff)return unavailable('unsupported_period');
   const count=(Date.parse(until+'T00:00:00Z')-Date.parse(since+'T00:00:00Z'))/DAY+1;
   if(!Number.isInteger(count)||count<1||count>7)return unavailable('unsupported_period');
@@ -51,12 +52,27 @@ export function createAutobidPerformanceReportService({enabled=false,resolveTarg
     }
     if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
    }
-   if(until>=liveCutoff){reader=await call(()=>readerForTarget(binding,{actor,signal}));if(typeof reader?.readHourly!=='function')return unavailable('unavailable');}
+   if(until>=liveCutoff||dailyReportsEnabled){reader=await call(()=>readerForTarget(binding,{actor,signal}));if(typeof reader?.readHourly!=='function')return unavailable('unavailable');}
+   const dailyRows=[];
+   if(dailyReportsEnabled&&typeof reader?.readDaily==='function'){
+    for(let offset=0;offset<count;offset++){
+     const date=new Date(Date.parse(since+'T00:00:00Z')+offset*DAY).toISOString().slice(0,10);
+     if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
+     let result;try{result=await call(()=>reader.readDaily({targetId:productId,date}));}catch{if(signal.aborted)throw Error('cancelled');result={status:'unavailable',reason:'network_error'};}
+     if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
+     if(result?.reason==='access_denied')return unavailable('access_denied');
+     if(result?.status==='unavailable'){dailyRows.push(reportSchema.makeDailyPerformanceRow({date,status:'unavailable',reason:['network_error','rate_limited','upstream_error','outside_horizon'].includes(result.reason)?result.reason:'unavailable'}));continue;}
+     const checked=now();
+     if(!result||result.source!=='naver_searchad_stats'||result.kind!=='daily'||result.binding?.customerId!==binding.customerId||result.binding?.targetId!==productId||result.binding?.date!==date||!['observed','no_data'].includes(result.status)||!Number.isSafeInteger(result.observedAtMs)||result.observedAtMs<start||result.observedAtMs>checked||result.currency!=='KRW'||result.vatIncluded!==true||result.budgetEligible!==false||result.coverage!=='unverified'||result.dataThroughMs!==null)return unavailable('invalid_response');
+     const row=reportSchema.makeDailyPerformanceRow({date,status:result.status,observedAtMs:result.observedAtMs,...(result.status==='observed'?{impressions:result.metrics?.impressions,clicks:result.metrics?.clicks,cost:result.metrics?.spendWon,conversions:result.allConversions?.count??null,conversionRevenue:result.allConversions?.revenue??null}:{})});
+     if(!row)return unavailable('invalid_response');dailyRows.push(row);
+    }
+   }
    const observations=[],sources=[];let halted=false,lastClock=start;
    for(let offset=0;offset<count;offset++){
     const date=new Date(Date.parse(since+'T00:00:00Z')+offset*DAY).toISOString().slice(0,10);
     if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
-    const historical=Boolean(history&&date<liveCutoff);
+    const historical=date<liveCutoff;
     if(historical&&!saved.has(date)){sources.push({date,status:'unavailable',reason:'history_not_collected'});continue;}
     if(!historical&&halted){sources.push({date,status:'unavailable',reason:'collection_deferred'});continue;}
     let result;
@@ -84,7 +100,8 @@ export function createAutobidPerformanceReportService({enabled=false,resolveTarg
    const generatedAtMs=now();if(!Number.isSafeInteger(generatedAtMs)||generatedAtMs<lastClock)return unavailable('invalid_clock');
    if(Number.isSafeInteger(actor.expiresAtMs)&&generatedAtMs>=actor.expiresAtMs)return unavailable('access_denied');
    const metrics=makeAdminHourlyReport({since,until,observations});
-   const report={version:1,scope:{connectionId,productId,accountSuffix:binding.adAccountId.padStart(4,'0').slice(-4),bindingFingerprint:fingerprintPerformanceBinding(binding)},generatedAtMs,metrics,sources,budgetEligible:false,coverage:'unverified',delivery:'manual_review',warnings:['provider_data_may_change','missing_values_are_unknown','purchase_revenue_requires_explicit_purchase_fields',...(history?['history_available_since_collection_only']:[])]};
+   const report={version:1,scope:{connectionId,productId,accountSuffix:binding.adAccountId.padStart(4,'0').slice(-4),bindingFingerprint:fingerprintPerformanceBinding(binding)},generatedAtMs,metrics,sources,budgetEligible:false,coverage:'unverified',delivery:'manual_review',warnings:['provider_data_may_change','missing_values_are_unknown','purchase_revenue_requires_explicit_purchase_fields',...(history||dailyReportsEnabled?['history_available_since_collection_only']:[])]};
+   if(dailyRows.length)report.daily=reportSchema.makeDailyPerformance(dailyRows);
    const id=createHash('sha256').update(JSON.stringify(report)).digest('hex');
    return {ok:true,status:sources.some(row=>row.status==='unavailable')?'partial':observations.length===0?'no_data':metrics.total.observedHours<metrics.total.expectedHours?'partial':'observed',report:{...report,id}};
   }catch{return unavailable(signal.aborted?(timedOut?'timeout':'cancelled'):'unavailable');}

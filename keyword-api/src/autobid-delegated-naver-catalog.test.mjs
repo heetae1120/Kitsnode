@@ -142,3 +142,29 @@ test('catalog provider reads outlast the former deadline and retain the caller s
  const result=await createAutobidDelegatedNaverCatalog(dependencies)('token',{action:'campaigns',connectionId},{signal:c.signal});
  assert.equal(result.ok,true);
 });
+
+test('one catalog request resolves the operator account once while every hierarchy read rechecks authority',async()=>{
+ const {state,dependencies}=fixture();let checks=0;
+ dependencies.resolveConnection=async()=>{checks++;return state.row;};
+ const fetcher=dependencies.fetcher;
+ dependencies.fetcher=async(url,options)=>{
+  if(url.pathname==='/ncc/adgroups'){state.requests.push({url,options});return Response.json([{customerId:202,nccCampaignId:'cmp-one',nccAdgroupId:'grp-one',name:'그룹',adgroupType:'SHOPPING',bidAmt:300}]);}
+  if(url.pathname==='/ncc/ads'){state.requests.push({url,options});return Response.json([{customerId:202,nccAdgroupId:'grp-one',nccAdId:'nad-one',type:'SHOPPING_PRODUCT_AD',referenceData:{productName:'상품'},adAttr:{useGroupBidAmt:false,bidAmt:600}}]);}
+  return fetcher(url,options);
+ };
+ const service=createAutobidDelegatedNaverCatalog(dependencies),input={action:'products',connectionId,campaignId:'cmp-one',groupId:'grp-one'};
+ assert.equal((await service('token',input)).items[0].id,'nad-one');
+ assert.equal(state.requests.filter(x=>x.url.pathname==='/ad-accounts').length,1);
+ assert.equal(state.credentialLoads,1);assert.equal(checks,7);
+ state.credentials={...credentials,apiKey:'rotated-key',secretKey:'rotated-secret'};
+ assert.equal((await service('token',input)).ok,true);
+ assert.equal(state.requests.filter(x=>x.url.pathname==='/ad-accounts').length,2);assert.equal(state.credentialLoads,2);
+ assert.ok(state.requests.slice(4).every(x=>x.options.headers['X-API-KEY']==='rotated-key'));
+});
+
+test('request-local account reuse cannot bypass revocation between hierarchy reads',async()=>{
+ const {state,dependencies}=fixture();const fetcher=dependencies.fetcher;
+ dependencies.fetcher=async(url,options)=>{const response=await fetcher(url,options);if(url.pathname==='/ncc/campaigns')state.row=null;return response;};
+ const result=await createAutobidDelegatedNaverCatalog(dependencies)('token',{action:'products',connectionId,campaignId:'cmp-one',groupId:'grp-one'});
+ assert.equal(result.ok,false);assert.deepEqual(state.requests.map(x=>x.url.pathname),['/ad-accounts','/ncc/campaigns']);
+});

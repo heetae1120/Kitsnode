@@ -3,3 +3,5 @@
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
 }
+
+.advertiser-request-import{margin:1rem 0;padding:1rem;border:1px solid #d6e0ec;border-radius:8px}.advertiser-request-import>label{display:block;margin:.75rem 0}.advertiser-request-import textarea{display:block;width:100%;box-sizing:border-box}.request-form-preview{white-space:pre-wrap;overflow-wrap:anywhere}
