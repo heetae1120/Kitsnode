@@ -30,3 +30,13 @@ test('shopping product reads use only the group-scoped GET endpoint',async()=>{
 });
 test('shopping product reader handles a large 1000-item response without declaring it complete',async()=>{const rows=Array.from({length:1000},(_,i)=>({nccAdId:`nad-${i}`,padding:'x'.repeat(2100)}));const reader=createNaverAdReader({...config,fetcher:async()=>Response.json(rows)});const r=await reader.shoppingAds('grp-1');assert.equal(r.ok,true);assert.equal(r.data.length,1000);assert.notEqual(r.complete,true)});
 test('shopping product reader rejects responses beyond its byte limit',async()=>{let cancelled=false;const body=new ReadableStream({pull(c){c.enqueue(new Uint8Array(1_000_001));},cancel(){cancelled=true;}});const reader=createNaverAdReader({...config,fetcher:async()=>new Response(body)});assert.deepEqual(await reader.shoppingAds('grp-1'),{ok:false,code:'invalid_response'});assert.equal(cancelled,true)});
+
+test('provider timeout is opt-out for catalog reads and remains enabled by default',async()=>{
+ let request;
+ const fetcher=async(_url,options)=>{request=options;return Response.json([])};
+ await createNaverAdReader({...config,fetcher}).shoppingAds('grp-1');
+ assert.ok(request.signal instanceof AbortSignal);
+ await createNaverAdReader({...config,fetcher,timeoutMs:null}).shoppingAds('grp-1');
+ assert.equal(request.signal,undefined);
+ for(const timeoutMs of [0,-1,8001,NaN,'8000'])assert.throws(()=>createNaverAdReader({...config,timeoutMs}),/invalid_configuration/);
+});

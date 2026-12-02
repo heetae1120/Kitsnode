@@ -4,6 +4,14 @@ import {createHmac} from 'node:crypto';
 import {createAccountResolver} from './naver-account-map.mjs';
 const base={apiKey:'test-key',secretKey:'test-secret',principalCustomerId:'101',now:()=>100};
 const row={adAccountNo:2647636,roleName:'MASTER',adAccount:{masterCustomerId:4563552}};
+
+test('unbounded account lookup preserves caller cancellation without adding a timer',async()=>{
+ const c=new AbortController();let seen;
+ const resolve=createAccountResolver({...base,timeoutMs:null,fetcher:async(_url,options)=>{seen=options;return Response.json({content:[row],last:true})}});
+ assert.equal((await resolve('2647636',{signal:c.signal})).ok,true);
+ assert.equal(seen.signal,c.signal);
+ c.abort();assert.deepEqual(await resolve('2647636',{signal:c.signal}),{ok:false,code:'cancelled'});
+});
 test('resolves Naver Ads account number to distinct SA customer ID using principal credentials',async()=>{
  const seen=[];const resolve=createAccountResolver({...base,fetcher:async(u,o)=>{seen.push([u,o]);return Response.json({content:[row],last:true});}});
  assert.deepEqual(await resolve('2647636'),{ok:true,adAccountId:'2647636',customerId:'4563552',role:'MASTER'});

@@ -24,8 +24,10 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
   const headers=new Headers(options.headers);if(['host','cookie','connection','transfer-encoding'].some(key=>headers.has(key)))throw Error('transport_unavailable');
   const init={...options,headers:Object.fromEntries(headers),redirect:'error',credentials:'omit'};
   if(!ca||target.origin!==server.origin)return publicTransport(target.href,init);
-  const timeoutMs=target.search===''&&init.method==='POST'?(target.pathname==='/api/admin/performance-collection'?60000:target.pathname==='/api/admin/performance-report'?40000:10000):10000;
-  const boundedSignal=init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
+  // Catalog reads span provider hierarchy and remote DB checks. They have no
+  // elapsed-time cutoff; an explicit caller cancellation still reaches HTTPS.
+  const timeoutMs=target.search===''&&init.method==='POST'?(target.pathname==='/api/admin/catalog'?null:target.pathname==='/api/admin/performance-collection'?60000:target.pathname==='/api/admin/performance-report'?40000:10000):10000;
+  const boundedSignal=timeoutMs===null?init.signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
   return new Promise((resolve,reject)=>{
    let request;
    try{
@@ -35,7 +37,7 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
       const resultHeaders=new Headers();for(const [key,value]of Object.entries(response.headers))if(Array.isArray(value))value.forEach(item=>resultHeaders.append(key,item));else if(typeof value==='string')resultHeaders.set(key,value);
       try{const empty=[204,205].includes(response.statusCode);if(empty)response.resume();resolve(new Response(empty?null:Readable.toWeb(response),{status:response.statusCode,statusText:response.statusMessage,headers:resultHeaders}))}catch{response.destroy();reject(Error('transport_unavailable'))}
      });
-    request.on('error',()=>reject(Error('transport_unavailable')));request.setTimeout(timeoutMs,()=>request.destroy(Error('transport_unavailable')));request.end(init.body);
+    request.on('error',()=>reject(Error('transport_unavailable')));if(timeoutMs!==null)request.setTimeout(timeoutMs,()=>request.destroy(Error('transport_unavailable')));request.end(init.body);
    }catch{request?.destroy();reject(Error('transport_unavailable'))}
   });
  };

@@ -59,6 +59,36 @@ test('catalog validates safe fields for campaigns groups products and keywords',
  }
 });
 
+test('catalog has no automatic deadline while draft reads and saves retain ten seconds',async t=>{
+ const deadlines=[];t.mock.method(AbortSignal,'timeout',ms=>{deadlines.push(ms);return new AbortController().signal;});
+ const f=fixture({transport:async(url,init)=>{
+  if(new URL(url).pathname==='/api/admin/catalog'){assert.ok(init.signal instanceof AbortSignal);assert.equal(init.signal.aborted,false);return Response.json({ok:true,items:[],complete:'unknown'});}
+  assert.ok(init.signal instanceof AbortSignal);return JSON.parse(init.body).action==='save'?Response.json({...envelope,revision:2,replayed:false}):readReply();
+ }});t.after(f.dispose);
+ assert.equal((await f.call('admin-catalog:read',{action:'campaigns',connectionId})).status,'ready');
+ assert.equal((await f.read()).status,'ready');assert.equal((await f.save()).status,'saved');assert.deepEqual(deadlines,[10000,10000]);
+});
+
+test('waiting catalog transport is aborted by logout disposal or a newer selection',async()=>{
+ const input={action:'products',connectionId,campaignId:'cmp-one',groupId:'grp-one'};
+ for(const mode of ['logout','dispose','replace']){
+  let entered,signal;const started=new Promise(resolve=>entered=resolve);let calls=0;
+  const f=fixture({transport:async(_url,init)=>{
+   calls++;if(calls>1)return Response.json({ok:true,items:[],complete:'unknown'});
+   signal=init.signal;entered();await new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
+  }});
+  const pending=f.call('admin-catalog:read',input);await started;
+  if(mode==='logout')f.notify();else if(mode==='dispose')f.dispose();else assert.equal((await f.call('admin-catalog:read',{action:'campaigns',connectionId})).status,'ready');
+  assert.equal(signal.aborted,true);assert.deepEqual(await pending,{status:'unavailable'});f.dispose();
+ }
+});
+
+test('superseded catalog cannot publish a late result even if its transport ignores cancellation',async()=>{
+ let release,entered;const held=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);let calls=0;
+ const f=fixture({transport:async()=>{if(++calls===1){entered();await held;}return Response.json({ok:true,items:[],complete:'unknown'});}});
+ const first=f.call('admin-catalog:read',{action:'campaigns',connectionId});await started;assert.equal((await f.call('admin-catalog:read',{action:'campaigns',connectionId})).status,'ready');release();assert.deepEqual(await first,{status:'unavailable'});f.dispose();
+});
+
 test('catalog rejects secret fields, duplicate rows, unsafe bid semantics and oversized bodies',async()=>{
  const row={id:'nad-one',name:'상품',status:'ELIGIBLE',useGroupBid:false,individualBid:200,groupBid:null,effectiveBid:200};
  for(const response of [Response.json({ok:true,items:[{...row,secretKey:'NO'}],complete:'unknown'}),Response.json({ok:true,items:[row,row],complete:'unknown'}),Response.json({ok:true,items:[{...row,effectiveBid:400}],complete:'unknown'}),Response.json({ok:true,items:[row],complete:true}),new Response('x'.repeat(1048577))]){const f=fixture({transport:async()=>response});assert.deepEqual(await f.call('admin-catalog:read',{action:'products',connectionId,campaignId:'cmp-one',groupId:'grp-one'}),{status:'unavailable'});f.dispose();}

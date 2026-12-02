@@ -1,5 +1,6 @@
 import {readStrictRequestJson} from './advertiser-request-json.mjs';
 import {validManagedConnectionEvidence,validManagedConnectionReview} from './autobid-managed-connection-store.mjs';
+import {createManagedConnectionStandingEvidence} from './autobid-managed-connection-policy.mjs';
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,15}$/.test(x);
@@ -15,7 +16,7 @@ async function readBody(request,signal){
 }
 export function validManagedConnectionInput(x,time){
  if(x?.action==='discover')return exact(x,['action']);
- if(x?.action==='review'&&x.mode==='connect')return exact(x,['action','mode','adAccountId','customerId','evidence'])&&numeric(x.adAccountId)&&numeric(x.customerId)&&consent(x.evidence)&&Date.parse(x.evidence.expiresAt)>time;
+ if(x?.action==='review'&&x.mode==='connect')return numeric(x.adAccountId)&&numeric(x.customerId)&&(exact(x,['action','mode','adAccountId','customerId'])||exact(x,['action','mode','adAccountId','customerId','evidence'])&&consent(x.evidence)&&Date.parse(x.evidence.expiresAt)>time);
  if(x?.action==='review'&&x.mode==='disconnect')return exact(x,['action','mode','connectionId'])&&uuid(x.connectionId);
  return x?.action==='apply'&&exact(x,['action','operationId','review'])&&uuid(x.operationId)&&validManagedConnectionReview(x.review,time)&&(x.review.mode==='disconnect'||consent(x.review.evidence));
 }
@@ -57,7 +58,9 @@ export function createAutobidManagedConnectionHttp({enabled=false,origin,verifyS
    }
    if(!await sessionCurrent())return failure(401,'unauthorized');
    if(body.action==='review'){
-    const {action,...input}=body,review=await call(()=>store.review({...input,actor,signal})),ended=now();
+    const {action,...input}=body;
+    if(input.mode==='connect'&&!Object.hasOwn(input,'evidence'))input.evidence=createManagedConnectionStandingEvidence();
+    const review=await call(()=>store.review({...input,actor,signal})),ended=now();
     if(!await sessionCurrent())return failure(401,'unauthorized');
     if(!validManagedConnectionReview(review,ended)||review.mode!==input.mode||review.authorityGeneration!==actor.generation||review.expiresAtMs>actor.expiresAtMs||review.reviewedAtMs<started-1000||review.reviewedAtMs>ended+1000||review.expiresAtMs-review.reviewedAtMs>120000||(input.mode==='connect'?review.adAccountId!==input.adAccountId||review.customerId!==input.customerId||!['reference','termsVersion','scope','expiresAt'].every(k=>review.evidence[k]===input.evidence[k]):review.connectionId!==input.connectionId))return failure(409,'review_required');
     return reply(200,{ok:true,review:structuredClone(review)});

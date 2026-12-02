@@ -34,11 +34,11 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
  if(enabled!==true)return()=>{};
  if(typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||![getSession,subscribeSession,transport].every(f=>typeof f==='function'))throw Error('invalid_configuration');
  for(const value of [serverOrigin,requestOrigin]){let u;try{u=new URL(value)}catch{throw Error('invalid_configuration')}if(u.protocol!=='https:'||u.origin!==value||u.username||u.password)throw Error('invalid_configuration')}
- let active=true,epoch=0,lastSessionKey;const proofs=new Map(),reads=new Map(),writes=new Set(),channels=[];
- const invalidate=()=>{epoch++;lastSessionKey=undefined;proofs.clear();reads.clear()};
+ let active=true,epoch=0,lastSessionKey,catalogController;const proofs=new Map(),reads=new Map(),writes=new Set(),channels=[];
+ const invalidate=()=>{epoch++;lastSessionKey=undefined;catalogController?.abort();catalogController=undefined;proofs.clear();reads.clear()};
  const unsubscribe=subscribeSession(invalidate);if(typeof unsubscribe!=='function')throw Error('invalid_configuration');
  const senderOK=e=>active&&e?.sender===webContents&&e.senderFrame===webContents.mainFrame&&e.senderFrame?.url==='kitsadmin://ui/index.html'&&!webContents.isDestroyed();
- const request=async(session,path,body)=>transport(serverOrigin+path,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+ const request=async(session,path,body,signal)=>transport(serverOrigin+path,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',credentials:'omit',cache:'no-store',signal:path==='/api/admin/catalog'?signal:AbortSignal.timeout(10000)});
  const unavailable=()=>({status:'unavailable'});
  const handle=action=>async(event,...args)=>{
   if(!senderOK(event)||args.length!==1)return unavailable();let input;try{input=structuredClone(args[0])}catch{return unavailable()}
@@ -48,15 +48,18 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
   if(!catalog&&writes.has(key))return unavailable();
   if(read){if(reads.size>=100&&!reads.has(key))return unavailable();readTicket=Symbol();reads.set(key,readTicket);proofs.delete(key)}
   if(save){proof=proofs.get(key);proofs.delete(key);reads.delete(key);if(!proof)return unavailable();writes.add(key)}
+  const controller=catalog?new AbortController():null;
+  if(controller){catalogController?.abort();catalogController=controller;}
   try{
    const current=await getSession();if(!senderOK(event)||!validSession(current)){invalidate();return unavailable()}
    const session={actorId:current.actorId,sessionId:current.sessionId,token:current.token};const tokenDigest=createHash('sha256').update(session.token).digest('hex'),sessionKey=`${session.actorId}:${session.sessionId}:${tokenDigest}`;
-   if(lastSessionKey!==undefined&&lastSessionKey!==sessionKey)invalidate();lastSessionKey=sessionKey;if(ticket!==epoch)return unavailable();
+   if(lastSessionKey!==undefined&&lastSessionKey!==sessionKey)invalidate();lastSessionKey=sessionKey;if(ticket!==epoch||controller?.signal.aborted)return unavailable();
    if(save&&(proof.actorId!==session.actorId||proof.sessionId!==session.sessionId||proof.tokenDigest!==tokenDigest||proof.revision!==input.expectedRevision))return unavailable();
    const body=catalog?input:{action,...input,...(save?{generation:proof.generation}:{})};if(Buffer.byteLength(JSON.stringify(body),'utf8')>16384)return unavailable();
-   const response=await request(session,catalog?'/api/admin/catalog':'/api/autobid-product-drafts',body);
+   const response=await request(session,catalog?'/api/admin/catalog':'/api/autobid-product-drafts',body,controller?.signal);
+   if(controller?.signal.aborted)return unavailable();
    const data=await json(response,catalog?1048576:16384),after=await getSession();
-   if(!senderOK(event)||ticket!==epoch||!validSession(after)||after.actorId!==session.actorId||after.sessionId!==session.sessionId||after.token!==session.token)return unavailable();
+   if(!senderOK(event)||ticket!==epoch||controller?.signal.aborted||!validSession(after)||after.actorId!==session.actorId||after.sessionId!==session.sessionId||after.token!==session.token)return unavailable();
    if(save&&response.status===409)return exact(data,['ok','reason'])&&data.ok===false&&data.reason==='version_conflict'?{status:'conflict'}:unavailable();
    if(response.status!==200)return unavailable();
    if(catalog)return exact(data,['ok','items','complete'])&&data.ok===true&&data.complete==='unknown'&&validItems(data.items,input.action)?{status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,items:data.items,complete:'unknown'}:unavailable();
@@ -66,7 +69,7 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
    }
    if(save&&exact(data,['ok','mode','execution','budgetEnforced','revision','replayed'])&&data.ok===true&&data.mode==='draft_only'&&data.execution==='disabled'&&data.budgetEnforced===false&&data.revision===input.expectedRevision+1&&typeof data.replayed==='boolean')return {status:'saved',revision:data.revision};
    return unavailable();
-  }catch{return unavailable()}finally{if(read&&reads.get(key)===readTicket)reads.delete(key);if(save)writes.delete(key)}
+  }catch{return unavailable()}finally{if(controller&&catalogController===controller)catalogController=undefined;if(read&&reads.get(key)===readTicket)reads.delete(key);if(save)writes.delete(key)}
  };
  try{for(const [channel,action] of [['admin-catalog:read','catalog'],['product-drafts:read','read'],['product-drafts:save','save']]){ipcMain.handle(channel,handle(action));channels.push(channel)}}catch(error){active=false;try{unsubscribe()}catch{}for(const channel of channels)ipcMain.removeHandler(channel);throw error}
  return()=>{if(!active)return;active=false;invalidate();try{unsubscribe()}catch{}for(const channel of channels)ipcMain.removeHandler(channel)};

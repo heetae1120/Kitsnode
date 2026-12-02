@@ -24,5 +24,5 @@ export function ConnectedExecutionHost({identity,session,host}:{identity:Identit
   };
   void read();const timer=setInterval(()=>void read(),15000);return()=>{active=false;sequence.current++;clearInterval(timer);};
  },[key,identity.actorId,identity.sessionId,session,host,refresh]);
- return <section className="connected-performance-report" aria-label="10분 실행 호스트 상태"><h3>10분 실행 호스트 상태</h3><p role="status" aria-live="polite">{visible?labels[visible.state]:loading?'상태를 확인하고 있습니다.':'상태를 확인하지 못했습니다.'}</p><button type="button" disabled={loading} onClick={()=>setRefresh(n=>n+1)}>호스트 상태 다시 확인</button><p>동작 중 표시는 개별 입찰의 성공을 의미하지 않습니다. 각 상품의 실행 상태와 확인이 필요한 결과를 함께 확인해 주세요.</p>{visible?.enabled&&<p>로그아웃해도 서버의 승인된 실행 규칙은 유지됩니다. 상품의 자동입찰을 멈추려면 해당 상품의 중지를 사용해 주세요. 처리량 한도나 조회 실패로 개별 상품의 확인이 지연될 수 있습니다.</p>}</section>;
+ return <section className="connected-performance-report" aria-label="자동입찰 실행 상태"><h3>자동입찰 실행 상태</h3><p role="status" aria-live="polite">{visible?labels[visible.state]:loading?'상태를 확인하고 있습니다.':'상태를 확인하지 못했습니다.'}</p><button type="button" disabled={loading} onClick={()=>setRefresh(n=>n+1)}>상태 새로고침</button>{visible?.enabled&&<p>로그아웃해도 자동입찰은 계속됩니다. 중지는 상품별 중지 버튼을 사용하세요.</p>}</section>;
 }

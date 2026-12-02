@@ -44,6 +44,22 @@ test('cancellation and deadline bound credentials, transport and body even if de
  const live=new AbortController(), f=fixture({fetcher:()=>new Promise(()=>{})});const pending=f.discover({signal:live.signal});setTimeout(()=>live.abort(),5);assert.deepEqual(await pending,{ok:false,code:'cancelled'});
  for(const options of [{getOperatorCredentials:()=>new Promise(()=>{})},{fetcher:()=>new Promise(()=>{})},{fetcher:async()=>new Response(new ReadableStream({start(){}}))}])assert.deepEqual(await fixture({...options,timeoutMs:10}).discover(),{ok:false,code:'timeout'});
 });
+
+test('catalog discovery has no deadline when opted out and still cancels on caller abort',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let finish,seen;
+ const f=fixture({timeoutMs:null,respond:async(url,opts)=>{
+  seen=opts.signal;
+  if(url.pathname==='/ad-accounts')await new Promise(resolve=>{finish=resolve});
+  return Response.json(body(url.pathname==='/ad-accounts'?[direct]:[]));
+ }});
+ const pending=f.discover();await new Promise(resolve=>setImmediate(resolve));
+ t.mock.timers.tick(9000);assert.equal(seen.aborted,false);finish();
+ assert.equal((await pending).ok,true);
+ const c=new AbortController(),waiting=fixture({timeoutMs:null,fetcher:()=>new Promise(()=>{})});
+ const cancelled=waiting.discover({signal:c.signal});c.abort();
+ assert.deepEqual(await cancelled,{ok:false,code:'cancelled'});
+});
 test('manager fallback is opt in and preserves successful direct lookup and denial',async()=>{
  let count=0;const fetcher=async url=>{count++;return Response.json(body(url.pathname==='/ad-accounts'?[]:url.pathname==='/manager-accounts'?[manager]:[child]));};
  assert.deepEqual(await createAccountResolver({...credentials,fetcher})('505'),{ok:false,code:'not_accessible'});assert.equal(count,1);

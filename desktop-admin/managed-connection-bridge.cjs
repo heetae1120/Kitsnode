@@ -5,6 +5,9 @@ const stamp=x=>Number.isSafeInteger(x)&&x>=0&&x<=8640000000000000-32400000;
 const digits=x=>typeof x==='string'&&/^[1-9][0-9]{0,15}$/.test(x);
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.length<=max&&!/[\u0000-\u001f\u007f]/.test(x);
+// Protocol constants mirror the server-owned policy, not editable legal terms.
+// The far-future storage value represents no program connection expiry.
+const standingPolicy=Object.freeze({reference:'program-managed:existing-kitsnode-advertiser',termsVersion:'managed-read-v1',scope:'READ_ONLY',expiresAt:'9999-12-31T23:59:59.999Z'});
 function evidence(x,fixed=true){return exact(x,['reference','termsVersion','scope','expiresAt'])&&text(x.reference,500)&&text(x.termsVersion,100)&&text(x.scope,2000)&&(!fixed||x.termsVersion==='managed-read-v1'&&x.scope==='READ_ONLY')&&typeof x.expiresAt==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(x.expiresAt)&&Number.isFinite(Date.parse(x.expiresAt))&&new Date(x.expiresAt).toISOString()===x.expiresAt;}
 const reviewFields=['version','mode','connectionId','expectedRevision','customerId','adAccountId','evidence','readAllowed','configureAllowed','writeAllowed','authorityGeneration','registryVersion','connectionGeneration','delegationGeneration','reviewedAtMs','expiresAtMs','reviewDigest'];
 function validManagedReview(x,time){
@@ -13,13 +16,13 @@ function validManagedReview(x,time){
 }
 function validManagedInput(x,time){
  if(x?.action==='discover')return exact(x,['action']);
- if(x?.action==='review'&&x.mode==='connect')return exact(x,['action','mode','adAccountId','customerId','evidence'])&&digits(x.adAccountId)&&digits(x.customerId)&&evidence(x.evidence)&&Date.parse(x.evidence.expiresAt)>time;
+ if(x?.action==='review'&&x.mode==='connect')return digits(x.adAccountId)&&digits(x.customerId)&&(exact(x,['action','mode','adAccountId','customerId'])||exact(x,['action','mode','adAccountId','customerId','evidence'])&&evidence(x.evidence)&&Date.parse(x.evidence.expiresAt)>time);
  if(x?.action==='review'&&x.mode==='disconnect')return exact(x,['action','mode','connectionId'])&&uuid(x.connectionId);
  return x?.action==='apply'&&exact(x,['action','operationId','review'])&&uuid(x.operationId)&&validManagedReview(x.review,time);
 }
 function validManagedResult(x,input,time){
  if(input.action==='discover')return exact(x,['ok','items','nextCursor'])&&x.ok===true&&x.nextCursor===null&&Array.isArray(x.items)&&x.items.length<=100&&x.items.every((v,i)=>exact(v,['adAccountId','customerId','name','role'])&&digits(v.adAccountId)&&digits(v.customerId)&&text(v.name,100)&&['OWNER','MASTER','READ_ONLY'].includes(v.role)&&!x.items.slice(0,i).some(a=>a.adAccountId===v.adAccountId));
- if(input.action==='review')return exact(x,['ok','review'])&&x.ok===true&&validManagedReview(x.review,time)&&x.review.mode===input.mode&&(input.mode==='connect'?x.review.adAccountId===input.adAccountId&&x.review.customerId===input.customerId&&['reference','termsVersion','scope','expiresAt'].every(k=>x.review.evidence[k]===input.evidence[k]):x.review.connectionId===input.connectionId);
+ if(input.action==='review')return exact(x,['ok','review'])&&x.ok===true&&validManagedReview(x.review,time)&&x.review.mode===input.mode&&(input.mode==='connect'?x.review.adAccountId===input.adAccountId&&x.review.customerId===input.customerId&&['reference','termsVersion','scope','expiresAt'].every(k=>x.review.evidence[k]===(Object.hasOwn(input,'evidence')?input.evidence:standingPolicy)[k]):x.review.connectionId===input.connectionId);
  return exact(x,['ok','mode','connectionId','revision'])&&x.ok===true&&x.mode===input.review.mode&&x.connectionId===input.review.connectionId&&Number.isSafeInteger(x.revision)&&x.revision>input.review.expectedRevision;
 }
 async function boundedJson(response,signal){

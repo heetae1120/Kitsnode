@@ -24,15 +24,15 @@ const denied = () => ({ok:false, code:'access_denied'});
  * Only GET methods are exposed. Provider read access is not proof of write
  * access or approval to change a bid. Existing catalog checks remain in force.
  */
-export function createDelegatedNaverReaderFactory({enabled=false, resolveConnection, getOperatorCredentials, fetcher, now=Date.now}={}) {
+export function createDelegatedNaverReaderFactory({enabled=false, resolveConnection, getOperatorCredentials, fetcher, now=Date.now, timeoutMs=8000}={}) {
   if (enabled !== true) return async () => null;
-  if (![resolveConnection, getOperatorCredentials, fetcher, now].every(value => typeof value === 'function')) throw TypeError('invalid_dependencies');
+  if (![resolveConnection, getOperatorCredentials, fetcher, now].every(value => typeof value === 'function') || timeoutMs!==null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>8000)) throw TypeError('invalid_dependencies');
   return async (binding, {signal}={}) => {
     if (!valid(binding) || signal?.aborted) return null;
     const expected = Object.freeze(Object.fromEntries([...keys, 'readAllowed'].map(key => [key, binding[key]])));
     const transport = async (url, options) => {
       if (signal?.aborted) throw Error('cancelled');
-      return fetcher(url, signal ? {...options, signal:AbortSignal.any([signal, options.signal])} : options);
+      return fetcher(url, signal ? {...options, signal:options.signal?AbortSignal.any([signal, options.signal]):signal} : options);
     };
     const read = async (method, args) => {
       try {
@@ -44,8 +44,8 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
         const adAccountId = row.adAccountId;
         const supplied = await getOperatorCredentials();
         const credentials = {apiKey:supplied?.apiKey, secretKey:supplied?.secretKey, principalCustomerId:supplied?.principalCustomerId};
-        const resolve = createAccountResolver({...credentials, fetcher:transport, now, includeManagerAccounts:true});
-        const account = await resolve(adAccountId);
+        const resolve = createAccountResolver({...credentials, fetcher:transport, now, includeManagerAccounts:true, timeoutMs});
+        const account = await resolve(adAccountId,{signal});
         if (signal?.aborted) return {ok:false, code:'cancelled'};
         if (!account.ok) return {ok:false, code:account.code};
         if (account.adAccountId !== adAccountId || account.customerId !== expected.customerId) return denied();
@@ -53,7 +53,7 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
         // Naver was resolving delegated access. No write capability is inferred.
         const current = await resolveConnection({...expected});
         if (!matches(current, expected) || current.adAccountId !== adAccountId) return denied();
-        const reader = createNaverAdReader({apiKey:credentials.apiKey, secretKey:credentials.secretKey, customerId:expected.customerId, fetcher:transport, now});
+        const reader = createNaverAdReader({apiKey:credentials.apiKey, secretKey:credentials.secretKey, customerId:expected.customerId, fetcher:transport, now, timeoutMs});
         const result = await reader[method](...args);
         if (signal?.aborted) return {ok:false, code:'cancelled'};
         const after = await resolveConnection({...expected});
@@ -71,6 +71,8 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
  * after provider calls, hierarchy validation and sanitized renderer output. */
 export function createAutobidDelegatedNaverCatalog({enabled=false, verifySession, authorize, resolveConnection, getOperatorCredentials, fetcher, now=Date.now,onProductsVerified}={}) {
   if (enabled !== true) return createAutobidAdminCatalog();
-  const readerForBinding = createDelegatedNaverReaderFactory({enabled:true, resolveConnection, getOperatorCredentials, fetcher, now});
+  // Interactive catalog reads wait for a response or caller cancellation. Other
+  // consumers of the adapters keep their default bounded provider timeout.
+  const readerForBinding = createDelegatedNaverReaderFactory({enabled:true, resolveConnection, getOperatorCredentials, fetcher, now, timeoutMs:null});
   return createAutobidAdminCatalog({enabled:true, verifySession, authorize, readerForBinding,onProductsVerified});
 }

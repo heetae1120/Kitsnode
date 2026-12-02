@@ -27,8 +27,8 @@ async function waitFor(work,signal){
  try{if(aborted(signal))throw Error('aborted');return await Promise.race([Promise.resolve().then(()=>{if(aborted(signal))throw Error('aborted');return work()}),cancelled])}finally{signal.removeEventListener('abort',stop)}
 }
 /** Read-only; cancellation stops dependent reads and discards in-flight results.
- * Existing Naver reader does not accept caller cancellation: its own 8-second
- * timeout remains in effect and its in-flight GET may finish in the background.
+ * The delegated desktop catalog uses caller cancellation without an elapsed
+ * deadline; independent readers retain their own default network deadlines.
  * This service does not prove provider pagination is complete. */
 export function createAutobidAdminCatalog({enabled=false,verifySession,authorize,readerForBinding,onProductsVerified}={}){
  if(enabled!==true)return async()=>fail('disabled');

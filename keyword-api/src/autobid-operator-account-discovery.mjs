@@ -20,9 +20,9 @@ function inactive(detail) {
  */
 export function createAutobidOperatorAccountDiscovery({enabled=false,getOperatorCredentials,fetcher,now=Date.now,timeoutMs=8000}={}) {
   if (enabled !== true) return async () => ({ok:false,code:'operator_discovery_disabled'});
-  if (![getOperatorCredentials,fetcher,now].every(value=>typeof value==='function') || !Number.isInteger(timeoutMs) || timeoutMs<1 || timeoutMs>8000) throw TypeError('invalid_dependencies');
+  if (![getOperatorCredentials,fetcher,now].every(value=>typeof value==='function') || timeoutMs!==null&&(!Number.isInteger(timeoutMs) || timeoutMs<1 || timeoutMs>8000)) throw TypeError('invalid_dependencies');
   return async function discover({signal:external}={}) {
-    const controller=new AbortController(), relay=()=>controller.abort(), timer=setTimeout(()=>controller.abort(),timeoutMs);
+    const controller=new AbortController(), relay=()=>controller.abort(), timer=timeoutMs===null?undefined:setTimeout(()=>controller.abort(),timeoutMs);
     external?.addEventListener('abort',relay,{once:true});
     if (external?.aborted) controller.abort();
     const signal=controller.signal;

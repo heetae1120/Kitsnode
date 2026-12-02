@@ -13,18 +13,44 @@ test('local pin configuration requires both fields, loopback target and valid SH
  for(const extra of [{serverCertificatePath:'relative.pem',serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem')},{serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem'),serverCertificateSha256:'bad'}])assert.throws(()=>createConfiguredTransport({...options,...extra}),/invalid_transport_configuration/);
 });
 
-test('only exact collection POST receives the longer bounded local TLS deadline',{skip:process.platform!=='win32'},async t=>{
+test('only exact catalog POST omits automatic deadlines while existing route deadlines remain',{skip:process.platform!=='win32'},async t=>{
  const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),https=require('node:https');
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-collection-timeout-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
  const certificate=generateLocalCertificate(directory),deadlines=[],socketDeadlines=[];
  t.mock.method(AbortSignal,'timeout',value=>{deadlines.push(value);return new AbortController().signal;});
  t.mock.method(https,'request',(_url,options,callback)=>{
-  assert.ok(options.signal instanceof AbortSignal);const request=new EventEmitter();
+  assert.equal(options.signal instanceof AbortSignal,!(_url.pathname==='/api/admin/catalog'&&_url.search===''&&options.method==='POST'));const request=new EventEmitter();
   request.setTimeout=ms=>socketDeadlines.push(ms);request.end=()=>{const response=new PassThrough();response.statusCode=200;response.statusMessage='OK';response.headers={'content-type':'application/json'};callback(response);response.end('{}');};return request;
  });
  const local='https://localhost:48765',transport=createConfiguredTransport({serverOrigin:local,supabaseOrigin,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint,publicTransport:async()=>{throw Error('must not use public transport');}});
- for(const [pathname,method]of [['/api/admin/performance-collection','POST'],['/api/admin/performance-collection?alias=1','POST'],['/api/admin/performance-collection/','POST'],['/api/admin/performance-collection','GET'],['/api/admin/performance-report','POST']])assert.deepEqual(await(await transport(local+pathname,{method})).json(),{});
- assert.deepEqual(deadlines,[60000,10000,10000,10000,40000]);assert.deepEqual(socketDeadlines,deadlines);
+ for(const [pathname,method]of [['/api/admin/performance-collection','POST'],['/api/admin/performance-collection?alias=1','POST'],['/api/admin/performance-collection/','POST'],['/api/admin/performance-collection','GET'],['/api/admin/performance-report','POST'],['/api/admin/catalog','POST'],['/api/admin/catalog?alias=1','POST'],['/api/admin/catalog/','POST'],['/api/admin/catalog','GET'],['/api/autobid-product-drafts','POST']])assert.deepEqual(await(await transport(local+pathname,{method})).json(),{});
+ assert.deepEqual(deadlines,[60000,10000,10000,10000,40000,10000,10000,10000,10000]);assert.deepEqual(socketDeadlines,deadlines);
+});
+
+test('catalog bridge survives an eleven-second local TLS response and still discards a logged-out result',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const {installProductDataBridge}=require('../product-data-bridge.cjs');
+ const {createAutobidNodeServer}=await import('../../keyword-api/src/autobid-node-server.mjs');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-slow-catalog-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const certificate=generateLocalCertificate(directory),actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',connectionId='33333333-3333-4333-8333-333333333333';
+ const item={id:'nad-slow',name:'합성 상품',status:'ELIGIBLE',useGroupBid:false,individualBid:600,groupBid:null,effectiveBid:600};let received=0,secondArrived;
+ const bothReceived=new Promise(resolve=>secondArrived=resolve);
+ const server=createAutobidNodeServer({publicOrigin:'https://localhost',tls:{cert:certificate.cert,key:certificate.key},handle:async request=>{
+  assert.equal(new URL(request.url).pathname,'/api/admin/catalog');assert.equal(request.method,'POST');assert.equal((await request.json()).action,'products');if(++received===2)secondArrived();
+  await new Promise(resolve=>setTimeout(resolve,11000));return Response.json({ok:true,items:[item],complete:'unknown'});
+ }}),port=await server.listen();t.after(()=>server.close());
+ const serverOrigin=`https://localhost:${port}`,transport=createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint,publicTransport:async()=>{throw Error('must not use public transport')}});
+ const handlers=new Map(),mainFrame={url:'kitsadmin://ui/index.html'},webContents={mainFrame,isDestroyed:()=>false};
+ const dispose=installProductDataBridge({enabled:true,ipcMain:{handle:(key,handler)=>handlers.set(key,handler),removeHandler:key=>handlers.delete(key)},webContents,getSession:()=>({actorId,sessionId,token:'SYNTHETIC'}),subscribeSession:()=>()=>{},serverOrigin,requestOrigin:serverOrigin,transport});t.after(dispose);
+ const event={sender:webContents,senderFrame:mainFrame},input={action:'products',connectionId,campaignId:'cmp-slow',groupId:'grp-slow'},start=performance.now();
+ const ready=handlers.get('admin-catalog:read')(event,input);
+ // Invalidate only the second bridge instance so both late-result handling and
+ // successful eleven-second completion are exercised without another delay.
+ let staleNotify;const staleHandlers=new Map();
+ const staleDispose=installProductDataBridge({enabled:true,ipcMain:{handle:(key,handler)=>staleHandlers.set(key,handler),removeHandler:key=>staleHandlers.delete(key)},webContents,getSession:()=>({actorId,sessionId,token:'SYNTHETIC'}),subscribeSession:callback=>{staleNotify=callback;return()=>{}},serverOrigin,requestOrigin:serverOrigin,transport});t.after(staleDispose);
+ const invalidated=staleHandlers.get('admin-catalog:read')(event,input);await bothReceived;staleNotify();
+ assert.deepEqual(await invalidated,{status:'unavailable'});assert.ok(performance.now()-start<10000);
+ assert.equal((await ready).status,'ready');assert.ok(performance.now()-start>=10000);assert.equal(received,2);
+ const controller=new AbortController(),cancelled=transport(serverOrigin+'/api/admin/catalog',{method:'POST',body:JSON.stringify(input),signal:controller.signal});controller.abort();await assert.rejects(cancelled,/transport_unavailable/);
 });
 test('pinned local HTTPS uses real chain and hostname verification without changing public TLS',{skip:process.platform!=='win32',timeout:30000},async t=>{
  const {createAutobidNodeServer}=await import('../../keyword-api/src/autobid-node-server.mjs'),directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-local-tls-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));

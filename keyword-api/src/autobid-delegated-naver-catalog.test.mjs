@@ -128,3 +128,17 @@ test('cancellation during account resolution aborts transport and prevents depen
   const reader=await createDelegatedNaverReaderFactory(dependencies)(binding,{signal:controller.signal});
   assert.deepEqual(await reader.campaigns(),{ok:false,code:'cancelled'});assert.equal(calls,1);
 });
+
+test('catalog provider reads outlast the former deadline and retain the caller signal',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ t.mock.method(AbortSignal,'timeout',()=>{throw Error('catalog must not create a deadline')});
+ const {dependencies}=fixture(),c=new AbortController(),fetcher=dependencies.fetcher;
+ dependencies.fetcher=async(url,options)=>{
+  assert.ok(options.signal instanceof AbortSignal);
+  t.mock.timers.tick(9000);
+  assert.equal(options.signal.aborted,false);
+  return fetcher(url,options);
+ };
+ const result=await createAutobidDelegatedNaverCatalog(dependencies)('token',{action:'campaigns',connectionId},{signal:c.signal});
+ assert.equal(result.ok,true);
+});

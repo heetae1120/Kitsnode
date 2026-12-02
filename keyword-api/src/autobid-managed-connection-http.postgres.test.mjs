@@ -6,6 +6,7 @@ import pg from 'pg';
 import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-guard.mjs';
 import {createAutobidPersistentAdminService} from './autobid-persistent-admin-service.mjs';
 import {createAutobidNodeServer} from './autobid-node-server.mjs';
+import {managedConnectionStandingPolicy} from './autobid-managed-connection-policy.mjs';
 test('persistent HTTP manages a readonly advertiser through genuine JWT subject/session checks and an ordinary DB role',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL,timeout:30000},async t=>{
  const owner=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:4});await assertIsolatedAutobidPool(owner);let runtime,server;
  const admin=randomUUID(),sid=randomUUID(),role='managed_http_'+randomUUID().replaceAll('-','');let enrolledId;
@@ -26,8 +27,7 @@ test('persistent HTTP manages a readonly advertiser through genuine JWT subject/
  const managed=body=>request('/api/admin/connections',body);
  assert.equal((await request('/api/admin/session',{})).status,200);
  const discovered=await (await managed({action:'discover'})).json();assert.equal(discovered.ok,true);assert.equal(discovered.items.length,1);
- const evidence={reference:'synthetic approved delegation',termsVersion:'managed-read-v1',scope:'READ_ONLY',expiresAt:new Date(Date.now()+3600000).toISOString()};
- const preview=await managed({action:'review',mode:'connect',adAccountId:'957303',customerId:'957202',evidence});assert.equal(preview.status,200);const review=(await preview.json()).review;enrolledId=review.connectionId;assert.equal('sessionId' in review,false);
+ const preview=await managed({action:'review',mode:'connect',adAccountId:'957303',customerId:'957202'});assert.equal(preview.status,200);const review=(await preview.json()).review;enrolledId=review.connectionId;assert.equal('sessionId' in review,false);assert.deepEqual(review.evidence,managedConnectionStandingPolicy);assert.ok(review.expiresAtMs<=Date.now()+120000);
  assert.equal((await managed({action:'apply',operationId:randomUUID(),review:{...review,customerId:'957204'}})).status,403);
  const applied=await managed({action:'apply',operationId:randomUUID(),review});assert.equal(applied.status,200);assert.equal((await applied.json()).ok,true);
  const listed=await (await request('/api/advertiser-accounts',{action:'list',cursor:null})).json();assert.deepEqual(listed.items,[{connectionId:review.connectionId,accountSuffix:'7303'}]);
