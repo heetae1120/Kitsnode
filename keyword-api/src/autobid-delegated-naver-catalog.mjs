@@ -44,7 +44,7 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
         const adAccountId = row.adAccountId;
         const supplied = await getOperatorCredentials();
         const credentials = {apiKey:supplied?.apiKey, secretKey:supplied?.secretKey, principalCustomerId:supplied?.principalCustomerId};
-        const resolve = createAccountResolver({...credentials, fetcher:transport, now});
+        const resolve = createAccountResolver({...credentials, fetcher:transport, now, includeManagerAccounts:true});
         const account = await resolve(adAccountId);
         if (signal?.aborted) return {ok:false, code:'cancelled'};
         if (!account.ok) return {ok:false, code:account.code};

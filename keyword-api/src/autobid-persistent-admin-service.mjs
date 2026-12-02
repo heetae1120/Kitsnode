@@ -1,4 +1,7 @@
 import {createAutobidExecutionHostHttp} from './autobid-execution-host-http.mjs';
+import {createAutobidManagedConnectionStore} from './autobid-managed-connection-store.mjs';
+import {createAutobidManagedConnectionHttp} from './autobid-managed-connection-http.mjs';
+import {createAutobidOperatorAccountDiscovery} from './autobid-operator-account-discovery.mjs';
 import {createAutobidRulePreparationStore} from './autobid-rule-preparation-store.mjs';
 import {createAutobidRulePreparationHttp} from './autobid-rule-preparation-http.mjs';
 import {createAutobidRulePreparationReader} from './autobid-rule-preparation-reader.mjs';
@@ -48,6 +51,9 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   };
   const verifyOperator=async id=>id.toLowerCase()===trustedAdminActorId.toLowerCase();
   const dependencies={enabled:true,origin,verifySession,verifyOperator,allowRequest:store.allowRequest};
+  const managedConnections=createAutobidManagedConnectionHttp({...dependencies,now,
+    store:createAutobidManagedConnectionStore({enabled:true,pool,trustedAdminActorId,now}),
+    discoverAccounts:createAutobidOperatorAccountDiscovery({enabled:true,getOperatorCredentials,fetcher,now})});
   const executionHost=createAutobidExecutionHostHttp({...dependencies,getStatus:getExecutionHostStatus,now});
   const requests=createAdvertiserRequestHttp({...dependencies,store:store.preferences});
   const drafts=createAutobidProductDraftHttp({...dependencies,store:store.productDrafts});
@@ -100,6 +106,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const handle=async request=>{
     let target;try{target=new URL(request.url);}catch{return reply(404,{ok:false});}
     if(target.search||target.hash)return reply(404,{ok:false});
+    if(target.pathname==='/api/admin/connections')return managedConnections(request);
     if(target.pathname==='/api/advertiser-requests')return requests(request);
     if(target.pathname==='/api/autobid-product-drafts')return drafts(request);
     if(target.pathname==='/api/admin/performance-report')return reports(request);

@@ -69,7 +69,7 @@ export function createAutobidExecutionWorkerRuntime({enabled=false,pool,trustedA
      const binding=await store.resolveIntentBinding(intention);if(!binding||signal.aborted||!Number.isSafeInteger(binding.dispatchDeadlineMs))throw Error('worker_intent_unavailable');deadline=binding.dispatchDeadlineMs;
      const supplied=await getOperatorCredentials({signal}),credentials={apiKey:supplied?.apiKey,secretKey:supplied?.secretKey,principalCustomerId:supplied?.principalCustomerId};
      if(signal.aborted)throw Error('worker_write_cancelled');
-     const resolve=createAccountResolver({...credentials,fetcher:transport,now}),account=await resolve(binding.adAccountId);
+     const resolve=createAccountResolver({...credentials,fetcher:transport,now,includeManagerAccounts:true}),account=await resolve(binding.adAccountId);
      if(!account.ok||account.adAccountId!==binding.adAccountId||account.customerId!==binding.customerId||!['OWNER','MASTER'].includes(account.role)||signal.aborted)throw Error('worker_write_authority_unavailable');
      const current=await store.resolveIntentBinding(intention);if(!current||Object.keys(binding).some(k=>current[k]!==binding[k])||signal.aborted)throw Error('worker_intent_unavailable');
      const adapter=createNaverProductBidAdapter({enabled:true,apiKey:credentials.apiKey,secretKey:credentials.secretKey,customerId:binding.customerId,fetcher:transport,now,

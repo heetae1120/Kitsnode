@@ -22,3 +22,15 @@ test('rejects malformed, inaccessible, or duplicate entries',async()=>{
  }
  const resolve=createAccountResolver({...base,fetcher:async()=>new Response('',{status:403})});assert.equal((await resolve('2647636')).code,'access_denied');assert.equal((await resolve('2647636/evil')).code,'invalid_target');
 });
+test('direct mapping rejects inactive accounts and lossy numeric provider identifiers',async()=>{
+ for(const detail of [{disabled:true},{deleted:true},{deletedAt:'2026-01-01'}]){
+  const resolve=createAccountResolver({...base,fetcher:async()=>Response.json({content:[{...row,adAccount:{...row.adAccount,...detail}}],last:true})});
+  assert.deepEqual(await resolve('2647636'),{ok:false,code:'not_accessible'});
+ }
+ for(const value of [{...row,adAccountNo:9007199254740992},{...row,adAccount:{masterCustomerId:9007199254740992}},{...row,adAccount:{...row.adAccount,disabled:'false'}}]){
+  const resolve=createAccountResolver({...base,fetcher:async()=>Response.json({content:[value],last:true})});
+  assert.deepEqual(await resolve(String(value.adAccountNo)),{ok:false,code:'invalid_response'});
+ }
+ const exact=createAccountResolver({...base,fetcher:async()=>Response.json({content:[{...row,adAccountNo:'9007199254740992',adAccount:{masterCustomerId:'9007199254740993'}}],last:true})});
+ assert.equal((await exact('9007199254740992')).customerId,'9007199254740993');
+});

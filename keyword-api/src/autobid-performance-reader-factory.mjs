@@ -26,7 +26,7 @@ export function createBoundPerformanceReaderFactory({enabled=false,resolveTarget
      if(signal?.aborted)throw Error('cancelled');
      return fetcher(url,{...options,...(signal?{signal:options?.signal?AbortSignal.any([signal,options.signal]):signal}:{})});
     };
-    const mapping=await createAccountResolver({...credentials,fetcher:transport,now})(expected.adAccountId);
+    const mapping=await createAccountResolver({...credentials,fetcher:transport,now,includeManagerAccounts:true})(expected.adAccountId);
     if(!mapping?.ok)return {status:'unavailable',reason:['access_denied','rate_limited','network_error'].includes(mapping?.code)?mapping.code:'upstream_error'};
     if(mapping.customerId!==expected.customerId||mapping.adAccountId!==expected.adAccountId||!['OWNER','MASTER','READ_ONLY'].includes(mapping.role)||!await current())return denied();
     const reader=createAutobidPerformanceReader({enabled:true,apiKey:credentials.apiKey,secretKey:credentials.secretKey,customerId:expected.customerId,fetcher:transport,now});

@@ -1,5 +1,6 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
+contextBridge.exposeInMainWorld('managedConnections',Object.freeze({request:input=>ipcRenderer.invoke('managed-connections:request',input)}));
 contextBridge.exposeInMainWorld('adminAccounts',Object.freeze({list:()=>ipcRenderer.invoke('admin-accounts:list')}));
 contextBridge.exposeInMainWorld('adminCatalog',Object.freeze({read:input=>ipcRenderer.invoke('admin-catalog:read',input)}));
 contextBridge.exposeInMainWorld('productDrafts',Object.freeze({read:input=>ipcRenderer.invoke('product-drafts:read',input),save:input=>ipcRenderer.invoke('product-drafts:save',input)}));

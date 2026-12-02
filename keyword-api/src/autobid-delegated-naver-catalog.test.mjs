@@ -63,10 +63,15 @@ test('missing local delegation, invalid IDs and changed generations cannot load 
 });
 
 test('Naver access missing, rejected or mapped to another customer blocks target reads',async()=>{
-  for (const response of [Response.json({content:[],last:true}),new Response('secret',{status:403}),Response.json({content:[{adAccountNo:303,roleName:'MASTER',adAccount:{masterCustomerId:999}}],last:true})]) {
-    const {dependencies}=fixture();let calls=0;dependencies.fetcher=async()=>{calls++;return response;};
+  for (const scenario of ['absent','rejected','foreign_customer']) {
+    const {dependencies}=fixture();const paths=[];dependencies.fetcher=async url=>{
+      paths.push(url.pathname);assert.ok(['/ad-accounts','/manager-accounts'].includes(url.pathname));
+      if(scenario==='rejected')return new Response('secret',{status:403});
+      return Response.json({content:scenario==='foreign_customer'?[{adAccountNo:303,roleName:'MASTER',adAccount:{masterCustomerId:999}}]:[],last:true});
+    };
     const reader=await createDelegatedNaverReaderFactory(dependencies)(binding);
-    assert.equal((await reader.campaigns()).ok,false);assert.equal(calls,1);
+    assert.equal((await reader.campaigns()).ok,false);
+    assert.deepEqual(paths,scenario==='absent'?['/ad-accounts','/ad-accounts','/manager-accounts']:['/ad-accounts']);
   }
 });
 

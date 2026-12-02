@@ -35,7 +35,7 @@ export function createAutobidPersistentServerRuntime({enabled=false,pool,trusted
       const binding=await store.resolveIntentBinding(intention);if(!binding)throw Error('intent_unavailable');
       const supplied=await getOperatorCredentials();
       const credentials={apiKey:supplied?.apiKey,secretKey:supplied?.secretKey,principalCustomerId:supplied?.principalCustomerId};
-      const resolve=createAccountResolver({...credentials,fetcher,now});
+      const resolve=createAccountResolver({...credentials,fetcher,now,includeManagerAccounts:true});
       const account=await resolve(binding.adAccountId);
       if(!account.ok||account.adAccountId!==binding.adAccountId||account.customerId!==binding.customerId||!['OWNER','MASTER'].includes(account.role))throw Error('write_access_unverified');
       const current=await store.resolveIntentBinding(intention);
