@@ -5,6 +5,7 @@ import pg from 'pg';
 import {readAdminServerConfig} from '../keyword-api/admin-server.mjs';
 import {createAdminDatabasePoolConfig} from '../keyword-api/src/autobid-database-pool-config.mjs';
 import {readStandaloneSourceManifest} from './provision-admin-standalone.mjs';
+import {readPerformanceHistorySource,inspectPerformanceHistoryInstallation} from './install-performance-history.mjs';
 
 const uuid=value=>typeof value==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const hash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
@@ -13,7 +14,20 @@ const ids=['installed_manifest','designated_administrator','administrator_health
 const empty=()=>Object.fromEntries(ids.map(id=>[id,false]));
 const safeFailure=()=>({ok:false,phase:'failed',checks:empty(),registryVersion:null,manifestDigest:null,code:'registry_activation_failed'});
 
-async function runtimeRoleValid(client,operationId,digest){
+async function runtimeRoleValid(client,operationId,digest,{manifest,trustedAdminActorId,lock=false}){
+ // History is the only add-on granting direct runtime table access. Permit its
+ // SELECT/INSERT/UPDATE only after its immutable source and full installation
+ // receipt (including ACLs, policies and triggers) have been verified. A table
+ // name alone, partial deployment or extra grant is never sufficient.
+ const presence=(await client.query("/* registry:history-presence */ SELECT to_regclass('kitsnode_autobid_admin.performance_days') IS NOT NULL OR to_regclass('kitsnode_member_private.addon_installations') IS NOT NULL AS present")).rows[0];
+ if(typeof presence?.present!=='boolean')return false;
+ let historyVerified=false;
+ if(presence.present){
+  const source=await readPerformanceHistorySource();
+  const history=await inspectPerformanceHistoryInstallation(client,{trustedAdminActorId,runtimeOperationId:operationId,manifest,sourceSha256:createHash('sha256').update(source.sql).digest('hex'),lock});
+  if(!history.installed||!Object.values(history.checks).every(Boolean))return false;
+  historyVerified=true;
+ }
  const marker=`kitsnode_runtime_v1:${operationId}:${digest}`;
  return (await client.query(`SELECT
   EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname='kitsnode_autobid_runtime' AND r.rolcanlogin AND r.rolinherit AND r.rolconnlimit=6
@@ -31,12 +45,12 @@ async function runtimeRoleValid(client,operationId,digest){
     WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_execution','kitsnode_autobid_admin') AND c.relkind IN('r','p')
      AND (pg_catalog.pg_has_role(role_name,c.relowner,'USAGE') OR pg_catalog.has_table_privilege(role_name,c.oid,'DELETE')
       OR pg_catalog.has_table_privilege(role_name,c.oid,'TRUNCATE') OR pg_catalog.has_table_privilege(role_name,c.oid,'REFERENCES') OR pg_catalog.has_table_privilege(role_name,c.oid,'TRIGGER')
-      OR ((n.nspname<>'kitsnode_autobid_admin' OR c.relname NOT IN('product_targets','preferences','product_drafts','operations','request_limits')) AND pg_catalog.has_any_column_privilege(role_name,c.oid,'INSERT'))
-      OR ((n.nspname<>'kitsnode_autobid_admin' OR c.relname NOT IN('product_targets','preferences','product_drafts','request_limits')) AND pg_catalog.has_any_column_privilege(role_name,c.oid,'UPDATE'))
+      OR ((n.nspname<>'kitsnode_autobid_admin' OR c.relname NOT IN('product_targets','preferences','product_drafts','operations','request_limits')) AND NOT($2 AND n.nspname='kitsnode_autobid_admin' AND c.relname='performance_days') AND pg_catalog.has_any_column_privilege(role_name,c.oid,'INSERT'))
+      OR ((n.nspname<>'kitsnode_autobid_admin' OR c.relname NOT IN('product_targets','preferences','product_drafts','request_limits')) AND NOT($2 AND n.nspname='kitsnode_autobid_admin' AND c.relname='performance_days') AND pg_catalog.has_any_column_privilege(role_name,c.oid,'UPDATE'))
       OR ((n.nspname<>'kitsnode_autobid_admin' OR c.relname NOT IN('connections','product_targets','preferences','product_drafts','operations','request_limits'))
-       AND (n.nspname<>'kitsnode_autobid_execution' OR c.relname<>'gate') AND pg_catalog.has_any_column_privilege(role_name,c.oid,'SELECT'))))
+       AND (n.nspname<>'kitsnode_autobid_execution' OR c.relname<>'gate') AND NOT($2 AND n.nspname='kitsnode_autobid_admin' AND c.relname='performance_days') AND pg_catalog.has_any_column_privilege(role_name,c.oid,'SELECT'))))
    OR EXISTS(SELECT 1 FROM unnest(ARRAY['kitsnode_autobid_admin.retain_connection(uuid,text)','kitsnode_autobid_admin.prepare_member_retention(uuid)','kitsnode_autobid_admin.purge_expired_retention()','public.kits_customer_withdraw_direct(uuid,uuid[])','public.kits_customer_withdraw_before_autobid_retention(uuid,uuid[])']) signature
-    WHERE coalesce(pg_catalog.has_function_privilege(role_name,to_regprocedure(signature),'EXECUTE'),false))) AS ok`,[marker])).rows[0]?.ok===true;
+    WHERE coalesce(pg_catalog.has_function_privilege(role_name,to_regprocedure(signature),'EXECUTE'),false))) AS ok`,[marker,historyVerified])).rows[0]?.ok===true;
 }
 
 /** Reviewed administrator activation only. Preview is always read-only. The
@@ -66,7 +80,7 @@ export async function manageAdminRegistry({pool,trustedAdminActorId,runtimeOpera
   checks.installed_manifest=Boolean(stored&&typeof stored==='object'&&!Array.isArray(stored)&&Object.keys(stored).length===6&&manifest.every(x=>stored[x.source]===x.sha256));
   const gate=(await client.query(`SELECT singleton,enabled FROM kitsnode_autobid_execution.gate${activate?' FOR SHARE':''}`)).rows;
   checks.execution_disabled=gate.length===1&&gate[0].singleton===true&&gate[0].enabled===false;
-  checks.runtime_role_verified=await runtimeRoleValid(client,runtimeOperationId,manifestDigest);
+  checks.runtime_role_verified=await runtimeRoleValid(client,runtimeOperationId,manifestDigest,{manifest,trustedAdminActorId,lock:activate});
   // Re-read after all potential lock waits. Auth and registry locks remain held
   // until the commit; concurrent bans/deletion cannot be ignored.
   if(activate)checks.administrator_healthy=(await client.query(healthQuery,[trustedAdminActorId])).rows[0]?.healthy===true;

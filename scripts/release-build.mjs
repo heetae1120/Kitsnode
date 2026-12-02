@@ -14,7 +14,7 @@ export function validateRuntimeSourcePath(file){validateReleasePath(file);if(!/^
 const scripts=Object.freeze(['autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations']);
 const supportScripts=Object.freeze(['admin-performance-settings.ps1','admin-settings-guard.ps1','admin-settings-write-lease.ps1','manage-admin-settings-windows.ps1','manage-admin-settings-windows.cmd','autostart-job.cs',
  'read-admin-runtime-credential.ps1','read-admin-worker-credential.ps1',
- 'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
+ 'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','observe-installed-reboot-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
 export const immutableSql=Object.freeze([
  'keyword-api/sql/autobid-standalone-bootstrap.sql',
  ...['20261201124325_autobid_admin_persistent_store','20261201125651_autobid_persistent_execution_ledger',

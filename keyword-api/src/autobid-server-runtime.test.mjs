@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAutobidServerRuntime} from './autobid-server-runtime.mjs';
+import {createNaverProductBidAdapter} from './autobid-naver-product-adapter.mjs';
 
 const ruleId = '11111111-1111-4111-8111-111111111111';
 const slotId = '22222222-2222-4222-8222-222222222222';
@@ -167,4 +168,63 @@ test('host stop drains an in-flight uncertain request without retry or rearming'
   assert.equal(f.finishes[0].status, 'unconfirmed');
   assert.equal(attempts, 1); assert.equal(timerCalls, 1);
   assert.equal(runtime.status(), 'stopped'); assert.equal(runtime.start(), false);
+});
+
+test('a discovery response arriving after sleep cannot start a stale account read or write', async () => {
+  const f = fixture(); let entered, release, reads = 0;
+  const arrived = new Promise(resolve => {entered = resolve;});
+  const waiting = new Promise(resolve => {release = resolve;});
+  f.deps.discoveryStore.listDue = async ({scheduledAtMs}) => {
+    entered(); await waiting;
+    return {slotMs: scheduledAtMs, items: [{ruleId, ruleVersion: 1}], nextCursor: null};
+  };
+  f.deps.read = async () => {reads++; throw Error('unexpected account read');};
+  const runtime = createAutobidServerRuntime(f.deps); runtime.start();
+  f.setTime(start + 600000); const firing = f.fire(); await arrived;
+  f.setTime(start + 2400001); release(); await firing; await flush();
+  assert.equal(reads, 0); assert.equal(f.sends, 0); assert.equal(f.finishes.length, 0);
+  assert.equal(f.events.find(x => x.event === 'host_tick').reason, 'deadline_exceeded');
+  assert.equal(f.events.find(x => x.event === 'host_ticks_missed').count, 3);
+  await runtime.stop();
+});
+
+test('discovery outage recovers only at the next fresh boundary without replaying the failed slot', async () => {
+  const f = fixture(), slots = []; let connected = false;
+  f.deps.discoveryStore.listDue = async ({scheduledAtMs}) => {
+    slots.push(scheduledAtMs);
+    if (!connected) throw Error('synthetic connection unavailable');
+    return {slotMs: scheduledAtMs, items: [{ruleId, ruleVersion: 1}], nextCursor: null};
+  };
+  const runtime = createAutobidServerRuntime(f.deps); runtime.start();
+  f.setTime(start + 600000); await f.fire();
+  assert.equal(f.sends, 0);
+  assert.equal(f.events.find(x => x.event === 'host_tick').reason, 'discovery_unavailable');
+  connected = true; f.setTime(start + 1200000); await f.fire();
+  assert.deepEqual(slots, [start + 600000, start + 1200000]);
+  assert.equal(f.sends, 1); assert.equal(f.finishes.length, 1);
+  assert.equal(f.events.filter(x => x.event === 'host_tick').at(-1).status, 'completed');
+  await runtime.stop();
+});
+
+test('lost PUT response stays uncertain across sleep and reconnect without a second send', async () => {
+  const f = fixture(), methods = []; let time = start + 600000;
+  const product = {customerId: 123, nccAdId: 'nad-1', nccAdgroupId: 'grp-1', type: 'SHOPPING_PRODUCT_AD', adAttr: {bidAmt: 600, useGroupBidAmt: false}};
+  const adapter = createNaverProductBidAdapter({enabled: true, apiKey: 'fixture-api', secretKey: 'fixture-secret', customerId: '123', now: () => time, verifyIntent: async () => true,
+    fetcher: async (_url, options) => {
+      methods.push(options.method);
+      if (options.method === 'PUT') throw Error('synthetic response lost after transmission');
+      return new Response(JSON.stringify(product), {status: 200, headers: {'content-type': 'application/json'}});
+    },
+  });
+  f.deps.adapterFor = async () => adapter;
+  const runtime = createAutobidServerRuntime(f.deps); runtime.start();
+  f.setTime(time); await f.fire();
+  assert.equal(f.finishes[0].status, 'unconfirmed');
+  assert.deepEqual(methods, ['GET', 'PUT']);
+  time = start + 2400001; f.setTime(time); await f.fire();
+  time = start + 3000000; f.setTime(time); await f.fire();
+  // The store fixture retains the original claim; reconnect does not clear it.
+  assert.deepEqual(methods, ['GET', 'PUT']); assert.equal(f.finishes.length, 1);
+  assert.equal(f.events.filter(x => x.event === 'host_tick').at(-1).scheduledAtMs, time);
+  await runtime.stop();
 });

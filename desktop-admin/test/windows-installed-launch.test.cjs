@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const root=path.resolve(__dirname,'../..'),pwsh=process.env.KITS_PWSH_PATH||path.join(process.env.USERPROFILE||'','.cache','codex-runtimes','codex-primary-runtime','dependencies','native','powershell','pwsh.exe');
 const source=path.join(root,'scripts','run-admin-installed-windows.ps1');
 function run(command,env={}){return spawnSync(pwsh,['-NoProfile','-NonInteractive','-Command',command],{encoding:'utf8',windowsHide:true,timeout:35000,env:{...process.env,...env}});}
-async function fixture(t,{serverLifetime=0,desktopLifetime=1200,initialFailure=false}={}){
+async function fixture(t,{serverLifetime=0,desktopLifetime=1200,initialFailure=false,loaderFailure=false,healthDelayMs=0}={}){
  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'kits-installed-launch-'));t.after(()=>{assert.equal(path.dirname(temporary),os.tmpdir());assert.match(path.basename(temporary),/^kits-installed-launch-/);fs.rmSync(temporary,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
  const settings=path.join(temporary,'settings'),install=path.join(temporary,'program'),stage=path.join(temporary,'stage');fs.mkdirSync(settings);fs.mkdirSync(stage);
  const put=(relative,value)=>{const target=path.join(stage,relative);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,value);};
@@ -14,9 +14,10 @@ async function fixture(t,{serverLifetime=0,desktopLifetime=1200,initialFailure=f
  put('app/keyword-api/admin-server.mjs',`import fs from 'node:fs';import path from 'node:path';const settings=process.argv[2];const count=path.join(settings,'count');fs.writeFileSync(count,String(Number(fs.existsSync(count)?fs.readFileSync(count,'utf8'):0)+1));${initialFailure?'process.exit(1);':`fs.writeFileSync(path.join(settings,'server-pid'),String(process.pid));setInterval(()=>{},1000);${serverLifetime?`setTimeout(()=>process.exit(1),${serverLifetime});`:''}`}`);
  put('app/scripts/start-admin-server-windows.ps1',`param([string]$SettingsDirectory,[string]$NodeExecutable)
 function New-KitsnodeAdminServerProcessInfo {param([string]$SettingsDirectory,[string]$NodeExecutable)
+ ${loaderFailure?"throw 'PRIVATE-fixture-credential-value'":''}
  $info=[Diagnostics.ProcessStartInfo]::new($NodeExecutable);$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.ArgumentList.Add((Join-Path $PSScriptRoot '../keyword-api/admin-server.mjs'));$info.ArgumentList.Add($SettingsDirectory);return $info
 }`);
- put('app/scripts/autostart-health.mjs',`import fs from 'node:fs';import path from 'node:path';const file=path.join(path.dirname(process.env.KITS_AUTOSTART_CLIENT),'server-pid');let alive=false;try{process.kill(Number(fs.readFileSync(file,'utf8')),0);alive=true;}catch{}console.log(JSON.stringify({status:alive?'healthy':'absent'}));`);
+ put('app/scripts/autostart-health.mjs',`import fs from 'node:fs';import path from 'node:path';${healthDelayMs?`await new Promise(resolve=>setTimeout(resolve,${healthDelayMs}));`:''}const file=path.join(path.dirname(process.env.KITS_AUTOSTART_CLIENT),'server-pid');let alive=false;try{process.kill(Number(fs.readFileSync(file,'utf8')),0);alive=true;}catch{}console.log(JSON.stringify({status:alive?'healthy':'absent'}));`);
  fs.writeFileSync(path.join(settings,'admin-server.json'),JSON.stringify({executionWorkerEnabled:false}));fs.writeFileSync(path.join(settings,'admin-client.json'),JSON.stringify({performanceCollectionEnabled:false}));
  fs.writeFileSync(path.join(settings,'desktop-fixture.cjs'),`const fs=require('node:fs'),path=require('node:path');const settings=process.argv[2];fs.writeFileSync(path.join(settings,'desktop-pid'),String(process.pid));setTimeout(()=>process.exit(0),${desktopLifetime});`);
  const {writeWindowsReleaseManifest}=await import('../../scripts/windows-release-manifest.mjs'),manifest=await writeWindowsReleaseManifest(stage),sha=manifest.aggregateSha256,release=path.join(install,'releases',sha);fs.mkdirSync(path.dirname(release),{recursive:true});fs.renameSync(stage,release);
@@ -26,7 +27,7 @@ function New-KitsnodeAdminServerProcessInfo {param([string]$SettingsDirectory,[s
 function New-KitsnodeInstalledDesktopProcessInfo {param([string]$DesktopExecutable,[string]$ClientConfig)
  $info=[Diagnostics.ProcessStartInfo]::new('${node.replace(/'/g,"''")}');$info.UseShellExecute=$false;$info.ArgumentList.Add((Join-Path ([IO.Path]::GetDirectoryName($ClientConfig)) 'desktop-fixture.cjs'));$info.ArgumentList.Add([IO.Path]::GetDirectoryName($ClientConfig));return $info
 }
-try{Invoke-KitsnodeInstalledSupervisor -InstallRoot $env:KITS_FIXTURE_INSTALL -SettingsDirectory $env:KITS_FIXTURE_SETTINGS -ExpectedSha256 $env:KITS_FIXTURE_SHA -LaunchLockNonce $env:KITS_FIXTURE_NONCE;Write-Output 'STOPPED'}catch{Write-Output 'BLOCKED';exit 2}`;
+try{Invoke-KitsnodeInstalledSupervisor -InstallRoot $env:KITS_FIXTURE_INSTALL -SettingsDirectory $env:KITS_FIXTURE_SETTINGS -ExpectedSha256 $env:KITS_FIXTURE_SHA -LaunchLockNonce $env:KITS_FIXTURE_NONCE -OnReady {[IO.File]::WriteAllText('${path.join(settings,'ready').replace(/'/g,"''")}','ready')};Write-Output 'STOPPED'}catch{[IO.File]::WriteAllText('${path.join(settings,'failure-stage').replace(/'/g,"''")}',[string]$_.Exception.Data['KitsnodeStartupStage']);Write-Output 'BLOCKED';exit 2}`;
  return {temporary,settings,install,release,sha,supervisor,node,command,env:{KITS_FIXTURE_SUPERVISOR:supervisor,KITS_FIXTURE_INSTALL:install,KITS_FIXTURE_SETTINGS:settings,KITS_FIXTURE_SHA:sha}};
 }
 function alive(pid){try{process.kill(Number(pid),0);return true;}catch{return false;}}
@@ -56,11 +57,20 @@ $info=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable (Join-Path $ver
 
 test('installed native supervisor accepts the Node lock handshake and kills its synthetic server on desktop close',{skip:process.platform!=='win32',timeout:30000},async t=>{
  const f=await fixture(t),lockPath=path.join(f.install,'.install.lock'),nonce='11111111-1111-4111-8111-111111111111',lock=fs.openSync(lockPath,'wx');fs.writeFileSync(lock,JSON.stringify({schemaVersion:1,pid:process.pid,nonce,purpose:'launch'}));
- try{const result=run(f.command,{...f.env,KITS_FIXTURE_NONCE:nonce});assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'STOPPED');const server=fs.readFileSync(path.join(f.settings,'server-pid'),'utf8');assert.equal(alive(server),false);assert.equal(alive(fs.readFileSync(path.join(f.settings,'desktop-pid'),'utf8')),false);}finally{fs.closeSync(lock);fs.unlinkSync(lockPath);}
+ try{const result=run(f.command,{...f.env,KITS_FIXTURE_NONCE:nonce});assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'STOPPED');assert.equal(fs.readFileSync(path.join(f.settings,'ready'),'utf8'),'ready');const server=fs.readFileSync(path.join(f.settings,'server-pid'),'utf8');assert.equal(alive(server),false);assert.equal(alive(fs.readFileSync(path.join(f.settings,'desktop-pid'),'utf8')),false);}finally{fs.closeSync(lock);fs.unlinkSync(lockPath);}
+});
+
+test('installed health allows bounded cold runtime startup without treating a missing server as ready',{skip:process.platform!=='win32',timeout:20000},async t=>{
+ const f=await fixture(t,{healthDelayMs:6000});const command=`$ErrorActionPreference='Stop';. $env:KITS_FIXTURE_SUPERVISOR -InstallRoot $env:KITS_FIXTURE_INSTALL -ExpectedSha256 $env:KITS_FIXTURE_SHA;Get-KitsnodeInstalledHealth -NodeExecutable $env:KITS_FIXTURE_NODE -SettingsDirectory $env:KITS_FIXTURE_SETTINGS`;
+ const result=run(command,{...f.env,KITS_FIXTURE_NODE:f.node});assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'absent');assert.equal(fs.existsSync(path.join(f.settings,'count')),false);
 });
 
 test('installed native supervisor never opens the desktop after server initialization failure',{skip:process.platform!=='win32',timeout:30000},async t=>{
- const f=await fixture(t,{initialFailure:true});const result=run(f.command,f.env);assert.equal(result.status,2,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'BLOCKED');assert.equal(fs.existsSync(path.join(f.settings,'desktop-pid')),false);assert.equal(Number(fs.readFileSync(path.join(f.settings,'count'),'utf8')),1);assert.equal(fs.existsSync(path.join(f.install,'.install.lock')),false);
+ const f=await fixture(t,{initialFailure:true});const result=run(f.command,f.env);assert.equal(result.status,2,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'BLOCKED');assert.equal(fs.readFileSync(path.join(f.settings,'failure-stage'),'utf8'),'server_readiness');assert.equal(fs.existsSync(path.join(f.settings,'ready')),false);assert.equal(fs.existsSync(path.join(f.settings,'desktop-pid')),false);assert.equal(Number(fs.readFileSync(path.join(f.settings,'count'),'utf8')),1);assert.equal(fs.existsSync(path.join(f.install,'.install.lock')),false);
+});
+
+test('installed supervisor distinguishes private loader failure from server initialization without leaking its exception',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const f=await fixture(t,{loaderFailure:true}),result=run(f.command,f.env);assert.equal(result.status,2,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'BLOCKED');assert.equal(fs.readFileSync(path.join(f.settings,'failure-stage'),'utf8'),'server_preflight');assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE/);assert.equal(fs.existsSync(path.join(f.settings,'count')),false);assert.equal(fs.existsSync(path.join(f.settings,'ready')),false);assert.equal(fs.existsSync(path.join(f.install,'.install.lock')),false);
 });
 
 test('installed native supervisor limits crash recovery to three delayed restarts',{skip:process.platform!=='win32',timeout:35000},async t=>{

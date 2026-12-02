@@ -2,7 +2,7 @@
 
 이 경로는 Windows x64 사용자별 설치를 위한 것이다. 프로그램 파일과 기존 `%LOCALAPPDATA%\KitsnodeAdmin` 설정·DPAPI 금고를 분리한다. 설치와 업데이트는 로그인, DB 마이그레이션, 관리자 활성화, 자동 시작 등록 또는 입찰을 수행하지 않는다. 실제 유니킴 테스트는 사용자 별도 지시를 기다린다.
 
-후속 개발의 현재 설치 검증 릴리스는 `windows-x64-QD9KVH`, SHA256 `ae8e8a59b46e52d5c05ddb8d0f5df44cd0f17992f0fed0bf87a182411b5a52c4`다. 설치된 자동 시작·설정 적용·잠금 복구·실제 Windows 업데이트/롤백 및 한글 CP949 보완은 [최신 검증 기록](autobid-windows-operations-verification.md)을 따른다. 아래 초기 배포 기록의 `AiUQ7e`는 이전 버전이다.
+후속 개발의 현재 설치 검증 릴리스는 `windows-x64-KpreU8`, SHA256 `81304a2a332df3d7e14e9777478ff23a6a28e00c6e33e4b6c59cce0fb3bcc4ee`다. 설치된 자동 시작·설정 적용·잠금 복구·실제 Windows 업데이트/롤백 및 한글 CP949·중첩 호출·재부팅 관찰 보완은 [최신 검증 기록](autobid-windows-operations-verification.md)을 따른다. 아래 초기 배포 기록의 `AiUQ7e`와 재부팅 전 `QD9KVH`는 이전 버전이다.
 
 ## 배포 구성
 

@@ -3,10 +3,25 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import {spawn} from 'node:child_process';
 import { launchPaths, writeWindowsReleaseManifest } from '../../scripts/windows-release-manifest.mjs';
-import { previewWindowsInstall, applyWindowsInstall, rollbackWindowsInstall, readInstalledWindowsRelease } from '../../scripts/windows-release-install.mjs';
+import { previewWindowsInstall, applyWindowsInstall, rollbackWindowsInstall, readInstalledWindowsRelease, inspectWindowsReleaseHost } from '../../scripts/windows-release-install.mjs';
 
 const idle = async () => ({ idle: true, reasons: [] });
+test('installer detects a synthetic installed logon launcher before it starts a server or acquires its lock', {skip:process.platform!=='win32',timeout:30000}, async t => {
+  const f=await fixture(t), script=path.join(f.options.installRoot,'run-installed-autostart-windows.ps1'), ready=path.join(f.root,'ready');
+  await mkdir(f.options.installRoot); await writeFile(script,"param([string]$Ready) [IO.File]::WriteAllText($Ready,'ready'); Start-Sleep -Seconds 60");
+  const executable=path.join(process.env.SystemRoot,'System32/WindowsPowerShell/v1.0/powershell.exe');
+  const child=spawn(executable,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script,'-Ready',ready],{windowsHide:true,stdio:'ignore'});
+  try {
+    const deadline=Date.now()+10000;
+    while(true){try{await readFile(ready);break;}catch{if(Date.now()>=deadline)throw Error('synthetic_launcher_timeout');await new Promise(resolve=>setTimeout(resolve,100));}}
+    const state=await inspectWindowsReleaseHost({installRoot:f.options.installRoot,settingsRoot:f.settingsDirectory,repositoryRoot:f.options.repositoryRoot});
+    assert.equal(state.idle,false); assert.ok(state.reasons.includes('program_running'));
+  } finally {
+    if(child.exitCode===null){const ended=new Promise(resolve=>child.once('exit',resolve));child.kill();await ended;}
+  }
+});
 async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kitsnode-install-'));
   t.after(async () => { assert.match(path.basename(root), /^kitsnode-install-/); await rm(root, { recursive: true, force: true }); });

@@ -80,6 +80,18 @@ test('native boot rejects a changed reviewed plan before loading referenced supe
  const result=run(`& $env:KITS_TEST_RUNNER -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA`,{...f.env,KITS_TEST_UNEXPECTED:marker});assert.equal(result.status,1);assert.equal(JSON.parse(result.stdout).code,'installed_autostart_launch_blocked');assert.equal(fs.existsSync(marker),false);assert.equal(fs.existsSync(path.join(f.install,'.install.lock')),false);
 });
 
+test('verified dispatcher publishes only fixed supervisor failure stages',{skip:process.platform!=='win32',timeout:30000},async t=>{
+ const f=await fixture(t);
+ // This isolates post-verification dispatch. Native integrity verification is
+ // exercised above; no executable, credential reader or server is constructed.
+ fs.writeFileSync(path.join(f.release,'app/scripts/run-admin-installed-windows.ps1'),`param([string]$InstallRoot,[string]$SettingsDirectory,[string]$ExpectedSha256)\nfunction Invoke-KitsnodeInstalledSupervisor {param([string]$InstallRoot,[string]$SettingsDirectory,[string]$ExpectedSha256,[string]$LaunchLockNonce,[scriptblock]$OnReady) $failure=[InvalidOperationException]::new('PRIVATE-secret-exception');$failure.Data['KitsnodeStartupStage']=$env:KITS_TEST_STAGE;throw $failure}`);
+ for(const [stage,expected] of [['server_readiness','server_readiness'],['PRIVATE-secret-stage','server_launch']]){
+  const command=`$ErrorActionPreference='Stop';. $env:KITS_TEST_RUNNER -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA;$script:fixturePlan=($env:KITS_TEST_DATA|ConvertFrom-Json).plan;function Open-KitsnodeInstalledAutostartPlan {param($ManifestPath,$ExpectedManifestSha256,$Handles) return $script:fixturePlan};try{Invoke-KitsnodeInstalledAutostart -ManifestPath $env:KITS_TEST_MANIFEST -ExpectedManifestSha256 $env:KITS_TEST_PLAN_SHA}catch{Write-Output 'BLOCKED'}`;
+  const result=run(command,{...f.env,KITS_TEST_STAGE:stage});assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'BLOCKED');assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE/);
+  const status=JSON.parse(fs.readFileSync(path.join(f.settings,'installed-autostart','launch-status.json'),'utf8'));assert.equal(status.state,'blocked');assert.equal(status.reason,expected);assert.doesNotMatch(JSON.stringify(status),/PRIVATE/);
+ }
+});
+
 test('native boot rechecks certificate validity even when its old bytes remain reviewed',{skip:process.platform!=='win32',timeout:30000},async t=>{
  const f=await fixture(t);const expired=run(`$ErrorActionPreference='Stop';$rsa=[Security.Cryptography.RSA]::Create(2048);try{$request=[Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=localhost',$rsa,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1);$cert=$request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-2),[DateTimeOffset]::UtcNow.AddDays(-1));try{[IO.File]::WriteAllText((Join-Path $env:KITS_TEST_SETTINGS 'certificate.pem'),$cert.ExportCertificatePem());[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($cert.RawData)).ToLowerInvariant()}finally{$cert.Dispose()}}finally{$rsa.Dispose()}`,f.env);assert.equal(expired.status,0,expired.stderr);
  f.client.serverCertificateSha256=expired.stdout.trim();fs.writeFileSync(path.join(f.settings,'admin-client.json'),JSON.stringify(f.client));const plan=f.api.createInstalledAutostartPlan({...f.plan,files:f.plan.files.map(file=>({...file,sha256:sha(fs.readFileSync(file.path))}))});fs.writeFileSync(f.manifestPath,JSON.stringify(plan));

@@ -6,6 +6,7 @@ import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-gu
 import {readStandaloneSourceManifest} from '../../scripts/provision-admin-standalone.mjs';
 import {manageAdminRegistry} from '../../scripts/activate-admin-registry.mjs';
 import {createRuntimeCredentials} from './autobid-runtime-credentials.mjs';
+import {installPerformanceHistory} from '../../scripts/install-performance-history.mjs';
 
 test('reviewed registry activation uses real installed roles and leaves execution off under revocation races',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL,timeout:30000},async t=>{
  const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:4});await assertIsolatedAutobidPool(pool);
@@ -18,6 +19,26 @@ test('reviewed registry activation uses real installed roles and leaves executio
  const issued=await createRuntimeCredentials({pool,trustedProjectRef:'example',sourceConnectionUrl:process.env.KITS_AUTOBID_TEST_DB_URL,storeSecret:async()=>({commit:async()=>{},rollback:async()=>{}})});assert.equal(issued.phase,'created',JSON.stringify(issued));created=true;
  const input={pool,trustedAdminActorId:administrator,runtimeOperationId:issued.operationId};
  const preview=await manageAdminRegistry(input);assert.equal(preview.phase,'preview',JSON.stringify(preview));assert.equal(preview.registryVersion,'0');assert.equal((await pool.query('SELECT ready FROM kitsnode_member_private.protected_admin_registry_state')).rows[0].ready,false);
+ await t.test('verified history permissions are compatible, while receipt and privilege drift remain blocked',async()=>{
+  const planned=await installPerformanceHistory(input);assert.equal(planned.phase,'preview',JSON.stringify(planned));
+  const installed=await installPerformanceHistory({...input,apply:true,expectedSourceSha256:planned.sourceSha256});assert.equal(installed.phase,'applied',JSON.stringify(installed));
+  assert.equal((await manageAdminRegistry(input)).phase,'preview');
+  const receiptRow=(await pool.query("DELETE FROM kitsnode_member_private.addon_installations WHERE addon='performance_history_v1' RETURNING *")).rows[0];
+  try{const result=await manageAdminRegistry(input);assert.equal(result.phase,'blocked');assert.equal(result.checks.runtime_role_verified,false);}finally{await pool.query('INSERT INTO kitsnode_member_private.addon_installations(addon,source,source_sha256,schema_sha256,installed_at) VALUES($1,$2,$3,$4,$5)',[receiptRow.addon,receiptRow.source,receiptRow.source_sha256,receiptRow.schema_sha256,receiptRow.installed_at]);}
+  for(const privilege of [
+   ['GRANT DELETE ON kitsnode_autobid_admin.performance_days TO kitsnode_autobid_config_server','REVOKE DELETE ON kitsnode_autobid_admin.performance_days FROM kitsnode_autobid_config_server'],
+   ['GRANT SELECT(id) ON auth.users TO kitsnode_autobid_runtime','REVOKE SELECT(id) ON auth.users FROM kitsnode_autobid_runtime'],
+   ['GRANT UPDATE ON kitsnode_autobid_execution.gate TO kitsnode_autobid_config_server','REVOKE UPDATE ON kitsnode_autobid_execution.gate FROM kitsnode_autobid_config_server'],
+  ]){
+   await pool.query(privilege[0]);
+   try{const result=await manageAdminRegistry(input);assert.equal(result.phase,'blocked');assert.equal(result.checks.runtime_role_verified,false);}finally{await pool.query(privilege[1]);}
+  }
+  const receipt=(await pool.query("SELECT source_sha256 FROM kitsnode_member_private.addon_installations WHERE addon='performance_history_v1'")).rows[0].source_sha256;
+  await pool.query("UPDATE kitsnode_member_private.addon_installations SET source_sha256=repeat('0',64) WHERE addon='performance_history_v1'");
+  try{assert.equal((await manageAdminRegistry(input)).checks.runtime_role_verified,false);}finally{await pool.query("UPDATE kitsnode_member_private.addon_installations SET source_sha256=$1 WHERE addon='performance_history_v1'",[receipt]);}
+  assert.equal((await manageAdminRegistry(input)).phase,'preview');
+  assert.equal((await pool.query('SELECT ready FROM kitsnode_member_private.protected_admin_registry_state')).rows[0].ready,false);
+ });
  await t.test('wrong review version or digest cannot activate',async()=>{
   for(const review of [{expectedRegistryVersion:'1',approvedManifestDigest:preview.manifestDigest},{expectedRegistryVersion:'0',approvedManifestDigest:'a'.repeat(64)}])assert.equal((await manageAdminRegistry({...input,activate:true,...review})).code,'registry_review_mismatch');
   assert.equal((await pool.query('SELECT ready FROM kitsnode_member_private.protected_admin_registry_state')).rows[0].ready,false);

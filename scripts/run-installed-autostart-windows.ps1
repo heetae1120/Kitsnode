@@ -69,7 +69,7 @@ function Open-KitsnodeInstalledAutostartPlan {
  return $plan
 }
 function Write-KitsnodeInstalledAutostartStatus {
- param([string]$ManifestPath,[ValidateSet('starting','stopped','blocked')][string]$State,[ValidateSet('none','server_launch')][string]$Reason)
+ param([string]$ManifestPath,[ValidateSet('starting','ready','stopped','blocked')][string]$State,[ValidateSet('none','manifest','server_preflight','job','server_launch','server_readiness','desktop_launch','restart_limit')][string]$Reason)
  try{
   . (Join-Path $PSScriptRoot 'autostart-common.ps1')
   $directory=[IO.Path]::GetDirectoryName($ManifestPath);Assert-KitsnodeAutostartDirectory $directory;$target=Join-Path $directory 'launch-status.json'
@@ -86,9 +86,16 @@ function Invoke-KitsnodeInstalledAutostart {
   $plan=Open-KitsnodeInstalledAutostartPlan -ManifestPath $ManifestPath -ExpectedManifestSha256 $ExpectedManifestSha256 -Handles $handles;$verified=$true
   . (Join-Path $PSScriptRoot 'run-admin-installed-windows.ps1') -InstallRoot $plan.installRoot -SettingsDirectory $plan.settingsDirectory -ExpectedSha256 $plan.releaseSha256
   Write-KitsnodeInstalledAutostartStatus -ManifestPath $ManifestPath -State starting -Reason server_launch
-  Invoke-KitsnodeInstalledSupervisor -InstallRoot $plan.installRoot -SettingsDirectory $plan.settingsDirectory -ExpectedSha256 $plan.releaseSha256 -LaunchLockNonce ''
+  Invoke-KitsnodeInstalledSupervisor -InstallRoot $plan.installRoot -SettingsDirectory $plan.settingsDirectory -ExpectedSha256 $plan.releaseSha256 -LaunchLockNonce '' -OnReady {Write-KitsnodeInstalledAutostartStatus -ManifestPath $ManifestPath -State ready -Reason none}
   Write-KitsnodeInstalledAutostartStatus -ManifestPath $ManifestPath -State stopped -Reason none
- }catch{if($verified){Write-KitsnodeInstalledAutostartStatus -ManifestPath $ManifestPath -State blocked -Reason server_launch};throw}
+ }catch{
+  if($verified){
+   $reason=$_.Exception.Data['KitsnodeStartupStage']
+   if($reason -cnotin @('manifest','server_preflight','job','server_launch','server_readiness','desktop_launch','restart_limit')){$reason='server_launch'}
+   Write-KitsnodeInstalledAutostartStatus -ManifestPath $ManifestPath -State blocked -Reason $reason
+  }
+  throw
+ }
  finally{foreach($handle in $handles){$handle.Dispose()}}
 }
 if($MyInvocation.InvocationName -ne '.'){

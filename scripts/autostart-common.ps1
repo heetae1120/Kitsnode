@@ -82,10 +82,26 @@ function Test-KitsnodeAutostartTask {
  param($Task,$Data)
  return (Get-KitsnodeAutostartTaskDiagnostic -Task $Task -Data $Data).ok -eq $true
 }
+function Get-KitsnodeAutostartNativeActivity {
+ param($Task)
+ # COM instance enumeration can briefly disagree with the Scheduler state.
+ # Sample on both sides and treat queued work as active as well as running work.
+ # An unavailable/unknown sample must never authorize task removal or install.
+ try{
+  $before=$Task.State;$instances=$Task.GetInstances(0).Count;$after=$Task.State
+  foreach($state in @($before,$after)){if($state -isnot [int] -or $state -notin @(1,2,3,4)){throw 'task_activity_unavailable'}}
+  if($instances -isnot [int] -or $instances -lt 0){throw 'task_activity_unavailable'}
+  return [pscustomobject]@{running=($instances -gt 0 -or $before -in @(2,4) -or $after -in @(2,4));state=$after;instances=$instances}
+ }catch{throw 'task_activity_unavailable'}
+}
 function New-KitsnodeAutostartBackend {
- $service=New-Object -ComObject 'Schedule.Service';$service.Connect();$folder=$service.GetFolder('\')
+ param($Folder)
+ if($null -eq $Folder){$service=New-Object -ComObject 'Schedule.Service';$service.Connect();$Folder=$service.GetFolder('\')}
+ # GetNewClosure creates a dynamic module. Capture the helper itself so reads
+ # remain valid when this file was dot-sourced only inside a caller function.
+ $readActivity=${function:Get-KitsnodeAutostartNativeActivity}
  return @{
-  Read={param($name)try{$task=$folder.GetTask($name);$definition=$task.Definition;return [pscustomobject]@{xml=$task.Xml;enabled=[bool]$task.Enabled;running=($task.GetInstances(0).Count -gt 0);sddl=$task.GetSecurityDescriptor(7);semantics=[pscustomobject]@{runLevel=[int]$definition.Principal.RunLevel;triggerEnabled=[bool]$definition.Triggers.Item(1).Enabled;priority=[int]$definition.Settings.Priority;multipleInstances=[int]$definition.Settings.MultipleInstances;allowHardTerminate=[bool]$definition.Settings.AllowHardTerminate;startWhenAvailable=[bool]$definition.Settings.StartWhenAvailable;runOnlyIfNetworkAvailable=[bool]$definition.Settings.RunOnlyIfNetworkAvailable;batteryStart=[bool]$definition.Settings.DisallowStartIfOnBatteries;batteryStop=[bool]$definition.Settings.StopIfGoingOnBatteries;hidden=[bool]$definition.Settings.Hidden}}}catch{$failure=$_.Exception;while($null -ne $failure.InnerException){$failure=$failure.InnerException};if($failure.HResult -eq -2147024894){return $null};throw}}.GetNewClosure()
+  Read={param($name)try{$task=$Folder.GetTask($name)}catch{$failure=$_.Exception;while($null -ne $failure.InnerException){$failure=$failure.InnerException};if($failure.HResult -eq -2147024894){return $null};throw};$activity=& $readActivity $task;if($activity.running -isnot [bool]){throw 'task_activity_unavailable'};$definition=$task.Definition;return [pscustomobject]@{xml=$task.Xml;enabled=[bool]$task.Enabled;running=$activity.running;sddl=$task.GetSecurityDescriptor(7);semantics=[pscustomobject]@{runLevel=[int]$definition.Principal.RunLevel;triggerEnabled=[bool]$definition.Triggers.Item(1).Enabled;priority=[int]$definition.Settings.Priority;multipleInstances=[int]$definition.Settings.MultipleInstances;allowHardTerminate=[bool]$definition.Settings.AllowHardTerminate;startWhenAvailable=[bool]$definition.Settings.StartWhenAvailable;runOnlyIfNetworkAvailable=[bool]$definition.Settings.RunOnlyIfNetworkAvailable;batteryStart=[bool]$definition.Settings.DisallowStartIfOnBatteries;batteryStop=[bool]$definition.Settings.StopIfGoingOnBatteries;hidden=[bool]$definition.Settings.Hidden}}}.GetNewClosure()
   Register={param($name,$xml,$sid)$sddl="O:${sid}G:${sid}D:P(A;;GA;;;SY)(A;;GA;;;$sid)";$null=$folder.RegisterTask($name,$xml,2,$sid,$null,3,$sddl)}.GetNewClosure()
   SetEnabled={param($name,$value)$folder.GetTask($name).Enabled=[bool]$value}.GetNewClosure()
   Remove={param($name)$folder.DeleteTask($name,0)}.GetNewClosure()

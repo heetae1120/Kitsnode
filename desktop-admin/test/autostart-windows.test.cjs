@@ -4,6 +4,27 @@ const pwsh=process.env.KITS_PWSH_PATH||path.join(process.env.USERPROFILE||'','.c
 const root=path.resolve(__dirname,'../..');
 function run(script,extra={}){return spawnSync(pwsh,['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:25000,env:{...process.env,KITS_AUTOSTART_REPO:root,...extra}});}
 
+test('native task activity treats queued or running state as busy even with zero COM instances',{skip:process.platform!=='win32',timeout:15000},()=>{
+ const result=run(`$ErrorActionPreference='Stop';. (Join-Path $env:KITS_AUTOSTART_REPO 'scripts/autostart-common.ps1');
+ function New-FixtureTask($before,$after,$count){$task=[pscustomobject]@{States=[Collections.Generic.Queue[object]]::new();InstanceCount=$count};$task.States.Enqueue($before);$task.States.Enqueue($after);$task|Add-Member ScriptProperty State {$this.States.Dequeue()};$task|Add-Member ScriptMethod GetInstances {param($flags)return [pscustomobject]@{Count=$this.InstanceCount}};return $task}
+ foreach($sample in @(@(1,1,0,$false),@(3,3,0,$false),@(2,2,0,$true),@(4,4,0,$true),@(3,2,0,$true),@(4,3,0,$true),@(1,1,1,$true))){$activity=Get-KitsnodeAutostartNativeActivity (New-FixtureTask $sample[0] $sample[1] $sample[2]);if($activity.running -ne $sample[3]){throw 'task activity falsely idle'}};
+ foreach($sample in @(@(0,3,0),@(3,0,0),@(3,3,-1),@(3,3,$null))){$blocked=$false;try{Get-KitsnodeAutostartNativeActivity (New-FixtureTask $sample[0] $sample[1] $sample[2])|Out-Null}catch{$blocked=$_.Exception.Message -ceq 'task_activity_unavailable'};if(-not $blocked){throw 'unknown sample accepted'}};
+ # A nested FileNotFound from GetInstances is not an absent registered task.
+ $task=New-FixtureTask 3 3 0;$task|Add-Member ScriptMethod GetInstances {throw [IO.FileNotFoundException]::new('PRIVATE-COM-error')} -Force;$folder=[pscustomobject]@{Task=$task};$folder|Add-Member ScriptMethod GetTask {param($name)return $this.Task};$backend=New-KitsnodeAutostartBackend -Folder $folder;$blocked=$false;try{& $backend.Read 'fixture'|Out-Null}catch{$blocked=$_.Exception.Message -ceq 'task_activity_unavailable'};if(-not $blocked){throw 'COM failure became missing task'};Write-Output 'PASS'`);
+ assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'PASS');assert.doesNotMatch(result.stdout+result.stderr,/PRIVATE/);
+});
+
+test('native task backend retains its activity helper after nested caller scope ends',{skip:process.platform!=='win32',timeout:15000},()=>{
+ const result=run(`$ErrorActionPreference='Stop';
+ function New-NestedBackend($folder){. (Join-Path $env:KITS_AUTOSTART_REPO 'scripts/autostart-common.ps1');return New-KitsnodeAutostartBackend -Folder $folder}
+ $triggers=[pscustomobject]@{};$triggers|Add-Member ScriptMethod Item {param($index)return [pscustomobject]@{Enabled=$true}};
+ $task=[pscustomobject]@{State=2;Enabled=$false;Xml='<Task />';Definition=[pscustomobject]@{Principal=[pscustomobject]@{RunLevel=0};Triggers=$triggers;Settings=[pscustomobject]@{Priority=7;MultipleInstances=2;AllowHardTerminate=$true;StartWhenAvailable=$false;RunOnlyIfNetworkAvailable=$false;DisallowStartIfOnBatteries=$false;StopIfGoingOnBatteries=$false;Hidden=$true}}};$task|Add-Member ScriptMethod GetInstances {param($flags)return [pscustomobject]@{Count=0}};$task|Add-Member ScriptMethod GetSecurityDescriptor {param($flags)return 'fixture-sddl'};
+ $folder=[pscustomobject]@{Task=$task};$folder|Add-Member ScriptMethod GetTask {param($name)return $this.Task};$backend=New-NestedBackend $folder;
+ if(Get-Command Get-KitsnodeAutostartNativeActivity -ErrorAction SilentlyContinue){throw 'helper unexpectedly leaked into caller scope'};
+ $queued=& $backend.Read 'fixture';if($queued.running -ne $true){throw 'nested backend lost busy state'};$task.State=3;$idle=& $backend.Read 'fixture';if($idle.running -isnot [bool] -or $idle.running){throw 'nested backend lost idle state'};Write-Output 'PASS'`);
+ assert.equal(result.status,0,result.stderr+result.stdout);assert.equal(result.stdout.trim(),'PASS');
+});
+
 test('autostart manager is review-first, installs disabled and refuses foreign or changed tasks',{skip:process.platform!=='win32',timeout:30000},async t=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-autostart-fixture-'));t.after(()=>{assert.equal(path.dirname(directory),os.tmpdir());assert.match(path.basename(directory),/^kits-autostart-fixture-/);fs.rmSync(directory,{recursive:true,force:true,maxRetries:3});});
  const sidResult=run('[Security.Principal.WindowsIdentity]::GetCurrent().User.Value');assert.equal(sidResult.status,0,sidResult.stderr);const sid=sidResult.stdout.trim();

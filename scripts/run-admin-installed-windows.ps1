@@ -68,21 +68,24 @@ function Open-KitsnodeInstalledVerifiedRelease {
 }
 function Get-KitsnodeInstalledHealth {
  param([string]$NodeExecutable,[string]$SettingsDirectory)
- $info=[Diagnostics.ProcessStartInfo]::new($NodeExecutable);$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.Environment.Clear()
+ $info=[Diagnostics.ProcessStartInfo]::new($NodeExecutable);$info.UseShellExecute=$false;$info.CreateNoWindow=$true;$info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.StandardOutputEncoding=[Text.UTF8Encoding]::new($false);$info.StandardErrorEncoding=[Text.UTF8Encoding]::new($false);$info.Environment.Clear()
  $clean=Get-KitsnodeInstalledCleanEnvironment;foreach($key in $clean.Keys){$info.Environment[$key]=$clean[$key]}
  $info.Environment['KITS_AUTOSTART_CLIENT']=Join-Path $SettingsDirectory 'admin-client.json';$info.ArgumentList.Add((Join-Path $PSScriptRoot 'autostart-health.mjs'))
  $child=[Diagnostics.Process]::Start($info)
- try{$output=$child.StandardOutput.ReadToEndAsync();$errors=$child.StandardError.ReadToEndAsync();if(-not $child.WaitForExit(5000)){$child.Kill();throw 'installed_health_timeout'};$text=$output.GetAwaiter().GetResult();$null=$errors.GetAwaiter().GetResult();if($child.ExitCode -ne 0 -or $text.Length -gt 1024){throw 'installed_health_failed'};$value=$text|ConvertFrom-Json;if($value.status -cnotin @('absent','healthy')){throw 'installed_health_failed'};return $value.status}finally{$child.Dispose()}
+ # The probe itself has a three-second deadline. Allow additional bounded
+ # cold-start time for the packaged Node runtime after Windows login.
+ try{$output=$child.StandardOutput.ReadToEndAsync();$errors=$child.StandardError.ReadToEndAsync();if(-not $child.WaitForExit(10000)){$child.Kill();throw 'installed_health_timeout'};$text=$output.GetAwaiter().GetResult();$null=$errors.GetAwaiter().GetResult();if($child.ExitCode -ne 0 -or $text.Length -gt 1024){throw 'installed_health_failed'};$value=$text|ConvertFrom-Json;if($value.status -cnotin @('absent','healthy')){throw 'installed_health_failed'};return $value.status}finally{$child.Dispose()}
 }
 function Invoke-KitsnodeInstalledSupervisor {
- param([string]$InstallRoot,[string]$SettingsDirectory,[string]$ExpectedSha256,[string]$LaunchLockNonce)
- $handles=[Collections.Generic.List[IO.FileStream]]::new();$lock=$null;$ownsLock=$false;$job=$null;$server=$null;$desktop=$null;$settingsLease=$null
+ param([string]$InstallRoot,[string]$SettingsDirectory,[string]$ExpectedSha256,[string]$LaunchLockNonce,[scriptblock]$OnReady)
+ $handles=[Collections.Generic.List[IO.FileStream]]::new();$lock=$null;$ownsLock=$false;$job=$null;$server=$null;$desktop=$null;$settingsLease=$null;$stage='manifest'
  try{
   if(-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($InstallRoot) -or -not [IO.Path]::IsPathFullyQualified($SettingsDirectory)){throw 'invalid_installed_launch'}
   $lockPath=Join-Path $InstallRoot '.install.lock'
   if($LaunchLockNonce){Assert-KitsnodeInstalledRegularPath $lockPath;$lock=[IO.File]::Open($lockPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite);$value=Get-Content -LiteralPath $lockPath -Raw|ConvertFrom-Json;if($value.nonce -cne $LaunchLockNonce -or $value.purpose -cne 'launch'){throw 'invalid_launch_lock'}}
   else{$lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read);$ownsLock=$true;$record=[ordered]@{schemaVersion=1;pid=$PID;nonce=[Guid]::NewGuid().ToString('D');purpose='launch'};$bytes=[Text.UTF8Encoding]::new($false).GetBytes(($record|ConvertTo-Json -Compress));$lock.Write($bytes,0,$bytes.Length);$lock.Flush($true)}
   $root=Open-KitsnodeInstalledVerifiedRelease -InstallRoot $InstallRoot -ExpectedSha256 $ExpectedSha256 -Handles $handles
+  $stage='server_preflight'
   . (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
   $settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory
   # Drop every inherited program/API/DB setting before the trusted loader reads
@@ -90,13 +93,20 @@ function Invoke-KitsnodeInstalledSupervisor {
   $clean=Get-KitsnodeInstalledCleanEnvironment;foreach($name in @([Environment]::GetEnvironmentVariables().Keys)){if(-not $clean.ContainsKey([string]$name)){[Environment]::SetEnvironmentVariable([string]$name,$null)}}
   $node=Join-Path $root 'runtime/node/node.exe';$desktopExe=Join-Path $root 'desktop/KitsnodeAdmin.exe'
   $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$identity=([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sid)))).Substring(0,16).ToLowerInvariant()
+  $stage='job'
   Add-Type -Path (Join-Path $PSScriptRoot 'autostart-job.cs');$job=[KitsnodeAutostartJob]::new($identity)
+  $stage='server_preflight'
   if((Get-KitsnodeInstalledHealth -NodeExecutable $node -SettingsDirectory $SettingsDirectory) -cne 'absent'){throw 'existing_installed_server'}
   . (Join-Path $PSScriptRoot 'start-admin-server-windows.ps1') -SettingsDirectory $SettingsDirectory
   function Start-KitsnodeInstalledServer {
-   $serverInfo=New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory -NodeExecutable $node
-   if($serverInfo.FileName -cne $node){throw 'changed_installed_node'}
-   try{return $job.Start($serverInfo.FileName,[string[]]@($serverInfo.ArgumentList),$serverInfo.Environment,(Join-Path $root 'app'),$true)}finally{foreach($key in @($serverInfo.Environment.Keys)){$serverInfo.Environment[$key]=''};$serverInfo.Environment.Clear()}
+   $startStage='server_preflight';$serverInfo=$null
+   try{
+    $serverInfo=New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory -NodeExecutable $node
+    if($serverInfo.FileName -cne $node){throw 'changed_installed_node'}
+    $startStage='server_launch'
+    return $job.Start($serverInfo.FileName,[string[]]@($serverInfo.ArgumentList),$serverInfo.Environment,(Join-Path $root 'app'),$true)
+   }catch{$_.Exception.Data['KitsnodeStartupStage']=$startStage;throw}
+   finally{if($null -ne $serverInfo){foreach($key in @($serverInfo.Environment.Keys)){$serverInfo.Environment[$key]=''};$serverInfo.Environment.Clear()}}
   }
   function Wait-KitsnodeInstalledReady {
    param($Server)
@@ -104,13 +114,23 @@ function Invoke-KitsnodeInstalledSupervisor {
    while([DateTime]::UtcNow -lt $deadline){if($null -ne $desktop -and $desktop.HasExited){return $false};if($Server.HasExited){throw 'installed_server_start_failed'};if((Get-KitsnodeInstalledHealth -NodeExecutable $node -SettingsDirectory $SettingsDirectory) -ceq 'healthy'){return $true};Start-Sleep -Milliseconds 400}
    throw 'installed_server_not_ready'
   }
-  $server=Start-KitsnodeInstalledServer;if(-not(Wait-KitsnodeInstalledReady $server)){throw 'installed_server_not_ready'}
+  $stage='server_launch'
+  $server=Start-KitsnodeInstalledServer
+  $stage='server_readiness'
+  if(-not(Wait-KitsnodeInstalledReady $server)){throw 'installed_server_not_ready'}
+  $stage='desktop_launch'
   $desktopInfo=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable $desktopExe -ClientConfig (Join-Path $SettingsDirectory 'admin-client.json')
   $desktop=$job.Start($desktopInfo.FileName,[string[]]@($desktopInfo.ArgumentList),$desktopInfo.Environment,(Join-Path $root 'desktop'),$false)
-  $restarts=0
+  if($null -ne $OnReady){$null=& $OnReady}
+  $restarts=0;$stage='restart_limit'
   while(-not $desktop.Wait(1000)){
    if($server.HasExited){if($restarts -ge 3){throw 'installed_restart_limit'};$server.Dispose();$server=$null;$restarts++;Start-Sleep -Seconds ([Math]::Pow(2,$restarts-1));if($desktop.HasExited){break};if((Get-KitsnodeInstalledHealth -NodeExecutable $node -SettingsDirectory $SettingsDirectory) -cne 'absent'){throw 'installed_server_conflict'};$server=Start-KitsnodeInstalledServer;if(-not(Wait-KitsnodeInstalledReady $server)){break}}
   }
+ }catch{
+  # Expose only our fixed stage vocabulary. Never copy exception messages,
+  # native stderr, configuration values or credential material into status.
+  if($_.Exception.Data['KitsnodeStartupStage'] -cnotin @('manifest','server_preflight','job','server_launch','server_readiness','desktop_launch','restart_limit')){$_.Exception.Data['KitsnodeStartupStage']=$stage}
+  throw
  }finally{if($null -ne $job){$job.Dispose()};if($null -ne $desktop){$desktop.Dispose()};if($null -ne $server){$server.Dispose()};foreach($handle in $handles){$handle.Dispose()};if($null -ne $lock){$lock.Dispose()};if($ownsLock){[IO.File]::Delete($lockPath)};if($null -ne $settingsLease){Close-KitsnodePublicSettingsLease $settingsLease}}
 }
 if($MyInvocation.InvocationName -ne '.'){

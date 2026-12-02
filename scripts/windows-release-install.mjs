@@ -73,11 +73,16 @@ try {
     if($name -notmatch '^(node|electron|pwsh|powershell)\.exe$') { continue }
     $related=$false
     foreach($root in $roots) { if(($exe -and $exe.IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($cmd -and $cmd.IndexOf($root,[StringComparison]::OrdinalIgnoreCase) -ge 0)) { $related=$true } }
-    if($related -and ($name -ieq 'electron.exe' -or $cmd -match '(admin-server\.mjs|start-admin-server-windows\.ps1|start-admin-windows\.ps1|run-admin-installed-windows\.ps1|run-admin-autostart-windows\.ps1|autostart-supervisor|installed-release-host)')) { $busy=$true }
+    if($related -and ($name -ieq 'electron.exe' -or $cmd -match '(admin-server\.mjs|start-admin-server-windows\.ps1|start-admin-windows\.ps1|run-admin-installed-windows\.ps1|run-installed-autostart-windows\.ps1|run-admin-autostart-windows\.ps1|autostart-supervisor|installed-release-host)')) { $busy=$true }
     if($related -and -not $cmd -and $name -match '^(node|electron)\.exe$') { throw 'process_metadata_unavailable' }
   }
   $activeTask=$false
-  foreach($task in @(Get-ScheduledTask -ErrorAction Stop)) { if($task.TaskName -like 'KitsnodeAdmin*' -and $task.Settings.Enabled) { $activeTask=$true } }
+  foreach($task in @(Get-ScheduledTask -ErrorAction Stop)) {
+    if($task.TaskName -notlike 'KitsnodeAdmin*') { continue }
+    if($task.Settings.Enabled) { $activeTask=$true }
+    if([int]$task.State -notin @(1,2,3,4)) { throw 'task_activity_unavailable' }
+    if([int]$task.State -in @(2,4)) { $busy=$true }
+  }
   $reasons=@(); if($busy) { $reasons+='program_running' }; if($activeTask) { $reasons+='autostart_enabled' }
   @{idle=(-not $busy -and -not $activeTask);reasons=@($reasons)} | ConvertTo-Json -Compress
 } catch { @{idle=$false;reasons=@('host_inspection_unavailable')} | ConvertTo-Json -Compress; exit 1 }

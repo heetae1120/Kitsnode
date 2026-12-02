@@ -13,6 +13,7 @@ function fixture({ready=false,healthy=true,changedHealth=false,gate=false,role=t
   if(sql.startsWith("SELECT aud='authenticated'")){healthReads++;return {rows:[{healthy:healthy&&(!changedHealth||healthReads===1)}]};}
   if(sql.startsWith('SELECT singleton,profile'))return {rows:[{singleton:true,profile:'standalone_v1',source_manifest:Object.fromEntries(manifest.map(x=>[x.source,x.sha256]))}]};
   if(sql.startsWith('SELECT singleton,enabled'))return {rows:[{singleton:true,enabled:gate}]};
+  if(sql.startsWith('/* registry:history-presence */'))return {rows:[{present:false}]};
   if(sql.includes('shobj_description'))return {rows:[{ok:role}]};
   if(sql.startsWith('UPDATE kitsnode_member_private.protected_admin_registry_state'))return {rows:[{version:'1'}]};
   return {rows:[]};
