@@ -85,6 +85,7 @@
 - [전체 입찰 게이트의 검토·중지](docs/autobid-execution-gate.md)
 - [설치된 버전의 Windows 로그인 자동 시작](docs/autobid-installed-autostart.md)
 - [운영 전 검토 순서](docs/autobid-operational-runbook.md)
+- [미확정 사건의 읽기 전용 검토](docs/autobid-uncertain-attempt-review.md)
 - [위임 계정 조회](docs/autobid-delegated-api.md)
 - [영속 실행·승인·대조 계약](docs/autobid-server-runtime-contract.md)
 
@@ -95,6 +96,8 @@ Windows 배포·설치·업데이트·롤백, 설치된 앱 감독기와 로컬 
 후속 순차 개발 1단계: 공개 기능 설정의 프로필별 미리보기·120초 검토·두 파일 적용·중단 복구, 전체 DB 입찰 게이트의 별도 미리보기·검토·Enable/Disable 도구를 추가했다. 설정 변경과 모든 공식 시작 경로는 Windows 공유 읽기/쓰기 핸들과 미확정 변경 원장으로 서로 차단한다. 전체 게이트 Enable은 모든 규칙 중지·미확정 시도 없음·기존 영수증과 별도 역할 정상 조건을 요구하고, Disable은 별도 소유자 연결로 장애 중에도 가능하다. 규칙·승인·예산 중지·미확정 기록은 자동 해제하지 않는다. 신규 설정 시험 10개, 게이트/Windows 시험 8개, 일회용 PostgreSQL 시험 7개와 기존 설치 감독기 시험 9개가 통과했다. 실제 공개 설정은 OFF 미리보기만 수행했으며 실제 DB 게이트·프로그램·네이버 활성화는 하지 않았다. 다음 단계는 설치 버전 자동 시작, 미확정 요청의 안전한 처리 보완, Windows 운영 검증이다.
 
 후속 2단계: 설치된 릴리스용 로그인 자동 시작(v2)을 추가했다. 현재 포인터·릴리스 전체·공개 설정·공개 인증서·사용자 SID의 검토 해시를 고정하고 기본 비활성으로만 등록한다. 부팅 런처는 다른 코드 로드 전에 해시·파일 읽기 잠금을 검증하고 로컬 TLS/DB CA의 현재 유효기간도 확인한다. 관리 중에는 포인터·파일 잠금을 유지해 업데이트와의 전환 경합을 차단한다. 손상·누락된 이전 런타임의 Disable/Remove는 저장된 정의를 PowerShell에서 재구성해 처리한다. 기존 개발용 작업과 동일한 사용자별 이름으로 공존을 차단하며 실제 작업 전환·등록은 4단계 설치 검증에서 진행한다. 신규 Windows/실제 Task Scheduler 비활성 시험 10개가 통과했다. 전체 오프라인 시험은 고정 사용자 OS 자원의 경합을 피하도록 파일 단위 순차 실행한다.
+
+후속 3단계: owner 전용 읽기 전용 미확정 사건 보고서를 추가했다. `claimed/sending/consumed/paused/unconfirmed`를 같은 DB 스냅샷의 개수·최대 100개 페이지로 확인하고 과거 필드 누락·현재 연결/규칙 세대 불일치를 표시한다. 현재 입찰가 일치·시간 경과·프로그램 종료·수동 플래그로 요청 확정을 추정하지 않는다. 독립적인 요청 확정 증빙 제공자는 연결하지 않았으며 재전송·격리 해제·규칙/승인/예산 기록 변경 경로도 없다. 단위 7개·Windows 2개·일회용 PostgreSQL 4개가 통과했고 실제 운영 DB·Auth·네이버 요청은 하지 않았다. 다음 4단계는 실제 Windows 프로그램 파일 설치·업데이트·롤백·비활성 자동 시작 등록과 중단된 설치 잠금의 검토 복구 검증이다.
 
 전용 실행 통합은 `npm.cmd run test:autobid:execution-worker`, 예산 날짜 보완은 `npm.cmd run test:autobid:budget-day-latch`, 별도 역할 설치·발급은 `npm.cmd run test:autobid:execution-worker-install`로 재현한다. 실제 새 프로젝트에는 구조·별도 로그인만 준비하고 제한 계정으로 읽기 전용 준비 점검을 수행했다. 프로그램과 입찰 게이트는 활성화하지 않았다.
 
