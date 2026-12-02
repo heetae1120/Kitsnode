@@ -7,7 +7,7 @@ const {createConfiguredTransport}=require('./configured-transport.cjs');
 const fields=['serverOrigin','requestOrigin','supabaseOrigin','trustedProjectRef','publishableKey','trustedAdminActorId'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 function validateConfig(value){
- const pinFields=['serverCertificatePath','serverCertificateSha256'],optional=[...pinFields,'performanceCollectionEnabled'];
+ const pinFields=['serverCertificatePath','serverCertificateSha256'],optional=[...pinFields,'performanceCollectionEnabled','administratorLogin'];
  if(!value||typeof value!=='object'||Array.isArray(value)||!fields.every(k=>Object.hasOwn(value,k))||Object.keys(value).some(k=>!fields.includes(k)&&!optional.includes(k))||pinFields.some(k=>Object.hasOwn(value,k))&&!pinFields.every(k=>Object.hasOwn(value,k))||Object.hasOwn(value,'performanceCollectionEnabled')&&typeof value.performanceCollectionEnabled!=='boolean')throw Error('invalid_administrator_configuration');
  for(const key of ['serverOrigin','requestOrigin','supabaseOrigin']){
   let url;try{url=new URL(value[key])}catch{throw Error('invalid_administrator_configuration')}
@@ -15,7 +15,11 @@ function validateConfig(value){
  }
  if(typeof value.trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value.trustedProjectRef)||value.supabaseOrigin!==`https://${value.trustedProjectRef}.supabase.co`||typeof value.publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(value.publishableKey)||!uuid(value.trustedAdminActorId))throw Error('invalid_administrator_configuration');
  if(pinFields.every(k=>Object.hasOwn(value,k))&&(!['localhost','127.0.0.1'].includes(new URL(value.serverOrigin).hostname)||typeof value.serverCertificatePath!=='string'||!path.isAbsolute(value.serverCertificatePath)||typeof value.serverCertificateSha256!=='string'||!/^[a-f0-9]{64}$/i.test(value.serverCertificateSha256)))throw Error('invalid_administrator_configuration');
- return Object.freeze(Object.fromEntries([...fields,...optional.filter(k=>Object.hasOwn(value,k))].map(key=>[key,value[key]])));
+ if(Object.hasOwn(value,'administratorLogin')){
+  const login=value.administratorLogin;
+  if(!login||typeof login!=='object'||Array.isArray(login)||Object.keys(login).sort().join(',')!=='email,id'||typeof login.id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(login.id)||typeof login.email!=='string'||login.email.length>254||!/^\S+@\S+\.\S+$/.test(login.email))throw Error('invalid_administrator_configuration');
+ }
+ return Object.freeze(Object.fromEntries([...fields,...optional.filter(k=>Object.hasOwn(value,k))].map(key=>[key,key==='administratorLogin'?Object.freeze({...value[key]}):value[key]])));
 }
 /** Main-only explicit bootstrap. No configuration means the disabled shell.
  * Configuration must be distributed from a trusted administrator-controlled
@@ -33,7 +37,7 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   const userData=app.getPath('userData');if(typeof userData!=='string'||!path.isAbsolute(userData))throw Error('invalid_administrator_configuration');
   journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
-  return Object.freeze({serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,
+  return Object.freeze({serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,
    providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession}),
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}

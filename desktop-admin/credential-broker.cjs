@@ -1,14 +1,22 @@
 'use strict';
-// Optional test-only broker. Passwords stay in memory, are consumed once, and
-// are never returned to the renderer, persisted, or written to logs. It is not
-// a substitute for a trusted local authentication UI or an auth provider.
-const valid=c=>c&&typeof c==='object'&&!Array.isArray(c)&&Object.keys(c).length===2&&Object.hasOwn(c,'email')&&Object.hasOwn(c,'password')&&typeof c.email==='string'&&c.email.length<=254&&/^\S+@\S+\.\S+$/.test(c.email)&&typeof c.password==='string'&&c.password.length>0&&c.password.length<=72;
-function createCredentialBroker(){
+// Passwords remain in memory and are consumed once. Only trusted main-process
+// configuration may map a program login ID to its Auth email address.
+const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Reflect.ownKeys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k)&&Object.getOwnPropertyDescriptor(x,k)?.value!==undefined);
+const email=x=>typeof x==='string'&&x.length<=254&&/^\S+@\S+\.\S+$/.test(x);
+const loginId=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(x);
+function createCredentialBroker({loginIdentity}={}){
+ if(loginIdentity!==undefined&&(!exact(loginIdentity,['id','email'])||!loginId(loginIdentity.id)||!email(loginIdentity.email)))throw Error('invalid_configuration');
+ const mapping=loginIdentity?Object.freeze({id:loginIdentity.id,email:loginIdentity.email}):null;
  let current=null,busy=false;
  return Object.freeze({
   async run(input,login){
-   if(busy||!valid(input)||typeof login!=='function')return {status:'unavailable'};
-   busy=true;current={email:input.email,password:input.password};
+   if(busy||typeof login!=='function'||!(exact(input,['email','password'])||exact(input,['loginId','password']))||typeof input.password!=='string'||input.password.length<1||input.password.length>72)return {status:'unavailable'};
+   const identity=Object.hasOwn(input,'loginId')?input.loginId:input.email;
+   if(Object.hasOwn(input,'email')&&!email(identity))return {status:'unavailable'};
+   if(typeof identity!=='string'||identity.length>254||(!email(identity)&&!loginId(identity)))return {status:'unavailable'};
+   const address=mapping?(identity===mapping.id||identity===mapping.email?mapping.email:null):email(identity)?identity:null;
+   if(!address)return {status:'rejected'};
+   busy=true;current={email:address,password:input.password};
    const timer=setTimeout(()=>{current=null},30000);
    try{return await login()}catch{return {status:'unavailable'}}finally{clearTimeout(timer);current=null;busy=false}
   },

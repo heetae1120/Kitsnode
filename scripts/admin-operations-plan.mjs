@@ -4,13 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { verifyWindowsRelease } from './windows-release-manifest.mjs';
 
 const featureNames = Object.freeze(['performanceReportsEnabled', 'performanceHistoryEnabled', 'performanceCollectionEnabled', 'dailyBudgetEnabled', 'executionControlEnabled', 'rulePreparationEnabled', 'executionWorkerEnabled']);
-const clientFields = Object.freeze(['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256', 'performanceCollectionEnabled']);
+const clientFields = Object.freeze(['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256', 'performanceCollectionEnabled','administratorLogin']);
 const serverFields = Object.freeze(['port', 'publicOrigin', 'requestOrigin', 'projectRef', 'publishableKey', 'administratorId', 'certificatePath', 'privateKeyPath', 'databaseCertificatePath', 'databaseCertificateSha256', 'retentionEnabled', ...featureNames, 'workerEstimatePolicy', 'workerDeviceBindingPolicy', 'workerMaxRefreshTargets']);
 const checkIds = Object.freeze(['settings_files', 'public_settings_schema', 'project_binding', 'administrator_binding', 'publishable_key_binding', 'loopback_origin_binding', 'tls_configuration_binding', 'database_ca_configuration', 'feature_flag_types', 'feature_dependencies', 'foreground_collection_binding', 'separate_maintenance_disabled', 'worker_policy', 'local_execution_worker_disabled']);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const has = (value, key) => Object.hasOwn(value, key);
+const validLogin=value=>object(value)&&Object.keys(value).sort().join(',')==='email,id'&&typeof value.id==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/.test(value.id)&&typeof value.email==='string'&&value.email.length<=254&&/^\S+@\S+\.\S+$/.test(value.email);
 const absolute = value => typeof value === 'string' && path.isAbsolute(value);
 const origin = value => { try { const url = new URL(value); return typeof value === 'string' && url.protocol === 'https:' && url.origin === value && !url.username && !url.password; } catch { return false; } };
 
@@ -36,7 +37,7 @@ export function createAdminOperationsPlan({ serverSettings, clientSettings, file
     const set = (id, passed) => { checks[id] = passed ? 'passed' : 'failed'; };
     set('public_settings_schema', Object.keys(server).every(key => serverFields.includes(key)) && Object.keys(client).every(key => clientFields.includes(key)) &&
       ['port', 'publicOrigin', 'requestOrigin', 'projectRef', 'publishableKey', 'administratorId', 'certificatePath', 'privateKeyPath'].every(key => has(server, key)) &&
-      ['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256'].every(key => has(client, key)));
+      ['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256'].every(key => has(client, key))&&(!has(client,'administratorLogin')||validLogin(client.administratorLogin)));
     set('project_binding', typeof server.projectRef === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(server.projectRef) && server.projectRef === client.trustedProjectRef && client.supabaseOrigin === `https://${server.projectRef}.supabase.co`);
     set('administrator_binding', uuid(server.administratorId) && uuid(client.trustedAdminActorId) && server.administratorId.toLowerCase() === client.trustedAdminActorId.toLowerCase());
     set('publishable_key_binding', typeof server.publishableKey === 'string' && /^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(server.publishableKey) && server.publishableKey === client.publishableKey);

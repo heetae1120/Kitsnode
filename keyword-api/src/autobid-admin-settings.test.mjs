@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,readdir,rm} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {previewAdminSettings,applyAdminSettings,previewAdminSettingsRecovery,recoverAdminSettings,acquireSettingsWriteLease} from '../../scripts/manage-admin-settings.mjs';
@@ -25,3 +26,42 @@ test('actual native writer applies reviewed fixture settings without constructin
 test('idle wait cannot extend review time or silently overwrite a newly edited public file',async t=>{const f=await fixture(t);let clock=1000000;const options={...f.options,now:()=>clock},p=await previewAdminSettings(options);await assert.rejects(applyAdminSettings({...options,...p,inspectHost:async()=>{clock+=120001;return idle();}}),/settings_review_expired/);assert.equal((await readdir(f.dir)).includes('.operations-change.json'),false);clock=1000000;await assert.rejects(applyAdminSettings({...options,...p,inspectHost:async()=>{await writeFile(path.join(f.dir,serverName),JSON.stringify({...f.server,performanceReportsEnabled:true}));return idle();}}),/settings_review_changed/);assert.equal(JSON.parse(await readFile(path.join(f.dir,serverName))).performanceReportsEnabled,true);});
 test('client size and expanded output limits are enforced before committing a settings journal',async t=>{const f=await fixture(t);let long=path.resolve('A'.repeat(7000));f.client.serverCertificatePath=long;f.server.certificatePath=long;const extra=8190-Buffer.byteLength(JSON.stringify(f.client));long+='A'.repeat(extra);f.client.serverCertificatePath=long;f.server.certificatePath=long;await writeFile(path.join(f.dir,clientName),JSON.stringify(f.client));await writeFile(path.join(f.dir,serverName),JSON.stringify(f.server));await assert.rejects(previewAdminSettings(f.options),/invalid_settings_file/);assert.equal((await readdir(f.dir)).includes('.operations-change.json'),false);});
 test('finish recovery exposes the exact worker target and completes only the reviewed interrupted pair',async t=>{const f=await fixture(t),options={...f.options,profile:'worker',estimatePolicy:'naver_average_position_bid_v1',deviceBindingPolicy:'provider_echo',maxRefreshTargets:5},p=await previewAdminSettings(options);let checks=0;await assert.rejects(applyAdminSettings({...options,...p,acquireLease:async()=>({assertHeld(){if(++checks===6)throw Error('lost_writer');},async close(){}})}),/lost_writer/);assert.equal(JSON.parse(await readFile(path.join(f.dir,serverName))).executionWorkerEnabled,true);const r=await previewAdminSettingsRecovery({...options,recoveryAction:'finish'});assert.equal(r.target.features.executionWorkerEnabled,true);assert.equal(r.target.worker.deviceBindingPolicy,'provider_echo');await recoverAdminSettings({...options,...r});assert.equal(JSON.parse(await readFile(path.join(f.dir,clientName))).performanceCollectionEnabled,true);});
+
+const login={id:'kitsnode',email:'program-admin@example.invalid'};
+const loginSummary={id:login.id,emailSha256:createHash('sha256').update(login.email).digest('hex')};
+test('login mapping preview is private and reviewed OFF apply preserves administrator, credentials and certificates',async t=>{
+ const f=await fixture(t),before=await Promise.all([serverName,clientName,'server-secrets.clixml'].map(name=>readFile(path.join(f.dir,name)))),options={...f.options,profile:'off',administratorLogin:login};
+ const p=await previewAdminSettings(options);assert.deepEqual(p.administratorLoginSummary,loginSummary);assert.doesNotMatch(JSON.stringify(p),/program-admin@|password|PRIVATE/);
+ assert.deepEqual(await Promise.all([serverName,clientName,'server-secrets.clixml'].map(name=>readFile(path.join(f.dir,name)))),before);
+ await applyAdminSettings({...options,...p});const server=JSON.parse(await readFile(path.join(f.dir,serverName))),client=JSON.parse(await readFile(path.join(f.dir,clientName)));
+ assert.deepEqual(client.administratorLogin,login);assert.equal(server.administratorId,f.server.administratorId);assert.equal(client.trustedAdminActorId,f.client.trustedAdminActorId);assert.equal(server.publishableKey,f.server.publishableKey);assert.equal(server.certificatePath,f.server.certificatePath);assert.equal(client.serverCertificateSha256,f.client.serverCertificateSha256);assert.equal(server.executionWorkerEnabled,false);assert.equal(await readFile(path.join(f.dir,'server-secrets.clixml'),'utf8'),'PRIVATE-DO-NOT-READ');
+ const unchanged=await previewAdminSettings({...f.options,profile:'off'});assert.deepEqual(unchanged.administratorLoginSummary,loginSummary);
+});
+test('login mapping rejects partial, unknown or malformed identities before creating a journal',async t=>{
+ const f=await fixture(t);for(const value of [null,{},[],{id:'kitsnode'},{email:login.email},{...login,password:'private'},{...login,id:'a'},{...login,id:'bad name'},{...login,id:'a'.repeat(65)},{...login,email:'broken'},{...login,email:'a b@example.invalid'},{...login,email:'a'.repeat(245)+'@example.invalid'}])await assert.rejects(previewAdminSettings({...f.options,administratorLogin:value}),/invalid_administrator_login/);
+ assert.equal((await readdir(f.dir)).includes('.operations-change.json'),false);assert.equal((await previewAdminSettings(f.options)).administratorLoginSummary,null);
+});
+test('exact reviewed login mapping is bound to id, email, original bytes and idle recheck',async t=>{
+ const f=await fixture(t),options={...f.options,administratorLogin:login},p=await previewAdminSettings(options);
+ for(const administratorLogin of [{...login,id:'different-admin'},{...login,email:'different@example.invalid'}])await assert.rejects(applyAdminSettings({...options,...p,administratorLogin}),/settings_review_changed/);
+ await assert.rejects(applyAdminSettings({...options,...p,inspectHost:async()=>{await writeFile(path.join(f.dir,clientName),JSON.stringify({...f.client,administratorLogin:{...login,id:'external-admin'}}));return idle();}}),/settings_review_changed/);
+ assert.equal(JSON.parse(await readFile(path.join(f.dir,clientName))).administratorLogin.id,'external-admin');assert.equal((await readdir(f.dir)).includes('.operations-change.json'),false);
+});
+test('interrupted login pair recovery summaries identify finish and rollback targets without exposing email',async t=>{
+ for(const recoveryAction of ['finish','rollback']){
+  const f=await fixture(t),options={...f.options,administratorLogin:login},p=await previewAdminSettings(options);let checks=0;
+  await assert.rejects(applyAdminSettings({...options,...p,acquireLease:async()=>({assertHeld(){if(++checks===6)throw Error('lost_writer');},async close(){}})}),/lost_writer/);
+  const r=await previewAdminSettingsRecovery({...f.options,recoveryAction});assert.deepEqual(r.target.administratorLoginSummary,recoveryAction==='finish'?loginSummary:null);assert.doesNotMatch(JSON.stringify(r),/program-admin@/);
+  await recoverAdminSettings({...f.options,...r});assert.deepEqual(JSON.parse(await readFile(path.join(f.dir,clientName))).administratorLogin,recoveryAction==='finish'?login:undefined);
+ }
+});
+test('CLI login flags require a pair and return only a digest summary',async t=>{
+ const f=await fixture(t),run=args=>spawnSync(process.execPath,['scripts/manage-admin-settings.mjs','preview','--settings-directory',f.dir,'--profile','off',...args],{encoding:'utf8',windowsHide:true});
+ for(const args of [['--login-id','kitsnode'],['--login-email',login.email]]){const result=run(args);assert.equal(result.status,1);assert.deepEqual(JSON.parse(result.stdout),{ok:false,code:'invalid_arguments'});assert.doesNotMatch(result.stdout,/@example/);}
+ const result=run(['--login-id',login.id,'--login-email',login.email]);assert.equal(result.status,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout).administratorLoginSummary,loginSummary);assert.doesNotMatch(result.stdout,/program-admin@/);assert.equal(JSON.parse(await readFile(path.join(f.dir,clientName))).administratorLogin,undefined);
+});
+test('Windows wrapper forwards a login pair and rejects either missing field without mutation',{skip:process.platform!=='win32',timeout:15000},async t=>{
+ const f=await fixture(t),run=args=>spawnSync(pwsh,['-NoProfile','-NonInteractive','-File','scripts/manage-admin-settings-windows.ps1','-SettingsDirectory',f.dir,'-Profile','off',...args],{encoding:'utf8',windowsHide:true,timeout:10000});
+ for(const args of [['-AdministratorLoginId',login.id],['-AdministratorAuthEmail',login.email]]){const result=run(args);assert.equal(result.status,1);assert.equal(JSON.parse(result.stdout).ok,false);assert.doesNotMatch(result.stdout,/program-admin@/);}
+ const result=run(['-AdministratorLoginId',login.id,'-AdministratorAuthEmail',login.email]);assert.equal(result.status,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout).administratorLoginSummary,loginSummary);assert.doesNotMatch(result.stdout,/program-admin@/);assert.equal(JSON.parse(await readFile(path.join(f.dir,clientName))).administratorLogin,undefined);
+});

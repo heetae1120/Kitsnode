@@ -40,7 +40,7 @@ test('actual desktop report preview preserves unknown values and fences delayed 
   throw Error('Unexpected synthetic fixture channel');
  });
  const origin=`http://127.0.0.1:${server.address().port}`;await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());await page.goto(origin);
- const login=async()=>{await page.getByLabel('이메일',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('synthetic-only');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();};
+ const login=async()=>{await page.getByLabel('프로그램 아이디',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('프로그램 비밀번호',{exact:true}).fill('synthetic-only');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();};
  const selectProduct=async(account=accountA,product='nad-a')=>{if(await page.getByLabel('설정 광고계정').inputValue()!==account)await page.getByLabel('설정 광고계정').selectOption(account);await page.getByLabel('쇼핑 캠페인').selectOption('cmp-shopping');await page.getByLabel('쇼핑 광고그룹').selectOption('grp-shopping');await page.getByLabel('쇼핑 상품').selectOption(product);await page.getByRole('heading',{name:'성과 보고서',exact:true}).waitFor();};
  await login();await page.getByRole('button',{name:'자동입찰 설정',exact:true}).click();await selectProduct();
  const preview=page.locator('.performance-report-preview'),generate=()=>page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).click();

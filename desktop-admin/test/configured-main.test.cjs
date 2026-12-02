@@ -10,6 +10,16 @@ test('no explicit configuration retains shell without touching files, lease or n
  assert.equal(createConfiguredDesktopSession({app:{getPath(){throw Error('must not read')}},transport:()=>{throw Error('must not fetch')}}),null);
 });
 
+test('program login identity is an optional immutable main-only mapping with the same trusted administrator',t=>{
+ const administratorLogin={id:'kitsnode',email:'fixture@example.invalid'};
+ const parsed=validateConfig({...config,administratorLogin});administratorLogin.email='foreign@example.invalid';
+ assert.equal(parsed.administratorLogin.email,'fixture@example.invalid');assert.equal(Object.isFrozen(parsed.administratorLogin),true);
+ for(const mapping of [null,{},[],{id:'kitsnode',email:'fixture@example.invalid',password:'forbidden'},{id:'kitsnode@example.invalid',email:'fixture@example.invalid'},{id:'kitsnode',email:'not-an-email'}])assert.throws(()=>validateConfig({...config,administratorLogin:mapping}),/invalid_administrator_configuration/);
+ const f=fixture(t);fs.writeFileSync(f.configPath,JSON.stringify(parsed));let calls=0;
+ const session=createConfiguredDesktopSession({...f,transport:()=>{calls++;throw Error('unexpected transport')}});
+ assert.deepEqual(session.loginIdentity,parsed.administratorLogin);assert.equal(session.trustedAdminActorId,actorId);assert.equal(calls,0);session.journal.close();
+});
+
 test('configuration schema accepts public settings and rejects credentials, injected identity and unsafe origins',()=>{
  assert.deepEqual(validateConfig(config),config);
  for(const value of [true,false])assert.deepEqual(validateConfig({...config,performanceCollectionEnabled:value}),{...config,performanceCollectionEnabled:value});

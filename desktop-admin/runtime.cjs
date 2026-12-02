@@ -43,7 +43,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog}, {isol
   // The session preload always sends credential input on login. Never enable
   // it with a provider-only mode that cannot consume that input.
   if(isolatedSession&&typeof isolatedSession.providerFactory!=='function')throw Error('invalid_configuration');
-  const broker=isolatedSession?createCredentialBroker():null;
+  const broker=isolatedSession?createCredentialBroker({loginIdentity:isolatedSession.loginIdentity}):null;
   const provider=broker?isolatedSession.providerFactory({getCredentials:broker.consume}):null;
   const lifecycle=isolatedSession ? createSessionLifecycle({enabled:true,provider,now:isolatedSession.now,journal:isolatedSession.journal,confirmJournalRevoked:isolatedSession.confirmJournalRevoked}) : null;
   const renewalHost=lifecycle?createSessionRenewalHost({getSession:lifecycle.getSession,refreshSession:lifecycle.refresh,...(isolatedSession.now?{now:isolatedSession.now}:{}),...(isolatedSession.renewalTimers??{})}):null;

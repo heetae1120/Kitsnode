@@ -16,7 +16,7 @@ test('authenticated global host status polls read-only, remains independent of a
   throw Error('Unexpected fixture channel '+channel);
  });
  await page.goto('http://127.0.0.1:'+server.address().port);const card=page.getByRole('region',{name:'10분 실행 호스트 상태'});assert.equal(await card.count(),0);
- await page.getByLabel('이메일',{exact:true}).fill('synthetic@example.invalid');await page.getByLabel('비밀번호',{exact:true}).fill('synthetic-password');await page.getByRole('button',{name:'로그인',exact:true}).click();await card.getByRole('status').getByText('비활성',{exact:true}).waitFor();await page.getByText('이용 가능한 위임 광고계정이 없습니다.',{exact:true}).waitFor();
+ await page.getByLabel('프로그램 아이디',{exact:true}).fill('synthetic@example.invalid');await page.getByLabel('프로그램 비밀번호',{exact:true}).fill('synthetic-password');await page.getByRole('button',{name:'로그인',exact:true}).click();await card.getByRole('status').getByText('비활성',{exact:true}).waitFor();await page.getByText('이용 가능한 위임 광고계정이 없습니다.',{exact:true}).waitFor();
  state={enabled:true,state:'running'};await card.getByRole('button',{name:'호스트 상태 다시 확인'}).click();await card.getByRole('status').getByText('동작 중',{exact:true}).waitFor();await card.getByText('동작 중 표시는 개별 입찰의 성공을 의미하지 않습니다.',{exact:false}).waitFor();
  state={enabled:true,state:'attention'};await page.evaluate(()=>window.__hostTick());await card.getByRole('status').getByText('확인 필요',{exact:true}).waitFor();
  mode='unavailable';await card.getByRole('button',{name:'호스트 상태 다시 확인'}).click();await card.getByText('상태를 확인하지 못했습니다.',{exact:true}).waitFor();mode='ready';

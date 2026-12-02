@@ -12,6 +12,14 @@ function config() {
   const clientSettings = { serverOrigin: serverSettings.publicOrigin, requestOrigin: serverSettings.requestOrigin, supabaseOrigin: 'https://test-project.supabase.co', trustedProjectRef: serverSettings.projectRef, publishableKey: serverSettings.publishableKey, trustedAdminActorId: serverSettings.administratorId, serverCertificatePath: serverSettings.certificatePath, serverCertificateSha256: 'a'.repeat(64) };
   return { serverSettings, clientSettings };
 }
+
+test('program login aliases are validated without exposing the internal Auth email in a report',()=>{
+ const value=config();value.clientSettings.administratorLogin={id:'kitsnode',email:'private-auth@example.invalid'};
+ const result=createAdminOperationsPlan(value);assert.equal(result.ok,true);assert.ok(Object.values(result.features).every(x=>x===false));assert.doesNotMatch(JSON.stringify(result),/private-auth@example/);
+ for(const mapping of [null,{},[],{id:'kitsnode',email:'invalid'},{id:'kitsnode',email:'private-auth@example.invalid',password:'forbidden'},{id:'kit s',email:'private-auth@example.invalid'}]){
+  value.clientSettings.administratorLogin=mapping;assert.equal(createAdminOperationsPlan(value).ok,false);
+ }
+});
 async function files(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'kitsnode-ops-plan-'));
   t.after(async () => { assert.match(path.basename(root), /^kitsnode-ops-plan-/); await rm(root, { recursive: true, force: true }); });
