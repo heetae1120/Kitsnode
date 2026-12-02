@@ -22,7 +22,7 @@ async function createReportDemoServer({port=49157,bundle}={}){
    const url=new URL(req.url,origin);
    if(url.origin!==origin)return reply(403,'localhost only');
    if(url.pathname==='/report.html'){
-    const keys=['scenario','csv','since','until','reportId'];if([...url.searchParams.keys()].length!==keys.length||!keys.every(key=>url.searchParams.getAll(key).length===1))return reply(400,'invalid synthetic report');
+    const keys=['scenario','csv','hourlyScenario','hourlyCsv','since','until','reportId'];if([...url.searchParams.keys()].length!==keys.length||!keys.every(key=>url.searchParams.getAll(key).length===1))return reply(400,'invalid synthetic report');
     const preview=await fixtures.makeSyntheticPreview({...Object.fromEntries(url.searchParams),hash});if(preview.reportId!==url.searchParams.get('reportId'))return reply(400,'stale synthetic report');
     const rendered=renderAutobidPerformanceReportHtml(preview.report),banner=`<aside style="padding:16px;background:#fff0b3;border:3px solid #ad7800;font-weight:bold" role="note">${watermark}<p>보고서 안의 공급자 표기는 실제 화면 양식을 재사용한 것이며 모든 수치는 로컬 합성값입니다.</p></aside>`;
     return reply(200,rendered.replace(/<body([^>]*)>/,'<body$1>'+banner).replace('<title>','<title>가상 데이터 · '),'text/html;charset=utf-8',{'content-disposition':'attachment; filename="KITSNODE-synthetic-report.html"','content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'"});

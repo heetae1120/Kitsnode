@@ -10,7 +10,8 @@ function createNativePerformanceReportExport({enabled=false,dialog,ownerWindow,f
  if(enabled!==true)return async()=>unavailable();
  if(typeof dialog?.showSaveDialog!=='function'||!ownerWindow||!['lstat','open','rename','unlink'].every(key=>typeof files?.[key]==='function'))throw Error('invalid_configuration');
  return async({html,reportId,authorize}={})=>{
-  if(typeof html!=='string'||Buffer.byteLength(html)>131072||typeof reportId!=='string'||!/^[a-f0-9]{64}$/.test(reportId)||typeof authorize!=='function')return unavailable();
+  // Seven days of hourly charts/statistics fit a bounded 192 KiB artifact.
+  if(typeof html!=='string'||Buffer.byteLength(html)>196608||typeof reportId!=='string'||!/^[a-f0-9]{64}$/.test(reportId)||typeof authorize!=='function')return unavailable();
   let temporary,handle;
   try{
    if(ownerWindow.isDestroyed?.())return unavailable();

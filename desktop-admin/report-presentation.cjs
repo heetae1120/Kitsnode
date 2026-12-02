@@ -45,7 +45,7 @@ function chart(rows,{title,unitLabel,series,description}){
  const width=900,height=310,left=88,right=28,top=28,bottom=216,plotWidth=width-left-right,plotHeight=bottom-top;
  const values=rows.flatMap(row=>series.map(item=>observedValue(row,item.key))).filter(x=>x!==null);
  const rawMax=values.length?Math.max(...values):0,max=rawMax>0?rawMax:1,step=plotWidth/rows.length,barWidth=Math.min(30,step/(series.length+1));
- const lines=Array.from({length:5},(_,i)=>{const y=bottom-i*plotHeight/4;return `<line x1="${left}" y1="${y}" x2="${width-right}" y2="${y}" stroke="#e0e6ee"/><text x="${left-12}" y="${y+4}" text-anchor="end" fill="#50627b" font-size="12">${escape(format(max*i/4))}</text>`;}).join('');
+ const lines=Array.from({length:5},(_,i)=>{const y=bottom-i*plotHeight/4;return `<line x1="${left}" y1="${y}" x2="${width-right}" y2="${y}" stroke="#e0e6ee"/><text x="${left-12}" y="${y+4}" text-anchor="end" fill="#50627b" font-size="12">${escape(compactNumber(max*i/4))}</text>`;}).join('');
  const bars=rows.map((row,index)=>{
   const center=left+step*(index+0.5),start=center-series.length*barWidth/2;
   const marks=series.map((item,i)=>{
@@ -59,9 +59,66 @@ function chart(rows,{title,unitLabel,series,description}){
  const legend=series.map((item,i)=>`<g transform="translate(${left+i*280} ${bottom+49})"><rect width="12" height="12" rx="2" fill="${item.color}"/><text x="19" y="11" fill="#344761" font-size="12">${escape(item.label)}</text></g>`).join('');
  return `<figure class="advertiser-report-chart" style="margin:20px 0;padding:18px;border:1px solid #dce3ec;border-radius:12px;break-inside:avoid"><figcaption class="report-chart-title" style="font-weight:700;margin-bottom:10px">${escape(title)}</figcaption><p class="report-chart-description" style="font-size:12px;color:#53647a;margin:0 0 10px">${escape(description)} · 세로축: ${escape(unitLabel)}</p><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(title+'. '+description+'. 미확인은 0이 아닙니다.')}" viewBox="0 0 ${width} ${height}" style="width:100%;height:auto;display:block;font-family:system-ui,sans-serif"><title>${escape(title)}</title><desc>${escape(description)}. 원본값이 없는 날은 막대를 그리지 않고 미확인으로 표시합니다.</desc>${lines}<text x="${left}" y="16" fill="#50627b" font-size="12">${escape(unitLabel)}</text>${bars}${legend}<text x="${left}" y="${height-20}" fill="#67788c" font-size="12">미확인은 0이 아닙니다. 확인된 0은 숫자 0으로 표시합니다.</text></svg></figure>`;
 }
+const metricDefinitions=[
+ {key:'impressions',label:'노출수',unit:'회',definition:'광고가 노출된 횟수'},
+ {key:'clicks',label:'클릭수',unit:'회',definition:'광고를 클릭한 횟수'},
+ {key:'cost',label:'광고비',unit:'원',definition:'VAT 포함 공급자 응답 광고비'},
+ {key:'conversions',label:'전체 전환 수',unit:'건',definition:'구매 외 행동을 포함할 수 있는 전체 전환 횟수'},
+ {key:'conversionRevenue',label:'전체 전환 매출',unit:'원',definition:'전체 전환에 연결된 매출이며 구매 매출·순이익과 다름'},
+ {key:'ctr',label:'클릭률 (CTR)',unit:'%',definition:'클릭수 ÷ 노출수 × 100',numerator:'clicks',denominator:'impressions',multiplier:100},
+ {key:'cpc',label:'평균 클릭당 비용 (CPC)',unit:'원',definition:'광고비 ÷ 클릭수',numerator:'cost',denominator:'clicks'},
+ {key:'cvr',label:'전체 전환율 (CVR)',unit:'%',definition:'전체 전환 수 ÷ 클릭수 × 100',numerator:'conversions',denominator:'clicks',multiplier:100},
+ {key:'cpa',label:'전체 전환당 비용 (CPA)',unit:'원',definition:'광고비 ÷ 전체 전환 수',numerator:'cost',denominator:'conversions'},
+ {key:'roas',label:'전체 전환 ROAS',unit:'%',definition:'전체 전환 매출 ÷ 광고비 × 100',numerator:'conversionRevenue',denominator:'cost',multiplier:100}
+];
+const safeSum=values=>values.length?numeric(values.reduce((sum,value)=>sum+value,0)):null;
+function metricValue(row,metric){return row.status!=='observed'?null:metric.numerator?ratio(numeric(row[metric.numerator]),numeric(row[metric.denominator]),metric.multiplier??1):numeric(row[metric.key]);}
+function insightsForRows(rows,definitions,labelFor,grain){
+ return definitions.map(metric=>{
+  const values=rows.map(row=>({row,value:metricValue(row,metric)})).filter(item=>item.value!==null);
+  const pairs=rows.filter(row=>row.status==='observed'&&metric.numerator&&validNumber(row[metric.numerator])&&validNumber(row[metric.denominator]));
+  const min=values.length?Math.min(...values.map(item=>item.value)):null,max=values.length?Math.max(...values.map(item=>item.value)):null;
+  const mean=values.length?numeric(values.reduce((sum,item)=>sum+item.value/values.length,0)):null;
+  const aggregate=metric.numerator?ratio(safeSum(pairs.map(row=>row[metric.numerator])),safeSum(pairs.map(row=>row[metric.denominator])),metric.multiplier??1):safeSum(values.map(item=>item.value));
+  const minDates=values.filter(item=>item.value===min).map(item=>labelFor(item.row)),maxDates=values.filter(item=>item.value===max).map(item=>labelFor(item.row));
+  const dateSummary=dates=>dates[0]+(dates.length>1?` 외 ${dates.length-1}개`:'');
+  const finding=values.length?`최저 ${unit(min,metric.unit)}(${dateSummary(minDates)}), 최고 ${unit(max,metric.unit)}(${dateSummary(maxDates)}), 단순평균 ${unit(mean,metric.unit)}입니다.`:'유효한 값이 없어 최저·최고·평균을 비교할 수 없습니다.';
+  const basis=metric.numerator?`기간 합산비율 ${unit(aggregate,metric.unit)}는 기초 분자·분모가 모두 확인된 ${pairs.length}${grain}의 합계로 계산합니다. 날짜별 비율의 단순평균과 기준이 다르며 분모가 0이면 확인 불가입니다.`:`관측 합계 ${unit(aggregate,metric.unit)}는 유효 자료의 합계이며 누락이 있으면 전체 기간 합계가 아닙니다.`;
+  const explanation=`${metric.definition}. ${finding} 유효 ${values.length}/${rows.length}${grain}이며 0은 포함하고 결측은 제외합니다. ${basis}`;
+  return {key:metric.key,label:metric.label,unit:metric.unit,min,max,mean,validCount:values.length,expectedCount:rows.length,aggregate,explanation,minDates,maxDates};
+ });
+}
+function buildMetricInsights(daily){return insightsForRows(rowsOf(daily),metricDefinitions,row=>row.date,'일');}
+function insightsTable(insights,grain='일',tableClass='report-metric-insights'){
+ const dates=values=>values.length?values.slice(0,3).join(', ')+(values.length>3?` 외 ${values.length-3}개`:''):'유효 자료 없음';
+ return `<div class="report-table-wrap"><table class="${tableClass}"><thead><tr><th>지표 · 단위</th><th>최저</th><th>최고</th><th>단순평균</th><th>유효 표본</th><th>관측 합계 / 기간 합산비율</th></tr></thead><tbody>${insights.map(item=>`<tr><th scope="row">${escape(item.label)} (${escape(item.unit)})</th><td>${format(item.min)}<small title="${escape(item.minDates.join(', '))}">${escape(dates(item.minDates))}</small></td><td>${format(item.max)}<small title="${escape(item.maxDates.join(', '))}">${escape(dates(item.maxDates))}</small></td><td>${format(item.mean)}</td><td>${item.validCount}/${item.expectedCount}${grain}</td><td>${format(item.aggregate)}</td></tr>`).join('')}</tbody></table></div><details class="report-metric-definitions"><summary>지표 정의·실적 해석·계산 기준</summary><ul>${insights.map(item=>`<li><strong>${escape(item.label)}</strong> — ${escape(item.explanation)}</li>`).join('')}</ul></details>`;
+}
+function renderMetricInsights(daily){return `<section class="report-insights"><h3>일별 지표의 최저·최고·평균</h3><p>단순평균은 유효한 날짜별 값을 같은 비중으로 평균합니다. 기간 합산비율은 원자료의 분자·분모 합계로 다시 계산합니다. 결측은 0으로 넣지 않습니다.</p>${insightsTable(buildMetricInsights(daily))}</section>`;}
+const compactNumber=x=>x>=1000000000000?(x/1000000000000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'조':x>=100000000?(x/100000000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'억':x>=10000?(x/10000).toLocaleString('ko-KR',{maximumFractionDigits:1})+'만':format(x);
+function lineChart(points,{title,unitLabel,color='#8354bf',compact=false}){
+ const width=720,height=compact?164:210,left=70,right=18,top=22,bottom=compact?112:150,plotWidth=width-left-right,plotHeight=bottom-top;
+ const known=points.map(point=>point.value).filter(value=>value!==null),peak=known.length?Math.max(...known):0,max=peak>0?peak:1;
+ const x=i=>left+(points.length===1?plotWidth/2:i*plotWidth/(points.length-1)),y=value=>bottom-value/max*plotHeight;
+ const grid=[0,.5,1].map(part=>`<path d="M${left} ${y(part*max).toFixed(1)}H${width-right}" stroke="#dfe6ee"/><text x="${left-8}" y="${(y(part*max)+4).toFixed(1)}" text-anchor="end" font-size="10" fill="#586c85">${escape(compactNumber(part*max))}</text>`).join('');
+ const segments=[];let segment=[];for(let i=0;i<points.length;i++){if(points[i].value===null){if(segment.length)segments.push(segment);segment=[];}else segment.push(i);}if(segment.length)segments.push(segment);
+ const paths=segments.filter(indices=>indices.length>1).map(indices=>`<path data-segment="${indices.join(',')}" d="${indices.map((index,i)=>(i?'L':'M')+x(index).toFixed(1)+' '+y(points[index].value).toFixed(1)).join('')}" fill="none" stroke="${color}" stroke-width="2"/>`).join('');
+ const dots=points.map((point,i)=>point.value===null?'':`<circle${compact?'':` data-i="${i}"`} cx="${x(i).toFixed(1)}" cy="${y(point.value).toFixed(1)}" r="2.7" fill="${color}"/>`).join('');
+ const labels=points.map((point,i)=>!compact||i%6===0||i===points.length-1?`<text x="${x(i).toFixed(1)}" y="${bottom+18}" text-anchor="middle" font-size="10" fill="#586c85">${escape(point.label)}</text>`:'').join('');
+ const missing=points.length-known.length;
+ return `<figure class="advertiser-report-chart report-line-chart${compact?' report-hourly-chart':''}"><figcaption class="report-chart-title">${escape(title)} · ${escape(unitLabel)}</figcaption><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escape(title)}. 단위 ${escape(unitLabel)}. 유효 ${known.length}/${points.length}, 결측 구간은 연결하지 않습니다." viewBox="0 0 ${width} ${height}" style="width:100%;height:auto"><g>${grid}${paths}${dots}${labels}<text x="${left}" y="14" font-size="10" fill="#586c85">${escape(unitLabel)}</text><text x="${left}" y="${height-9}" font-size="10" fill="#586c85">${known.length}/${points.length} 유효${missing?' · 미확인 '+missing+'구간 (선 끊김)':''}${!known.length?' · 자료 없음은 0이 아닙니다.':''}</text></g></svg></figure>`;
+}
 function renderDailyCharts(daily){
  const rows=rowsOf(daily);
  return chart(rows,{title:'일별 광고비와 전체 전환 매출',unitLabel:'원',description:'두 지표는 동일한 원화 축을 사용합니다. 전체 전환 매출은 구매 이외 전환을 포함할 수 있습니다.',series:[{key:'cost',label:'광고비 · VAT 포함',color:'#295dd5'},{key:'conversionRevenue',label:'전체 전환 매출',color:'#168b79'}]})+
-  chart(rows,{title:'일별 클릭률 (CTR)',unitLabel:'%',description:'광고비 그래프와 구분한 별도의 비율 축입니다.',series:[{key:'ctr',label:'CTR · 클릭수 ÷ 노출수',color:'#8354bf'}]});
+ `<p class="report-chart-description">아래 선그래프는 별도의 비율 축 또는 횟수 축을 각각 사용합니다. 서로 다른 단위·규모를 섞지 않습니다. 미확인 구간의 선은 끊어 표시합니다.</p>`+['roas','ctr','cvr','impressions','clicks'].map(key=>{const metric=metricDefinitions.find(item=>item.key===key);return lineChart(rows.map(row=>({label:row.date.slice(5),value:metricValue(row,metric)})),{title:'일별 '+metric.label,unitLabel:metric.unit,color:key==='roas'?'#168b79':key==='impressions'?'#295dd5':key==='clicks'?'#ae6a11':'#8354bf'});}).join('');
 }
-module.exports={buildReportPresentation,renderDailyCharts};
+function renderHourlyDay(slots,date){
+ if(!Array.isArray(slots)||slots.length>168||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw Error('invalid_report_presentation');
+ const selected=new Map();for(const slot of slots){if(slot?.date!==date)continue;if(!Number.isInteger(slot.hour)||slot.hour<0||slot.hour>23||typeof slot.observed!=='boolean'||selected.has(slot.hour))throw Error('invalid_report_presentation');selected.set(slot.hour,slot);}
+ const rows=Array.from({length:24},(_,hour)=>{const slot=selected.get(hour);return {date,hour,status:slot?.observed?'observed':'no_data',cost:slot?.observed?numeric(slot.cost):null,purchaseRevenue:slot?.observed?numeric(slot.purchaseRevenue):null};});
+ const definitions=[{key:'cost',label:'광고비',unit:'원',definition:'해당 시간의 VAT 포함 광고비'},{key:'purchaseRevenue',label:'구매 전환 매출',unit:'원',definition:'명시적 구매 전환 필드로 확인된 매출'},{key:'roas',label:'구매 ROAS',unit:'%',definition:'구매 전환 매출 ÷ 광고비 × 100',numerator:'purchaseRevenue',denominator:'cost',multiplier:100}];
+ const insights=insightsForRows(rows,definitions,row=>String(row.hour).padStart(2,'0')+'시','시간');
+ const charts=definitions.map(metric=>lineChart(rows.map(row=>({label:String(row.hour),value:metricValue(row,metric)})),{title:metric.label,unitLabel:metric.unit,color:metric.key==='cost'?'#295dd5':'#168b79',compact:true})).join('');
+ return `<section class="report-hourly-day"><h4>${escape(date)} · 시간별 지표</h4><p>유효한 시간만 비교하며 미수집 시간은 0이 아닙니다. 전체 전환과 구매 전환 매출은 구분합니다.</p>${charts}${insightsTable(insights,'시간','hourly-statistics')}<div class="report-table-wrap"><table class="hourly-observations"><caption>${escape(date)} · 24시간 원본</caption><thead><tr><th>시간</th><th>관측</th><th>광고비(원)</th><th>구매 매출(원)</th><th>구매 ROAS(%)</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${String(row.hour).padStart(2,'0')}시</td><td>${row.status==='observed'?'있음':'미확인'}</td><td>${format(row.cost)}</td><td>${format(row.purchaseRevenue)}</td><td>${format(ratio(row.purchaseRevenue,row.cost,100))}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
+module.exports={buildReportPresentation,renderDailyCharts,buildMetricInsights,renderMetricInsights,renderHourlyDay};

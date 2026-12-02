@@ -3,6 +3,15 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {createNativePerformanceReportExport}=require('../performance-report-export.cjs');
 async function temporary(t){const directory=await fs.mkdtemp(path.join(os.tmpdir(),'kits-report-export-'));t.after(async()=>{assert.equal(path.dirname(directory),os.tmpdir());assert.match(path.basename(directory),/^kits-report-export-/);await fs.rm(directory,{recursive:true,force:true,maxRetries:3,retryDelay:100});});return directory;}
 const reportId='a'.repeat(64),html='<!doctype html><html><body>synthetic report only</body></html>';
+
+test('expanded seven-day reports retain a strict 192 KiB UTF-8 export bound',async t=>{
+ const directory=await temporary(t),destination=path.join(directory,'large-report.html');let dialogs=0;
+ const save=createNativePerformanceReportExport({enabled:true,ownerWindow:{},dialog:{showSaveDialog:async()=>{dialogs++;return {canceled:false,filePath:destination};}}});
+ const bounded='가'.repeat(65536);assert.equal(Buffer.byteLength(bounded),196608);
+ assert.deepEqual(await save({html:bounded,reportId,authorize:async()=>true}),{status:'saved'});
+ assert.equal(await fs.readFile(destination,'utf8'),bounded);
+ assert.deepEqual(await save({html:bounded+'가',reportId,authorize:async()=>true}),{status:'unavailable'});assert.equal(dialogs,1);
+});
 test('native export uses only the explicit dialog path and authorizes after dialog and before final replacement',async t=>{
  const directory=await temporary(t),destination=path.join(directory,'report.html'),events=[];
  const save=createNativePerformanceReportExport({enabled:true,ownerWindow:{isDestroyed:()=>false},dialog:{async showSaveDialog(_owner,options){events.push('dialog');assert.equal(options.defaultPath,`Kitsnode-performance-${reportId.slice(0,12)}.html`);return {canceled:false,filePath:destination};}}});

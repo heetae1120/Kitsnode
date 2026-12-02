@@ -2,3 +2,8 @@ export type DailyReportRow={date:string;status:'observed'|'no_data'|'unavailable
 export type DailyReportPresentationInput={grain:'day';conversionScope:'all_conversions';rows:DailyReportRow[]};
 export function buildReportPresentation(daily:DailyReportPresentationInput):{summary:string[];feedback:string[];limitations:string[]};
 export function renderDailyCharts(daily:DailyReportPresentationInput):string;
+export type MetricInsight={key:string;label:string;unit:string;min:number|null;max:number|null;mean:number|null;validCount:number;expectedCount:number;aggregate:number|null;explanation:string;minDates:string[];maxDates:string[]};
+export function buildMetricInsights(daily:DailyReportPresentationInput):MetricInsight[];
+export function renderMetricInsights(daily:DailyReportPresentationInput):string;
+export type HourlyReportSlot={date:string;hour:number;observed:boolean;cost:number|null;purchaseRevenue:number|null;roas?:number|null};
+export function renderHourlyDay(slots:HourlyReportSlot[],date:string):string;

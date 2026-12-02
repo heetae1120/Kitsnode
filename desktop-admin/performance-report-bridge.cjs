@@ -51,7 +51,8 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
    const session={actorId:current.actorId,sessionId:current.sessionId,token:current.token,expiresAtMs:current.expiresAtMs};recognize(session);if(ticket!==epoch||generation!==serial)return unavailable();
    const data=await request(session,'/api/admin/performance-report',{action:'generate',...input,format:'html'},262144),after=await getSession();
    if(!senderOK(event)||ticket!==epoch||generation!==serial||!validSession(after,currentTime())||!sameSession(after,session))return unavailable();
-   if(!exact(data,['ok','status','report','html'])||data.ok!==true||!['partial','observed','no_data'].includes(data.status)||typeof data.html!=='string'||Buffer.byteLength(data.html)>131072||!validatePerformanceReport(data.report,input,data.status))return unavailable();
+   // The total JSON response remains capped at 256 KiB; HTML at 192 KiB.
+   if(!exact(data,['ok','status','report','html'])||data.ok!==true||!['partial','observed','no_data'].includes(data.status)||typeof data.html!=='string'||Buffer.byteLength(data.html)>196608||!validatePerformanceReport(data.report,input,data.status))return unavailable();
    const time=currentTime();if(time===null||data.report.generatedAtMs>time+60000||data.report.generatedAtMs<time-120000)return unavailable();
    const html=renderPerformanceReportHtml(data.report);if(data.html!==html)return unavailable();
    proof={epoch:ticket,serial:generation,actorId:session.actorId,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs,tokenDigest:tokenDigest(session.token),reportId:data.report.id,connectionId:input.connectionId,productId:input.productId,bindingFingerprint:data.report.scope.bindingFingerprint,html};
