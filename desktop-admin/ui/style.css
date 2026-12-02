@@ -12,3 +12,6 @@
 
 main:is([data-workspace-view=analysis],[data-workspace-view=reports]) .product-settings-only,
 main:is([data-workspace-view=analysis],[data-workspace-view=reports]) .product-selection-heading+p{display:none}
+
+.client-report-cover{padding:28px;margin:12px 0 24px;background:#102c4d;color:#fff;border-radius:10px}.client-report-cover h2{color:inherit;font-size:28px;margin:12px 0}.client-report-cover p{color:inherit;margin:8px 0}.client-report-cover p:first-child{font-size:12px;letter-spacing:.12em;color:#b8d4f4}.client-report-summary,.client-report-feedback{margin:20px 0;padding:20px;background:#f2f6fc;border:1px solid #dce6f3;border-radius:10px}.client-report-summary p{line-height:1.8}.client-report-charts{margin:24px 0}.client-report-charts svg{display:block;width:100%;height:auto}.client-report-charts figure{margin:20px 0}.client-report-feedback h4:first-child{margin-top:0}[data-performance-view=analysis] .performance-report-preview>h4{margin-top:24px}[data-performance-view=report] .performance-report-table{max-height:none}
+.client-report-charts .advertiser-report-chart{padding:18px;border:1px solid #dce3ec;border-radius:12px;break-inside:avoid}.client-report-charts figcaption{font-weight:700;margin-bottom:10px}.client-report-charts figure>p{font-size:12px;color:#53647a}.client-report-charts figure>div{font-size:12px;margin-bottom:8px}

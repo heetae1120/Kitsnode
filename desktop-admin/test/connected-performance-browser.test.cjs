@@ -57,6 +57,22 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  await page.getByLabel('보고서 시작일').fill('2025-12-02');await page.getByLabel('보고서 종료일').fill('2025-12-02');assert.equal(await page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).isDisabled(),true);
  await page.getByLabel('보고서 시작일').fill('2025-12-03');await page.getByLabel('보고서 종료일').fill('2025-12-03');historyMissing=true;await generate();await preview.waitFor();assert.equal(await preview.locator('tbody tr').first().locator('td').nth(3).innerText(),'확인 불가');await preview.getByText('날짜별 수집 상태',{exact:true}).click();await preview.getByText('2025-12-03 · 저장된 자료 없음',{exact:true}).waitFor();historyMissing=false;
  dailyExample=true;historyMissing=true;await page.getByLabel('보고서 시작일').fill('2026-11-17');await page.getByLabel('보고서 종료일').fill('2026-11-19');await generate();await preview.waitFor();const dailyPanel=preview.getByRole('region',{name:'일별 광고 분석'});await dailyPanel.getByRole('heading',{name:'일별 광고 분석 · 선택 상품'}).waitFor();assert.equal(await dailyPanel.locator('tbody tr').count(),3);assert.equal(await dailyPanel.locator('tbody tr').nth(1).locator('td').nth(4).innerText(),'5,000');assert.match(await dailyPanel.innerText(),/기간 합계 확인 불가/);assert.doesNotMatch(await dailyPanel.innerText(),/확인 불가[원%]/);assert.match(await dailyPanel.innerText(),/전체 전환/);assert.equal(await preview.locator('details').first().getAttribute('open'),null);await page.screenshot({path:path.join(root,'dist','verified','historical-daily-performance.png'),fullPage:true});dailyExample=false;historyMissing=false;
+ // The same validated data has distinct analysis and client-report presentations.
+ const callsBeforeViewSwitch=calls.generate.length;
+ await page.getByRole('button',{name:'광고 분석',exact:true}).click();
+ await page.getByRole('heading',{name:'광고 지표',exact:true}).waitFor();
+ assert.equal(await preview.getByRole('region',{name:'운영 피드백',exact:true}).count(),0);
+ assert.equal(await preview.getByRole('region',{name:'광고 성과 그래프',exact:true}).count(),0);
+ assert.equal(await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).count(),0);
+ assert.equal(await dailyPanel.locator('tbody tr').count(),3);
+ await page.getByRole('button',{name:'보고서',exact:true}).click();
+ await preview.getByRole('heading',{name:'광고 성과 보고서',exact:true}).waitFor();
+ await preview.getByRole('region',{name:'성과 요약',exact:true}).waitFor();
+ await preview.getByRole('region',{name:'운영 피드백',exact:true}).waitFor();
+ assert.equal(await preview.locator('svg').count()>=2,true);
+ assert.equal(calls.generate.length,callsBeforeViewSwitch);
+ assert.equal(await page.getByLabel('보고서 시작일').inputValue(),'2026-11-17');
+ await page.screenshot({path:path.join(root,'dist','verified','client-report-presentation.png'),fullPage:true});
  // A failed generation is retryable after editing the period; no busy/key state sticks.
  generateFailure='rate_limited';await page.getByLabel('보고서 시작일').fill('2026-11-18');await page.getByLabel('보고서 종료일').fill('2026-11-18');await generate();await page.getByText('네이버 조회 요청이 많습니다. 잠시 후 다시 분석해 주세요.',{exact:true}).waitFor();assert.equal(await preview.count(),0);
  generateFailure=null;await page.getByLabel('보고서 종료일').fill('2026-11-19');await generate();await preview.waitFor();assert.equal(calls.generate.at(-1).until,'2026-11-19');
