@@ -88,6 +88,8 @@
 - [미확정 사건의 읽기 전용 검토](docs/autobid-uncertain-attempt-review.md)
 - [중단된 Windows 설치·실행 잠금의 검토 복구](docs/autobid-windows-install-lock-recovery.md)
 - [실제 Windows 설치·업데이트·권한 검증 기록](docs/autobid-windows-operations-verification.md)
+
+재부팅 검증 준비: 사용자 지시에 따라 설치 버전 로그인 작업을 일시 활성화했다. 광고 기능 7개는 OFF이며 유니킴 테스트·입찰은 보류한다. 새 로그인 60초 후 주 작업의 호출 상태를 기록하고 비활성화·검증 인스턴스 정리·관찰 작업 삭제를 수행하는 일회용 검증 작업을 준비했다. 현재는 실제 재부팅 결과를 기다리는 단계이며 상세 기록은 Windows 검증 문서를 따른다.
 - [위임 계정 조회](docs/autobid-delegated-api.md)
 - [영속 실행·승인·대조 계약](docs/autobid-server-runtime-contract.md)
 
