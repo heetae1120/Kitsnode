@@ -83,6 +83,8 @@
 - [로컬 운영 설정 읽기 전용 점검](docs/autobid-admin-operations-plan.md)
 - [운영 기능 설정의 검토·적용·복구](docs/autobid-operational-settings.md)
 - [전체 입찰 게이트의 검토·중지](docs/autobid-execution-gate.md)
+- [설치된 버전의 Windows 로그인 자동 시작](docs/autobid-installed-autostart.md)
+- [운영 전 검토 순서](docs/autobid-operational-runbook.md)
 - [위임 계정 조회](docs/autobid-delegated-api.md)
 - [영속 실행·승인·대조 계약](docs/autobid-server-runtime-contract.md)
 
@@ -91,6 +93,8 @@
 Windows 배포·설치·업데이트·롤백, 설치된 앱 감독기와 로컬 운영 설정 보고서를 추가했다. 배포 목록 933개 파일과 운영 의존성 23개, SQL 15개 원본 바이트 보존을 확인했다. 빌더 단위 시험 5개도 통과했으며 배포 Node의 비활성 서버 종료, PowerShell 모듈·C# 컴파일, 비연결 Electron 화면·메뉴 전환·종료를 확인했다. 합성 Windows 프로세스로 초기 실패 차단·최대 3회 재시작·앱 종료와 감독기 강제 종료 시 자식 정리를 검증했고, 배포 PowerShell에서도 잠금 전달과 자식 정리를 확인했다. `npm.cmd run test:autobid:release`, `npm.cmd run autobid:operations:plan`으로 각각 재현한다. 실제 로컬 공개 설정 보고서는 14개 항목 통과·기능 7개 모두 OFF로 확인했으며 DB·Auth·광고 상태는 이 보고서의 미검증 항목이다. 실제 운영 설치·자동 시작 활성화·유니킴 시험은 수행하지 않았다.
 
 후속 순차 개발 1단계: 공개 기능 설정의 프로필별 미리보기·120초 검토·두 파일 적용·중단 복구, 전체 DB 입찰 게이트의 별도 미리보기·검토·Enable/Disable 도구를 추가했다. 설정 변경과 모든 공식 시작 경로는 Windows 공유 읽기/쓰기 핸들과 미확정 변경 원장으로 서로 차단한다. 전체 게이트 Enable은 모든 규칙 중지·미확정 시도 없음·기존 영수증과 별도 역할 정상 조건을 요구하고, Disable은 별도 소유자 연결로 장애 중에도 가능하다. 규칙·승인·예산 중지·미확정 기록은 자동 해제하지 않는다. 신규 설정 시험 10개, 게이트/Windows 시험 8개, 일회용 PostgreSQL 시험 7개와 기존 설치 감독기 시험 9개가 통과했다. 실제 공개 설정은 OFF 미리보기만 수행했으며 실제 DB 게이트·프로그램·네이버 활성화는 하지 않았다. 다음 단계는 설치 버전 자동 시작, 미확정 요청의 안전한 처리 보완, Windows 운영 검증이다.
+
+후속 2단계: 설치된 릴리스용 로그인 자동 시작(v2)을 추가했다. 현재 포인터·릴리스 전체·공개 설정·공개 인증서·사용자 SID의 검토 해시를 고정하고 기본 비활성으로만 등록한다. 부팅 런처는 다른 코드 로드 전에 해시·파일 읽기 잠금을 검증하고 로컬 TLS/DB CA의 현재 유효기간도 확인한다. 관리 중에는 포인터·파일 잠금을 유지해 업데이트와의 전환 경합을 차단한다. 손상·누락된 이전 런타임의 Disable/Remove는 저장된 정의를 PowerShell에서 재구성해 처리한다. 기존 개발용 작업과 동일한 사용자별 이름으로 공존을 차단하며 실제 작업 전환·등록은 4단계 설치 검증에서 진행한다. 신규 Windows/실제 Task Scheduler 비활성 시험 10개가 통과했다. 전체 오프라인 시험은 고정 사용자 OS 자원의 경합을 피하도록 파일 단위 순차 실행한다.
 
 전용 실행 통합은 `npm.cmd run test:autobid:execution-worker`, 예산 날짜 보완은 `npm.cmd run test:autobid:budget-day-latch`, 별도 역할 설치·발급은 `npm.cmd run test:autobid:execution-worker-install`로 재현한다. 실제 새 프로젝트에는 구조·별도 로그인만 준비하고 제한 계정으로 읽기 전용 준비 점검을 수행했다. 프로그램과 입찰 게이트는 활성화하지 않았다.
 
