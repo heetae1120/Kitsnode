@@ -43,11 +43,12 @@ export async function inspectManagedConnectionInstallation(db,{sourceSha256,sql,
  const valid=Boolean(expectedBody&&f?.prosrc?.replaceAll('\r\n','\n').trim()===expectedBody&&f.prosecdef&&f.owned&&f.single&&f.acl&&f.callable&&JSON.stringify(f.proconfig)===JSON.stringify(['search_path=pg_catalog','lock_timeout=2s','statement_timeout=10s'])&&privateReceipt&&rows[0].schema_sha256===await fingerprint(db));return {valid,installed:valid};
 }
 async function baseline(db,trustedAdminActorId){
- // Exercise all six existing runtime/catalog checks as the narrow role while
- // retaining the owner's outer transaction and its registry/gate locks.
- await db.query('SET LOCAL ROLE kitsnode_autobid_config_server');
- try{return await inspectAdminReadiness({pool:{connect:async()=>({query:(sql,args)=>/^(BEGIN|ROLLBACK)/.test(sql)?Promise.resolve({rows:[]}):db.query(sql,args),release(){}})},trustedAdminActorId});}
- finally{await db.query('RESET ROLE');}
+ // Supabase's owner can inspect catalogs without having SET permission on the
+ // runtime group (PG16+ membership and SET options are independent). Evaluate
+ // the existing metadata privilege predicates for the fixed narrow role.
+ // No caller-controlled SQL/role, SET ROLE or additional grant is involved.
+ // Preserve the owner's transaction, snapshot and registry/gate locks.
+ return inspectAdminReadiness({pool:{connect:async()=>({query:(sql,args)=>/^(BEGIN|ROLLBACK)/.test(sql)?Promise.resolve({rows:[]}):db.query(sql.replace(/\bcurrent_user\b/g,"'kitsnode_autobid_config_server'"),args),release(){}})},trustedAdminActorId});
 }
 export async function installManagedConnection({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSource=readManagedConnectionSource}={}){
  const checks=empty();let db,begun=false,committing=false,sourceSha256=null;
