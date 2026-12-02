@@ -76,13 +76,15 @@ function Get-KitsnodeInstalledHealth {
 }
 function Invoke-KitsnodeInstalledSupervisor {
  param([string]$InstallRoot,[string]$SettingsDirectory,[string]$ExpectedSha256,[string]$LaunchLockNonce)
- $handles=[Collections.Generic.List[IO.FileStream]]::new();$lock=$null;$ownsLock=$false;$job=$null;$server=$null;$desktop=$null
+ $handles=[Collections.Generic.List[IO.FileStream]]::new();$lock=$null;$ownsLock=$false;$job=$null;$server=$null;$desktop=$null;$settingsLease=$null
  try{
   if(-not $IsWindows -or -not [IO.Path]::IsPathFullyQualified($InstallRoot) -or -not [IO.Path]::IsPathFullyQualified($SettingsDirectory)){throw 'invalid_installed_launch'}
   $lockPath=Join-Path $InstallRoot '.install.lock'
   if($LaunchLockNonce){Assert-KitsnodeInstalledRegularPath $lockPath;$lock=[IO.File]::Open($lockPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::ReadWrite);$value=Get-Content -LiteralPath $lockPath -Raw|ConvertFrom-Json;if($value.nonce -cne $LaunchLockNonce -or $value.purpose -cne 'launch'){throw 'invalid_launch_lock'}}
   else{$lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::ReadWrite,[IO.FileShare]::Read);$ownsLock=$true}
   $root=Open-KitsnodeInstalledVerifiedRelease -InstallRoot $InstallRoot -ExpectedSha256 $ExpectedSha256 -Handles $handles
+  . (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
+  $settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory
   # Drop every inherited program/API/DB setting before the trusted loader reads
   # public settings and decrypts only the current user's separate DPAPI vaults.
   $clean=Get-KitsnodeInstalledCleanEnvironment;foreach($name in @([Environment]::GetEnvironmentVariables().Keys)){if(-not $clean.ContainsKey([string]$name)){[Environment]::SetEnvironmentVariable([string]$name,$null)}}
@@ -109,7 +111,7 @@ function Invoke-KitsnodeInstalledSupervisor {
   while(-not $desktop.Wait(1000)){
    if($server.HasExited){if($restarts -ge 3){throw 'installed_restart_limit'};$server.Dispose();$server=$null;$restarts++;Start-Sleep -Seconds ([Math]::Pow(2,$restarts-1));if($desktop.HasExited){break};if((Get-KitsnodeInstalledHealth -NodeExecutable $node -SettingsDirectory $SettingsDirectory) -cne 'absent'){throw 'installed_server_conflict'};$server=Start-KitsnodeInstalledServer;if(-not(Wait-KitsnodeInstalledReady $server)){break}}
   }
- }finally{if($null -ne $job){$job.Dispose()};if($null -ne $desktop){$desktop.Dispose()};if($null -ne $server){$server.Dispose()};foreach($handle in $handles){$handle.Dispose()};if($null -ne $lock){$lock.Dispose()};if($ownsLock){[IO.File]::Delete($lockPath)}}
+ }finally{if($null -ne $job){$job.Dispose()};if($null -ne $desktop){$desktop.Dispose()};if($null -ne $server){$server.Dispose()};foreach($handle in $handles){$handle.Dispose()};if($null -ne $lock){$lock.Dispose()};if($ownsLock){[IO.File]::Delete($lockPath)};if($null -ne $settingsLease){Close-KitsnodePublicSettingsLease $settingsLease}}
 }
 if($MyInvocation.InvocationName -ne '.'){
  try{Invoke-KitsnodeInstalledSupervisor -InstallRoot $InstallRoot -SettingsDirectory $SettingsDirectory -ExpectedSha256 $ExpectedSha256 -LaunchLockNonce $LaunchLockNonce;Write-Output '{"ok":true,"phase":"stopped"}'}

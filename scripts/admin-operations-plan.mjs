@@ -102,8 +102,10 @@ export async function readAdminOperationsPlan({ settingsDirectory, releaseRoot, 
   let serverSettings, clientSettings, filesVerified = false;
   try {
     if (!absolute(directory)) throw Error('invalid_public_settings_path');
+    try { await lstat(path.join(directory, '.operations-change.json')); throw Error('settings_change_unconfirmed'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     serverSettings = await boundedPublicJson(path.join(directory, 'admin-server.json'), 32768);
     clientSettings = await boundedPublicJson(path.join(directory, 'admin-client.json'), 8192);
+    try { await lstat(path.join(directory, '.operations-change.json')); throw Error('settings_change_unconfirmed'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     filesVerified = true;
   } catch { /* Never return file contents, exception text, paths or unknown fields. */ }
   const result = createAdminOperationsPlan({ serverSettings, clientSettings, filesVerified });

@@ -1,6 +1,9 @@
 #requires -Version 7.0
 param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'))
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
+$settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory
+try{
 $desktopRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\desktop-admin'))
 $electronExecutable = Join-Path $desktopRoot 'node_modules\electron\dist\electron.exe'
 $clientConfig = Join-Path $SettingsDirectory 'admin-client.json'
@@ -12,3 +15,4 @@ $processInfo.Environment['KITS_ADMIN_CONFIG'] = $clientConfig
 $processInfo.Environment.Remove('ELECTRON_RUN_AS_NODE') | Out-Null
 $desktopProcess = [Diagnostics.Process]::Start($processInfo)
 $desktopProcess.Dispose()
+}finally{Close-KitsnodePublicSettingsLease $settingsLease}

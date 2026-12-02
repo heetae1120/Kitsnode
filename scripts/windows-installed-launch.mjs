@@ -1,4 +1,4 @@
-import {readFile,open,unlink} from 'node:fs/promises';
+import {readFile,open,unlink,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
@@ -12,6 +12,7 @@ export function defaultInstallRoot(){if(!process.env.LOCALAPPDATA)throw Error('i
 const absolute=value=>{if(typeof value!=='string'||!path.isAbsolute(value))throw Error('installed_launch_unavailable');return path.resolve(value);};
 export async function previewInstalledLaunch({installRoot=defaultInstallRoot(),settingsDirectory=path.join(process.env.LOCALAPPDATA||'','KitsnodeAdmin'),expectedSha256}={}){
  installRoot=absolute(installRoot);settingsDirectory=absolute(settingsDirectory);
+ try{await lstat(path.join(settingsDirectory,'.operations-change.json'));throw Error('settings_change_unconfirmed');}catch(error){if(error.code!=='ENOENT')throw error;}
  const currentPath=path.join(installRoot,'current.json');await regularSource(currentPath);const current=JSON.parse(await readFile(currentPath,'utf8'));
  if(current?.schemaVersion!==1||!hash(current.aggregateSha256)||current.relativeRoot!==`releases/${current.aggregateSha256}`||
   current.previousSha256!==null&&!hash(current.previousSha256)||Object.keys(current).length!==4||Object.keys(current).some(key=>!['schemaVersion','aggregateSha256','relativeRoot','previousSha256'].includes(key)))throw Error('installed_launch_unavailable');

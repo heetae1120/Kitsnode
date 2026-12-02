@@ -81,12 +81,16 @@
 - [Windows 배포 파일·실행·검증](docs/autobid-windows-release.md)
 - [버전별 설치·업데이트·이전 버전 복구](docs/autobid-windows-release-install.md)
 - [로컬 운영 설정 읽기 전용 점검](docs/autobid-admin-operations-plan.md)
+- [운영 기능 설정의 검토·적용·복구](docs/autobid-operational-settings.md)
+- [전체 입찰 게이트의 검토·중지](docs/autobid-execution-gate.md)
 - [위임 계정 조회](docs/autobid-delegated-api.md)
 - [영속 실행·승인·대조 계약](docs/autobid-server-runtime-contract.md)
 
 현재 검증(2026-12-02): 전체 오프라인 시험 **672 통과·0 실패·97 건너뜀(총 769)**. 별도 일회용 PostgreSQL에서 기존 경로 79개, 전용 워커·독립 회귀 18개, 예산 날짜 보존 3개, 인증/실행 제어 업그레이드 7개, 전용 워커 설치·SCRAM 발급/변조 8개가 통과했다. 건너뜀은 별도 DB 환경 등이 필요한 시험이며 신규 DB 시험은 별도 명령으로 실행했다. 실제 코어·실제 제공자·실제 서명 어댑터를 합성 전송기에 연결해 정상 1회 PUT, 엄격 모델 정책/늦은 소비 응답의 0회 PUT, 중지·철회·예산·잠금 대기 중 만료를 확인했다. Windows DPAPI·자격증명 로더·상속 환경 제거·호스트 상태 IPC/Chrome와 타입 검사·최신 비활성 Windows 패키지도 통과했다. 이전 준비/승인·정기 수집 등의 기록은 해당 문서를 따른다. 합성 PUT과 실제 유니킴 입찰을 구분한다.
 
 Windows 배포·설치·업데이트·롤백, 설치된 앱 감독기와 로컬 운영 설정 보고서를 추가했다. 배포 목록 933개 파일과 운영 의존성 23개, SQL 15개 원본 바이트 보존을 확인했다. 빌더 단위 시험 5개도 통과했으며 배포 Node의 비활성 서버 종료, PowerShell 모듈·C# 컴파일, 비연결 Electron 화면·메뉴 전환·종료를 확인했다. 합성 Windows 프로세스로 초기 실패 차단·최대 3회 재시작·앱 종료와 감독기 강제 종료 시 자식 정리를 검증했고, 배포 PowerShell에서도 잠금 전달과 자식 정리를 확인했다. `npm.cmd run test:autobid:release`, `npm.cmd run autobid:operations:plan`으로 각각 재현한다. 실제 로컬 공개 설정 보고서는 14개 항목 통과·기능 7개 모두 OFF로 확인했으며 DB·Auth·광고 상태는 이 보고서의 미검증 항목이다. 실제 운영 설치·자동 시작 활성화·유니킴 시험은 수행하지 않았다.
+
+후속 순차 개발 1단계: 공개 기능 설정의 프로필별 미리보기·120초 검토·두 파일 적용·중단 복구, 전체 DB 입찰 게이트의 별도 미리보기·검토·Enable/Disable 도구를 추가했다. 설정 변경과 모든 공식 시작 경로는 Windows 공유 읽기/쓰기 핸들과 미확정 변경 원장으로 서로 차단한다. 전체 게이트 Enable은 모든 규칙 중지·미확정 시도 없음·기존 영수증과 별도 역할 정상 조건을 요구하고, Disable은 별도 소유자 연결로 장애 중에도 가능하다. 규칙·승인·예산 중지·미확정 기록은 자동 해제하지 않는다. 신규 설정 시험 10개, 게이트/Windows 시험 8개, 일회용 PostgreSQL 시험 7개와 기존 설치 감독기 시험 9개가 통과했다. 실제 공개 설정은 OFF 미리보기만 수행했으며 실제 DB 게이트·프로그램·네이버 활성화는 하지 않았다. 다음 단계는 설치 버전 자동 시작, 미확정 요청의 안전한 처리 보완, Windows 운영 검증이다.
 
 전용 실행 통합은 `npm.cmd run test:autobid:execution-worker`, 예산 날짜 보완은 `npm.cmd run test:autobid:budget-day-latch`, 별도 역할 설치·발급은 `npm.cmd run test:autobid:execution-worker-install`로 재현한다. 실제 새 프로젝트에는 구조·별도 로그인만 준비하고 제한 계정으로 읽기 전용 준비 점검을 수행했다. 프로그램과 입찰 게이트는 활성화하지 않았다.
 

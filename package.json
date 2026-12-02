@@ -38,6 +38,10 @@
     "test:autobid:package": "node scripts/verify-admin-package.mjs",
     "autobid:release:build": "node scripts/release-build.mjs",
     "autobid:operations:plan": "node scripts/admin-operations-plan.mjs",
+    "autobid:settings": "scripts\\manage-admin-settings-windows.cmd",
+    "autobid:gate": "scripts\\manage-execution-gate-windows.cmd",
+    "test:autobid:settings": "node --test keyword-api/src/autobid-admin-settings.test.mjs",
+    "test:autobid:gate": "node scripts/test-autobid-postgres.mjs --standalone keyword-api/src/autobid-execution-gate.postgres.test.mjs",
     "test:autobid:release": "node --test scripts/release-build.test.mjs keyword-api/src/autobid-windows-release-install.test.mjs desktop-admin/test/windows-installed-launch.test.cjs",
     "typecheck": "tsc --noEmit",
     "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"

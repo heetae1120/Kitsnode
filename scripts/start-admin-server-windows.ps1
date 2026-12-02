@@ -3,6 +3,10 @@ param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin')
 $ErrorActionPreference = 'Stop'
 function New-KitsnodeAdminServerProcessInfo {
 param([string]$SettingsDirectory = (Join-Path $env:LOCALAPPDATA 'KitsnodeAdmin'), [string]$NodeExecutable = '')
+$settingsLease=$null
+try{
+. (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
+$settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory
 $settings = Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-server.json') -Raw | ConvertFrom-Json
 $secrets = Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml')
 . (Join-Path $PSScriptRoot 'read-admin-runtime-credential.ps1')
@@ -53,10 +57,14 @@ foreach ($field in @{ naverApiKey = 'KITS_NAVER_OPERATOR_API_KEY'; naverSecretKe
   $processInfo.Environment[$field.Value] = [Net.NetworkCredential]::new('', $secureValue).Password
 }
 return $processInfo
+}finally{Close-KitsnodePublicSettingsLease $settingsLease}
 }
 if ($MyInvocation.InvocationName -ne '.') {
 $serverProcess = $null
+$launchSettingsLease=$null
 try {
+  . (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
+  $launchSettingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $SettingsDirectory
   $processInfo = New-KitsnodeAdminServerProcessInfo -SettingsDirectory $SettingsDirectory -NodeExecutable $NodeExecutable
   $serverProcess = [Diagnostics.Process]::Start($processInfo)
   foreach ($secretName in @('KITS_AUTOBID_DATABASE_URL','KITS_AUTOBID_WORKER_DATABASE_URL','KITS_NAVER_OPERATOR_API_KEY','KITS_NAVER_OPERATOR_SECRET_KEY','KITS_NAVER_OPERATOR_CUSTOMER_ID')) { $processInfo.Environment.Remove($secretName) | Out-Null }
@@ -66,5 +74,6 @@ try {
   exit 1
 } finally {
   if ($null -ne $serverProcess) { if (-not $serverProcess.HasExited) { Stop-Process -Id $serverProcess.Id }; $serverProcess.Dispose() }
+  Close-KitsnodePublicSettingsLease $launchSettingsLease
 }
 }

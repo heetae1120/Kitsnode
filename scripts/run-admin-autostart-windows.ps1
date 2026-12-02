@@ -2,7 +2,7 @@
 param([Parameter(Mandatory)][string]$ManifestPath)
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'autostart-common.ps1')
-$job=$null;$server=$null;$desktop=$null;$bundleLocks=[Collections.Generic.List[IO.FileStream]]::new();$stage='manifest'
+$job=$null;$server=$null;$desktop=$null;$settingsLease=$null;$bundleLocks=[Collections.Generic.List[IO.FileStream]]::new();$stage='manifest'
 function Write-KitsnodeAutostartStatus {
  param([ValidateSet('starting','ready','stopped','blocked')][string]$State,[string]$Reason)
  try{$directory=[IO.Path]::GetDirectoryName($ManifestPath);Assert-KitsnodeAutostartDirectory $directory;$target=Join-Path $directory 'launch-status.json';if((Test-Path -LiteralPath $target) -and -not(Test-KitsnodeAutostartStatusFile $target)){return};
@@ -22,6 +22,8 @@ try{
  Write-KitsnodeAutostartStatus starting 'manifest'
  $settingsDirectory=[IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($ManifestPath));$data=Invoke-KitsnodeAutostartPlan -SettingsDirectory $settingsDirectory -Action verify -ManifestPath $ManifestPath
  $plan=$data.plan;$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+ . (Join-Path $PSScriptRoot 'admin-settings-guard.ps1')
+ $settingsLease=Open-KitsnodePublicSettingsLease -SettingsDirectory $settingsDirectory
  if($plan.ownerSid -cne $sid -or $plan.repositoryRoot -cne [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')) -or $plan.settingsDirectory -cne $settingsDirectory){throw 'invalid_identity'}
  foreach($file in $plan.files){$handle=[IO.File]::Open($file.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read);$bundleLocks.Add($handle);$observed=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($handle)).ToLowerInvariant();if($observed -cne $file.sha256){throw 'changed_bundle'}}
  Add-Type -Path (Join-Path $PSScriptRoot 'autostart-job.cs')
@@ -51,4 +53,4 @@ try{
  }
  Write-KitsnodeAutostartStatus stopped 'none'
 }catch{Write-KitsnodeAutostartStatus blocked $stage;Write-Output '{"ok":false,"code":"autostart_launch_blocked"}';exit 1}
-finally{if($null -ne $job){$job.Dispose()};if($null -ne $desktop){$desktop.Dispose()};if($null -ne $server){$server.Dispose()};foreach($handle in $bundleLocks){$handle.Dispose()}}
+finally{if($null -ne $job){$job.Dispose()};if($null -ne $desktop){$desktop.Dispose()};if($null -ne $server){$server.Dispose()};foreach($handle in $bundleLocks){$handle.Dispose()};if($null -ne $settingsLease){Close-KitsnodePublicSettingsLease $settingsLease}}

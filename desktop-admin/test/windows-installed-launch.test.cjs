@@ -10,6 +10,7 @@ async function fixture(t,{serverLifetime=0,desktopLifetime=1200,initialFailure=f
  put('runtime/node/node.exe','');fs.unlinkSync(path.join(stage,'runtime/node/node.exe'));fs.linkSync(process.execPath,path.join(stage,'runtime/node/node.exe'));
  put('runtime/powershell/pwsh.exe','fixture-placeholder-never-executed');put('desktop/KitsnodeAdmin.exe','fixture-desktop-info-uses-local-node');
  put('app/scripts/run-admin-installed-windows.ps1',fs.readFileSync(source));put('app/scripts/autostart-job.cs',fs.readFileSync(path.join(root,'scripts/autostart-job.cs')));
+ put('app/scripts/admin-settings-guard.ps1',fs.readFileSync(path.join(root,'scripts/admin-settings-guard.ps1')));
  put('app/keyword-api/admin-server.mjs',`import fs from 'node:fs';import path from 'node:path';const settings=process.argv[2];const count=path.join(settings,'count');fs.writeFileSync(count,String(Number(fs.existsSync(count)?fs.readFileSync(count,'utf8'):0)+1));${initialFailure?'process.exit(1);':`fs.writeFileSync(path.join(settings,'server-pid'),String(process.pid));setInterval(()=>{},1000);${serverLifetime?`setTimeout(()=>process.exit(1),${serverLifetime});`:''}`}`);
  put('app/scripts/start-admin-server-windows.ps1',`param([string]$SettingsDirectory,[string]$NodeExecutable)
 function New-KitsnodeAdminServerProcessInfo {param([string]$SettingsDirectory,[string]$NodeExecutable)
@@ -75,7 +76,7 @@ test('forced installed supervisor termination closes the native job without orph
 });
 
 test('the real server loader uses an explicitly packaged Node while retaining the source default',{skip:process.platform!=='win32',timeout:20000},async t=>{
- const f=await fixture(t),scripts=path.join(f.temporary,'loader');fs.mkdirSync(scripts);fs.copyFileSync(path.join(root,'scripts/start-admin-server-windows.ps1'),path.join(scripts,'start-admin-server-windows.ps1'));fs.copyFileSync(path.join(root,'scripts/admin-performance-settings.ps1'),path.join(scripts,'admin-performance-settings.ps1'));
+ const f=await fixture(t),scripts=path.join(f.temporary,'loader');fs.mkdirSync(scripts);fs.copyFileSync(path.join(root,'scripts/start-admin-server-windows.ps1'),path.join(scripts,'start-admin-server-windows.ps1'));fs.copyFileSync(path.join(root,'scripts/admin-performance-settings.ps1'),path.join(scripts,'admin-performance-settings.ps1'));fs.copyFileSync(path.join(root,'scripts/admin-settings-guard.ps1'),path.join(scripts,'admin-settings-guard.ps1'));
  fs.writeFileSync(path.join(scripts,'read-admin-runtime-credential.ps1'),`function Get-KitsnodeRuntimeCredential {param([string]$SettingsDirectory,[string]$ProjectRef) return [pscustomobject]@{operationId='11111111-1111-4111-8111-111111111111';databaseUrl=(ConvertTo-SecureString 'postgresql://fixture:PRIVATE@localhost/never-contacted' -AsPlainText -Force)}}`);
  const command=`$ErrorActionPreference='Stop';$fixtureSettings=$env:KITS_FIXTURE_SETTINGS;$packagedNode=$env:KITS_FIXTURE_NODE;
 @{naverApiKey=(ConvertTo-SecureString 'PRIVATE-KEY' -AsPlainText -Force);naverSecretKey=(ConvertTo-SecureString 'PRIVATE-SECRET' -AsPlainText -Force);naverCustomerId=(ConvertTo-SecureString 'PRIVATE-CUSTOMER' -AsPlainText -Force)}|Export-Clixml -LiteralPath (Join-Path $fixtureSettings 'server-secrets.clixml');
