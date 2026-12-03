@@ -6,14 +6,17 @@ const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
 
 /**
  * Product, Pop-up and Branding, carried over from the about page's discipline gallery:
- * the same full-bleed photographs, dark scrim and pill selectors. On wide screens the
- * gallery is pinned while the page scrolls through it and each discipline takes over as
- * its part of the scroll is reached; the pills scroll to that part. On phones the three
- * disciplines are stacked, each with its own photograph.
+ * the same full-bleed photographs, dark scrim and pill selectors. The section's heading
+ * lives inside the gallery, not above it: it rises first on the same night ground the hero
+ * ends on, and the first photograph opens from below once the gallery has come up the
+ * screen. On wide screens the gallery is then pinned and each discipline takes over as its
+ * part of the scroll is reached; the pills scroll to that part. On phones the heading leads
+ * and the three disciplines are stacked, each with its own photograph.
  */
 export function HomeServices(){
   const track=useRef<HTMLDivElement>(null);
   const [current,setCurrent]=useState(0);
+  const [entered,setEntered]=useState(false);
   const count=services.items.length;
 
   useEffect(()=>{
@@ -26,6 +29,9 @@ export function HomeServices(){
       const progress=Math.min(.999,Math.max(0,-el.getBoundingClientRect().top/range));
       const next=Math.floor(progress*count);
       setCurrent(previous=>previous===next?previous:next);
+      // The photographs wait until the gallery has mostly come up, so the heading leads.
+      const arrived=el.getBoundingClientRect().top<window.innerHeight*.28;
+      setEntered(previous=>previous===arrived?previous:arrived);
     };
     const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
     update();
@@ -44,12 +50,12 @@ export function HomeServices(){
   }
 
   return <section className="kn-services" id="what-we-do" data-tone="dark" aria-labelledby="kn-services-title">
-    <header className="kn-services-head kn-wrap">
-      <h2 id="kn-services-title" className="kn-display" data-reveal="">{services.title}</h2>
-      <p className="kn-services-lede" data-reveal="">{services.lede.map(line=><span key={line}>{line}</span>)}</p>
-    </header>
     <div className="kn-services-track" ref={track} style={{'--count':count} as React.CSSProperties}>
-      <div className="kn-services-stage">
+      <div className="kn-services-stage" data-entered={entered?'':undefined}>
+        <header className="kn-services-head">
+          <h2 id="kn-services-title">{services.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>
+          <p className="kn-services-lede" data-reveal="">{services.lede.map(line=><span key={line}>{line}</span>)}</p>
+        </header>
         {services.items.map((item,index)=><article key={item.label} id={'kn-service-'+index} className="kn-service" data-active={current===index} data-pos={index<current?'before':index>current?'after':'active'} aria-labelledby={'kn-service-title-'+index}>
           <div className="kn-service-media">
             <img src={base+item.image} alt="" loading="lazy" decoding="async" style={{objectPosition:item.position}}/>

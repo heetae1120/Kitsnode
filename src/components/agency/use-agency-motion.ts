@@ -36,16 +36,6 @@ const sphereKeys:readonly SphereKey[]=[
   {lit:[170,180,206],shadow:[22,26,44],core:[246,232,204],edge:[230,170,96],halo:[150,165,205],haloAmount:.05,lightZ:-.55},
 ];
 
-/** The moments where the room turns between dark and light; no copy is shown across them. */
-const flips=keys.slice(0,-1).flatMap((key,i)=>key.bg[0]>128!==keys[i+1].bg[0]>128?[i+.5]:[]);
-
-/** Which message belongs to a time on the 0–4 clock. */
-export function messageAt(time:number){
-  let index=0;
-  heroMessages.forEach((message,i)=>{if(time>=message.from)index=i;});
-  return index;
-}
-
 /** The staged clock reading for a time on the 0–4 clock: 0 is 00:00, 4 is 24:00. */
 export function clockAt(time:number){
   const minutes=Math.round(Math.min(lastScene,Math.max(0,time))/lastScene*1440);
@@ -71,6 +61,7 @@ function orbit(progress:number,width:number,height:number){
 
 /** Paints the whole stage for a continuous time value between 0 (00:00) and 4 (24:00). */
 function paint(root:HTMLElement,time:number,width:number,height:number):SphereFrame{
+  time=Math.min(lastScene,Math.max(0,time));
   const i=Math.min(lastScene-1,Math.floor(time));
   const a=keys[i],b=keys[i+1];
   // Dark to light flips text contrast, so that change happens in a narrow band and the
@@ -121,35 +112,44 @@ function paint(root:HTMLElement,time:number,width:number,height:number):SphereFr
   };
 }
 
+/** Scene count and timing. A scene change takes about 450ms end to end. */
+const scenes=heroMessages.length,last=scenes-1;
+const DURATION=440;
+/** Wheel travel (px) that counts as an intended step, and the quiet gap that ends a gesture. */
+const THRESHOLD=28,GESTURE_GAP=170;
+const SWIPE=36;
+// Fast out, firm settle: the room changes quickly and lands without drift.
+const settle=(t:number)=>1-Math.pow(1-t,3);
+
 /**
- * Scroll-linked hero: the page scrolls natively through a tall section while the stage
- * stays pinned and follows one day. Scrolling is never intercepted; the clock, the city,
- * the light and the copy all read the same scroll position. The scene buttons scroll to
- * the next or previous moment for anyone who prefers not to scroll.
+ * The hero moves one scene at a time. The section is tall (one screen per scene) and the
+ * stage is pinned, so the page's scroll position still says which scene is showing, but
+ * the picture never follows the scroll continuously: inside the hero a wheel gesture, a
+ * swipe or an arrow key changes the scene index by exactly one, the scroll position jumps
+ * to that scene, and the clock, light, city and copy change together in about 450ms.
+ *
+ * - One gesture, one scene: wheel deltas are summed until they pass a small threshold,
+ *   then input is locked until the change has finished and the wheel has gone quiet, so a
+ *   trackpad's momentum never carries over into a second scene.
+ * - Upward input goes back one scene.
+ * - On the last scene, downward input is left to the browser and the page scrolls on into
+ *   the next section; above and below the hero nothing is intercepted.
+ * - The scrollbar, find-in-page and links still move the page; the scene then settles on
+ *   the nearest one.
+ * - With reduced motion the scene changes at once.
  */
 export function useAgencyMotion(){
   const hero=useRef<HTMLElement>(null);
   const stage=useRef<HTMLDivElement>(null);
   const hours=useRef<HTMLSpanElement>(null);
   const minutes=useRef<HTMLSpanElement>(null);
-  const [active,setActive]=useState({message:0,scene:0,quiet:false,upcoming:false});
+  const [active,setActive]=useState({scene:0,direction:1});
+  const goRef=useRef<(next:number)=>void>(()=>{});
+  const sceneRef=useRef(0);
+  sceneRef.current=active.scene;
 
-  const sceneTop=useCallback((scene:number)=>{
-    const section=hero.current;
-    if(!section)return 0;
-    const top=section.getBoundingClientRect().top+window.scrollY;
-    return top+(section.offsetHeight-window.innerHeight)*scene/lastScene;
-  },[]);
-
-  const showScene=useCallback((next:number)=>{
-    const scene=Math.min(lastScene,Math.max(0,next));
-    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:reduced?'instant':'smooth'});
-  },[sceneTop]);
-
-  const current=useRef(0);
-  current.current=active.scene;
-  const step=useCallback((direction:number)=>showScene(current.current+direction),[showScene]);
+  const step=useCallback((direction:number)=>goRef.current(sceneRef.current+direction),[]);
+  const showScene=useCallback((next:number)=>goRef.current(next),[]);
 
   useEffect(()=>{
     const section=hero.current,canvas=stage.current;
@@ -159,42 +159,169 @@ export function useAgencyMotion(){
     const sphere=surface?createSphereRenderer(surface):null;
     // Without WebGL the SVG body stays visible instead.
     if(sphere)root.dataset.sphere='';
-    let frame=0;
-    let shownClock='';
-    function update(){
-      frame=0;
-      if(!section||!canvas)return;
-      const range=Math.max(1,section.offsetHeight-window.innerHeight);
-      const progress=Math.min(1,Math.max(0,-section.getBoundingClientRect().top/range));
-      const time=progress*lastScene;
-      // Paint on the page root so the header follows the same time of day.
-      const body=paint(root,time,canvas.clientWidth||window.innerWidth,canvas.clientHeight||window.innerHeight);
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    let scene=0,time:number=heroMessages[0].at,frame=0,shownClock='';
+    let locked=false,lockedAt=0,lastWheel=-Infinity,sum=0,unlockTimer=0;
+
+    const top=()=>section.getBoundingClientRect().top+window.scrollY;
+    const range=()=>Math.max(1,section.offsetHeight-window.innerHeight);
+    const sceneTop=(index:number)=>top()+range()*index/last;
+    /** True while the page sits within the hero's scenes (from its top to its last scene). */
+    const inside=()=>{const y=window.scrollY;return y>=sceneTop(0)-2&&y<=sceneTop(last)+2;};
+
+    function draw(at:number){
+      const body=paint(root,at,canvas!.clientWidth||window.innerWidth,canvas!.clientHeight||window.innerHeight);
       sphere?.draw(body);
-      // The clock is written straight into the page: it changes every frame, React need not.
-      const [h,m]=clockAt(time);
+      const [h,m]=clockAt(at);
       if(h+m!==shownClock){shownClock=h+m;if(hours.current)hours.current.textContent=h;if(minutes.current)minutes.current.textContent=m;}
-      // While the room turns from dark to light no text colour reads on both, so the
-      // outgoing copy leaves before the change and the next copy arrives after it.
-      const flip=flips.find(at=>Math.abs(time-at)<.06);
-      const quiet=flip!==undefined;
-      const upcoming=quiet&&time>=flip;
-      const message=messageAt(time);
-      const scene=Math.round(time);
-      setActive(previous=>message===previous.message&&scene===previous.scene&&quiet===previous.quiet&&upcoming===previous.upcoming?previous:{message,scene,quiet,upcoming});
     }
-    const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
-    const resize=()=>{sphere?.resize();request();};
-    update();
-    window.addEventListener('scroll',request,{passive:true});
-    window.addEventListener('resize',resize);
-    return ()=>{
+
+    /** Moves the room from its current time to the scene's time. */
+    function animateTo(target:number){
       cancelAnimationFrame(frame);
-      window.removeEventListener('scroll',request);
-      window.removeEventListener('resize',resize);
+      const from=time;
+      if(reduced.matches||from===target){time=target;draw(time);return;}
+      const start=performance.now();
+      const tick=(now:number)=>{
+        // A frame's timestamp can precede the start by a fraction of a millisecond.
+        const t=Math.min(1,Math.max(0,(now-start)/DURATION));
+        time=from+(target-from)*settle(t);
+        draw(time);
+        if(t<1)frame=requestAnimationFrame(tick);
+      };
+      frame=requestAnimationFrame(tick);
+    }
+
+    function setScene(next:number,{jump=true}={}){
+      next=Math.min(last,Math.max(0,next));
+      if(next===scene)return false;
+      const direction=next>scene?1:-1;
+      scene=next;
+      setActive({scene,direction});
+      animateTo(heroMessages[scene].at);
+      // Keep the scroll position on the scene, so the scrollbar and the release at the end agree.
+      if(jump)window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:'instant'});
+      return true;
+    }
+    goRef.current=(next:number)=>{
+      if(!inside()){window.scrollTo({top:Math.ceil(sceneTop(Math.min(last,Math.max(0,next)))),behavior:'instant'});}
+      setScene(next);
+    };
+
+    function lock(){locked=true;lockedAt=performance.now();}
+    function maybeUnlock(){
+      window.clearTimeout(unlockTimer);
+      const now=performance.now();
+      const wait=Math.max(DURATION-(now-lockedAt),GESTURE_GAP-(now-lastWheel));
+      if(wait<=0){locked=false;sum=0;return;}
+      unlockTimer=window.setTimeout(maybeUnlock,wait+5);
+    }
+
+    function onWheel(event:WheelEvent){
+      if(event.ctrlKey||event.defaultPrevented)return;
+      if(Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
+      if(!inside()){return;}
+      const down=event.deltaY>0;
+      lastWheel=performance.now();
+      if(locked){event.preventDefault();maybeUnlock();return;}
+      // Arriving mid-scene (from below, or after a scrollbar drag): this gesture only
+      // settles the page on the scene it shows.
+      if(Math.abs(window.scrollY-sceneTop(scene))>2&&!(down&&scene===last&&window.scrollY>sceneTop(scene))){
+        event.preventDefault();
+        window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:'instant'});
+        lock();maybeUnlock();return;
+      }
+      // At the ends, input that leaves the hero is the browser's.
+      if(down&&scene===last)return;
+      if(!down&&scene===0&&window.scrollY<=sceneTop(0)+2)return;
+      event.preventDefault();
+      // Line and page wheels report small numbers; count them as one notch each.
+      const delta=event.deltaMode===0?event.deltaY:Math.sign(event.deltaY)*THRESHOLD;
+      if(Math.sign(delta)!==Math.sign(sum))sum=0;
+      sum+=delta;
+      if(Math.abs(sum)<THRESHOLD)return;
+      sum=0;
+      setScene(scene+(down?1:-1));
+      lock();maybeUnlock();
+    }
+
+    // Touch: one swipe, one scene. The page does not move under the finger inside the hero.
+    let touchY:number|null=null,touchOwned=false;
+    function onTouchStart(event:TouchEvent){
+      touchY=event.touches.length===1?event.touches[0].clientY:null;touchOwned=false;
+    }
+    function onTouchMove(event:TouchEvent){
+      if(touchY===null||!inside())return;
+      const dy=touchY-event.touches[0].clientY;
+      if(!touchOwned){
+        if(Math.abs(dy)<6)return;
+        const down=dy>0;
+        // Leaving the hero is a normal scroll.
+        if((down&&scene===last&&!locked)||(!down&&scene===0))return;
+        touchOwned=true;
+      }
+      event.preventDefault();
+    }
+    function onTouchEnd(event:TouchEvent){
+      if(touchY===null)return;
+      const dy=touchY-(event.changedTouches[0]?.clientY??touchY);
+      const owned=touchOwned;
+      touchY=null;touchOwned=false;
+      if(!owned||locked||Math.abs(dy)<SWIPE)return;
+      setScene(scene+(dy>0?1:-1));
+      lock();lastWheel=performance.now()-GESTURE_GAP;maybeUnlock();
+    }
+
+    // Keyboard: the keys that scroll the page step through the scenes while inside the hero.
+    function onKey(event:KeyboardEvent){
+      if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||!inside())return;
+      const target=event.target as HTMLElement|null;
+      if(target?.closest('input,textarea,select,[contenteditable=true]'))return;
+      const down=['ArrowDown','PageDown'].includes(event.key)||(event.key===' '&&!event.shiftKey);
+      const up=['ArrowUp','PageUp'].includes(event.key)||(event.key===' '&&event.shiftKey);
+      if(!down&&!up)return;
+      if((down&&scene===last)||(up&&scene===0))return;
+      event.preventDefault();
+      if(locked&&performance.now()-lockedAt<DURATION)return;
+      setScene(scene+(down?1:-1));
+    }
+
+    // Anything else that moves the page (scrollbar, links, find, restored position) settles
+    // the scenes on the nearest one, still as a cut rather than a scrub.
+    function onScroll(){
+      if(!inside())return;
+      const nearest=Math.round((window.scrollY-sceneTop(0))/range()*last);
+      if(nearest!==scene)setScene(nearest,{jump:false});
+    }
+    function onResize(){sphere?.resize();draw(time);}
+
+    // Start on whichever scene the page opened at.
+    scene=inside()?Math.min(last,Math.max(0,Math.round((window.scrollY-sceneTop(0))/range()*last))):window.scrollY>sceneTop(last)?last:0;
+    time=heroMessages[scene].at;
+    setActive({scene,direction:1});
+    draw(time);
+
+    window.addEventListener('wheel',onWheel,{passive:false});
+    window.addEventListener('touchstart',onTouchStart,{passive:true});
+    window.addEventListener('touchmove',onTouchMove,{passive:false});
+    window.addEventListener('touchend',onTouchEnd,{passive:true});
+    window.addEventListener('keydown',onKey);
+    window.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onResize);
+    return ()=>{
+      cancelAnimationFrame(frame);window.clearTimeout(unlockTimer);
+      window.removeEventListener('wheel',onWheel);
+      window.removeEventListener('touchstart',onTouchStart);
+      window.removeEventListener('touchmove',onTouchMove);
+      window.removeEventListener('touchend',onTouchEnd);
+      window.removeEventListener('keydown',onKey);
+      window.removeEventListener('scroll',onScroll);
+      window.removeEventListener('resize',onResize);
       sphere?.dispose();
       delete root.dataset.sphere;
     };
   },[]);
 
-  return {hero,stage,hours,minutes,...active,showScene,step,lastScene};
+  return {hero,stage,hours,minutes,...active,showScene,step,lastScene:last};
 }

@@ -1,8 +1,8 @@
 "use client";
 import {useEffect,useRef} from 'react';
 import Link from 'next/link';
-import {ArrowUpRight,ChevronLeft,ChevronRight} from 'lucide-react';
-import {heroMessages,heroMoments} from '@/data/agency-content';
+import {ChevronLeft,ChevronRight} from 'lucide-react';
+import {heroHeading,heroMessages,heroMoments} from '@/data/agency-content';
 import {useAgencyMotion} from './use-agency-motion';
 import {MemberMenu} from './member-menu';
 import {PublicCategories} from '../public-categories';
@@ -16,11 +16,10 @@ import {HomeDiagnosis} from './home-diagnosis';
 import './agency.css';
 import './home.css';
 
-function StoryTitle({lines,id,heading}:{lines:readonly string[];id:string;heading:boolean}){
-  const Tag=heading?'h1':'p';
-  return <Tag id={id} className="kn-hero-title">
+function StoryTitle({lines,id}:{lines:readonly string[];id:string}){
+  return <p id={id} className="kn-hero-title">
     {lines.map((line,index)=><span className="kn-hero-mask" key={line}>{index>0&&' '}<span className="kn-hero-line" style={{'--line':index} as React.CSSProperties}>{line}</span></span>)}
-  </Tag>;
+  </p>;
 }
 
 /**
@@ -41,7 +40,7 @@ const stars=[
 ] as const;
 
 /** The copy sits on the side of the screen the light has not reached. */
-const sides=['end','start','start','start'] as const;
+const sides=['end','start','start','start','start','start'] as const;
 
 /**
  * Keeps the fixed masthead readable over whichever section is under it. Inside the hero
@@ -86,10 +85,11 @@ function useReveal(root:React.RefObject<HTMLDivElement|null>){
 }
 
 export function AgencyHome(){
-  const {hero,stage,hours,minutes,message,scene,quiet,upcoming,step,lastScene}=useAgencyMotion();
+  const {hero,stage,hours,minutes,scene,step,lastScene}=useAgencyMotion();
   const root=useMastheadTone();
   useReveal(root);
-  const position=(index:number)=>index<message?'before':index>message?'after':quiet?(upcoming?'after':'before'):'active';
+  // Copy already passed waits above its mask, copy still to come below it.
+  const position=(index:number)=>index<scene?'before':index>scene?'after':'active';
   return <div className="kn-home" data-kn-home="" id="top" ref={root}>
     <a className="kn-skip" href="#main-content">본문으로 건너뛰기</a>
     <header className="kn-masthead">
@@ -109,17 +109,16 @@ export function AgencyHome(){
           <canvas className="kn-sphere" aria-hidden="true"/>
           <CityLine/>
           <i className="kn-hero-grain" aria-hidden="true"/>
-          {/* A staged clock: it reads the scroll position, not the time where the visitor is. */}
+          {/* A staged clock: it shows the scene's time, not the time where the visitor is. */}
           <div className="kn-clock" aria-hidden="true">
             <span className="kn-clock-digits"><span ref={hours}>00</span><span className="kn-clock-colon">:</span><span ref={minutes}>00</span></span>
             <span className="kn-clock-day"><i/></span>
           </div>
+          <h1 className="kn-sr">{heroHeading}</h1>
           <div className="kn-hero-copy">
             {heroMessages.map((item,index)=>(
               <section key={item.id} className="kn-hero-scene" data-side={sides[index]} data-pos={position(index)} data-active={position(index)==='active'} inert={position(index)!=='active'} aria-labelledby={`kn-hero-title-${index}`}>
-                <StoryTitle id={`kn-hero-title-${index}`} lines={item.lines} heading={'heading' in item}/>
-                {'note' in item&&<p className="kn-hero-note">{item.note.split('\n').map(line=><span key={line}>{line}</span>)}</p>}
-                {'cta' in item&&<a href={item.cta.href} className="kn-hero-cta">{item.cta.label}<ArrowUpRight size={20} aria-hidden="true"/></a>}
+                <StoryTitle id={`kn-hero-title-${index}`} lines={item.lines}/>
               </section>
             ))}
           </div>

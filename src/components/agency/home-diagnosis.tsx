@@ -1,35 +1,35 @@
 "use client";
+import {useRef} from 'react';
 import Link from 'next/link';
+import {useRouter} from 'next/navigation';
 import {ArrowUpRight} from 'lucide-react';
 import {diagnosis} from '@/data/agency-content';
 
-const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
-
 /**
- * The /tools/ choice between Starter and Player, brought onto the home page. Each half is
- * one link into the same diagnosis the choice page opens: /tools/starter/ starts the
- * starter flow directly and /tools/player/ the player flow. Hovering or focusing a half
- * widens it. Phones stack the two halves.
+ * The close of the home page: the question, one line of context and one way forward. The
+ * Starter / Player choice itself stays on /tools/, where the link leads. On a plain click
+ * the page settles out briefly before the choice page opens; modified clicks (new tab,
+ * new window) and reduced motion go straight through.
  */
 export function HomeDiagnosis(){
-  return <section className="kn-diagnosis" id="diagnosis" data-tone="light" aria-labelledby="kn-diagnosis-title">
-    <header className="kn-wrap kn-diagnosis-head">
-      <h2 id="kn-diagnosis-title" className="kn-display">{diagnosis.title.map(line=><span className="kn-mask" key={line} data-reveal="mask"><span>{line}</span></span>)}</h2>
-      <p data-reveal="">{diagnosis.lede.map(line=><span key={line}>{line}</span>)}</p>
-    </header>
-    <div className="kn-choice">
-      {diagnosis.options.map(option=><Link key={option.id} href={option.href} className="kn-choice-half" data-mode={option.id} aria-labelledby={`kn-choice-${option.id}-title kn-choice-${option.id}-cta`}>
-        <span className="kn-choice-art" aria-hidden="true"><img src={base+option.image} alt="" loading="lazy" decoding="async"/></span>
-        <span className="kn-choice-copy">
-          <span className="kn-choice-name" lang="en">{option.name}<small>{option.label}</small></span>
-          <span className="kn-choice-title" id={`kn-choice-${option.id}-title`}>{option.title}</span>
-          <span className="kn-choice-text">{option.description}</span>
-          <span className="kn-choice-cta" id={`kn-choice-${option.id}-cta`}>{option.cta}<ArrowUpRight size={22} aria-hidden="true"/></span>
-        </span>
-      </Link>)}
+  const router=useRouter();
+  const root=useRef<HTMLElement>(null);
+  function leave(event:React.MouseEvent<HTMLAnchorElement>){
+    if(event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    event.preventDefault();
+    root.current?.closest<HTMLElement>('.kn-home')?.setAttribute('data-leaving','');
+    window.setTimeout(()=>router.push(diagnosis.cta.href),240);
+  }
+  return <section className="kn-diagnosis" id="diagnosis" ref={root} data-tone="light" aria-labelledby="kn-diagnosis-title">
+    <div className="kn-wrap kn-diagnosis-inner">
+      <h2 id="kn-diagnosis-title" className="kn-diagnosis-title">{diagnosis.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>
+      <div className="kn-diagnosis-foot" data-reveal="">
+        <p>{diagnosis.lede.map(line=><span key={line}>{line}</span>)}</p>
+        <Link href={diagnosis.cta.href} className="kn-diagnosis-cta" onClick={leave}>
+          <span>{diagnosis.cta.label}</span><span className="kn-diagnosis-arrow" aria-hidden="true"><ArrowUpRight size={26}/></span>
+        </Link>
+      </div>
     </div>
-    <nav className="kn-wrap kn-diagnosis-more" aria-label="다른 진단과 상담">
-      {diagnosis.more.map(item=><Link key={item.href} href={item.href} className="kn-link">{item.label}<ArrowUpRight size={18} aria-hidden="true"/></Link>)}
-    </nav>
   </section>;
 }
