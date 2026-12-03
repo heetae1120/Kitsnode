@@ -1,24 +1,31 @@
 "use client";
+import {useEffect,useRef} from 'react';
 import Link from 'next/link';
 import {ArrowUpRight,ChevronLeft,ChevronRight} from 'lucide-react';
-import {agencyContent as content} from '@/data/agency-content';
+import {heroMessages,heroMoments} from '@/data/agency-content';
 import {useAgencyMotion} from './use-agency-motion';
 import {MemberMenu} from './member-menu';
 import {PublicCategories} from '../public-categories';
 import {BrandWordmark} from '../brand-wordmark';
 import {DaylightMark} from './daylight-mark';
+import {CityLine} from './city-line';
+import {HomeServices} from './home-services';
+import {HomeProof} from './home-proof';
+import {HomeTechnology} from './home-technology';
+import {HomeDiagnosis} from './home-diagnosis';
 import './agency.css';
+import './home.css';
 
-function StoryTitle({lines,id,first=false}:{lines:readonly string[];id:string;first?:boolean}){
-  const Heading=first?'h1':'h2';
-  return <Heading id={id} className="kn-hero-title">
+function StoryTitle({lines,id,heading}:{lines:readonly string[];id:string;heading:boolean}){
+  const Tag=heading?'h1':'p';
+  return <Tag id={id} className="kn-hero-title">
     {lines.map((line,index)=><span className="kn-hero-mask" key={line}>{index>0&&' '}<span className="kn-hero-line" style={{'--line':index} as React.CSSProperties}>{line}</span></span>)}
-  </Heading>;
+  </Tag>;
 }
 
 /**
- * A few warm points of light for the night and dawn scenes, placed clear of the copy and
- * the header. Positions are percentages of the stage; size in px; only some twinkle.
+ * A few warm points of light for the night scenes, placed clear of the copy and the
+ * header. Positions are percentages of the stage; size in px; only some twinkle.
  */
 const stars=[
   {x:8,y:18,size:2.2,glow:.9,tone:'gold'},
@@ -31,32 +38,68 @@ const stars=[
   {x:89,y:28,size:1.4,glow:.6,tone:'amber',twinkle:8},
   {x:94,y:12,size:1.2,glow:.5,tone:'pale'},
   {x:30,y:44,size:1.2,glow:.45,tone:'gold'},
-  {x:84,y:90,size:1.5,glow:.55,tone:'pale',twinkle:10},
-  {x:12,y:72,size:1.3,glow:.5,tone:'amber'},
 ] as const;
 
-// The copy sits on the side of the screen the light has not reached yet.
-const scenes=[
-  {...content.opening,side:'end'},
-  {...content.precision,side:'end'},
-  {...content.expansion,side:'start'},
-] as const;
+/** The copy sits on the side of the screen the light has not reached. */
+const sides=['end','start','start','start'] as const;
+
+/**
+ * Keeps the fixed masthead readable over whichever section is under it. Inside the hero
+ * it takes the time of day; elsewhere it follows the section's data-tone.
+ */
+function useMastheadTone(){
+  const root=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const el=root.current;
+    if(!el)return;
+    const sections=[...el.querySelectorAll<HTMLElement>('[data-tone]')];
+    let frame=0;
+    const update=()=>{
+      frame=0;
+      const probe=40;
+      const under=sections.find(section=>{const box=section.getBoundingClientRect();return box.top<=probe&&box.bottom>probe;});
+      const tone=under?.dataset.tone??'hero';
+      if(el.dataset.masthead!==tone)el.dataset.masthead=tone;
+    };
+    const request=()=>{if(!frame)frame=requestAnimationFrame(update);};
+    update();
+    window.addEventListener('scroll',request,{passive:true});
+    window.addEventListener('resize',request);
+    return ()=>{cancelAnimationFrame(frame);window.removeEventListener('scroll',request);window.removeEventListener('resize',request);};
+  },[]);
+  return root;
+}
+
+/** Marks [data-reveal] elements once they come into view; CSS decides what that looks like. */
+function useReveal(root:React.RefObject<HTMLDivElement|null>){
+  useEffect(()=>{
+    const el=root.current;
+    if(!el)return;
+    el.dataset.revealReady='';
+    const targets=[...el.querySelectorAll<HTMLElement>('[data-reveal]')];
+    const observer=new IntersectionObserver(entries=>{
+      for(const entry of entries)if(entry.isIntersecting){(entry.target as HTMLElement).dataset.shown='';observer.unobserve(entry.target);}
+    },{rootMargin:'0px 0px -12% 0px'});
+    targets.forEach(target=>observer.observe(target));
+    return ()=>observer.disconnect();
+  },[root]);
+}
 
 export function AgencyHome(){
-  const {hero,stage,scene,quiet,upcoming,direction,showScene,step,lastScene}=useAgencyMotion();
-  const shown=quiet?-1:scene;
-  // Copy already passed waits above the stage, copy still to come waits below it.
-  const position=(index:number)=>index===shown?'active':index<scene||(index===scene&&!upcoming)?'before':'after';
-  return <div className="kn-home" data-kn-home="" id="top">
+  const {hero,stage,hours,minutes,message,scene,quiet,upcoming,step,lastScene}=useAgencyMotion();
+  const root=useMastheadTone();
+  useReveal(root);
+  const position=(index:number)=>index<message?'before':index>message?'after':quiet?(upcoming?'after':'before'):'active';
+  return <div className="kn-home" data-kn-home="" id="top" ref={root}>
     <a className="kn-skip" href="#main-content">본문으로 건너뛰기</a>
-    <header className="kn-masthead" data-scene={scene}>
-      <Link href="/" className="kn-masthead-mark" aria-label="키츠노드 홈" onClick={()=>showScene(0)}><BrandWordmark/></Link>
+    <header className="kn-masthead">
+      <Link href="/" className="kn-masthead-mark" aria-label="키츠노드 홈" onClick={()=>window.scrollTo({top:0})}><BrandWordmark/></Link>
       <PublicCategories/>
       <div className="kn-masthead-member"><MemberMenu/></div>
     </header>
     <main className="kn-home-main" id="main-content" tabIndex={-1}>
-      <section className="kn-hero" ref={hero} aria-label="키츠노드의 접근 방식">
-        <div className="kn-hero-stage" ref={stage} data-scene={scene} data-direction={direction}>
+      <section className="kn-hero" ref={hero} aria-label="24시간, 브랜드가 발견되는 시간">
+        <div className="kn-hero-stage" ref={stage} data-scene={scene}>
           <div className="kn-hero-sky" aria-hidden="true"><i className="kn-hero-glow"/></div>
           <div className="kn-hero-stars" aria-hidden="true">
             {stars.map((star,index)=><i key={index} data-tone={star.tone} data-twinkle={'twinkle' in star?'':undefined}
@@ -64,30 +107,35 @@ export function AgencyHome(){
           </div>
           <DaylightMark/>
           <canvas className="kn-sphere" aria-hidden="true"/>
+          <CityLine/>
           <i className="kn-hero-grain" aria-hidden="true"/>
+          {/* A staged clock: it reads the scroll position, not the time where the visitor is. */}
+          <div className="kn-clock" aria-hidden="true">
+            <span className="kn-clock-digits"><span ref={hours}>00</span><span className="kn-clock-colon">:</span><span ref={minutes}>00</span></span>
+            <span className="kn-clock-day"><i/></span>
+          </div>
           <div className="kn-hero-copy">
-            {scenes.map(({lines,description,side},index)=>(
-              <section key={lines[0]} className="kn-hero-scene" data-side={side} data-pos={position(index)} data-active={shown===index} inert={shown!==index} aria-labelledby={`kn-hero-title-${index}`}>
-                <StoryTitle id={`kn-hero-title-${index}`} lines={lines} first={index===0}/>
-                {description && <p className="kn-hero-note">{description}</p>}
+            {heroMessages.map((item,index)=>(
+              <section key={item.id} className="kn-hero-scene" data-side={sides[index]} data-pos={position(index)} data-active={position(index)==='active'} inert={position(index)!=='active'} aria-labelledby={`kn-hero-title-${index}`}>
+                <StoryTitle id={`kn-hero-title-${index}`} lines={item.lines} heading={'heading' in item}/>
+                {'note' in item&&<p className="kn-hero-note">{item.note.split('\n').map(line=><span key={line}>{line}</span>)}</p>}
+                {'cta' in item&&<a href={item.cta.href} className="kn-hero-cta">{item.cta.label}<ArrowUpRight size={20} aria-hidden="true"/></a>}
               </section>
             ))}
-            <section className="kn-hero-scene kn-hero-answer" data-side="start" id="diagnosis" data-pos={position(3)} data-active={shown===3} inert={shown!==3} aria-labelledby="kn-hero-answer-title">
-              <StoryTitle id="kn-hero-answer-title" lines={content.closing.lines}/>
-              <p className="kn-hero-note">{content.closing.description}</p>
-              <Link href={content.heroCta.href} className="kn-hero-cta">
-                {content.heroCta.label}<ArrowUpRight size={20} aria-hidden="true"/>
-              </Link>
-            </section>
           </div>
-          <nav className="kn-hero-time" aria-label="히어로 장면 이동">
+          <nav className="kn-hero-time" aria-label="시간대 이동">
+            <span className="kn-hero-moment" aria-live="off">{heroMoments[scene]}</span>
             <div className="kn-hero-controls">
-              <button type="button" onClick={()=>step(-1)} aria-disabled={scene===0} aria-label="이전 장면"><ChevronLeft size={20} aria-hidden="true"/></button>
-              <button type="button" onClick={()=>step(1)} aria-disabled={scene===lastScene} aria-label="다음 장면"><ChevronRight size={20} aria-hidden="true"/></button>
+              <button type="button" onClick={()=>step(-1)} aria-disabled={scene===0} aria-label="이전 시간대"><ChevronLeft size={20} aria-hidden="true"/></button>
+              <button type="button" onClick={()=>step(1)} aria-disabled={scene===lastScene} aria-label="다음 시간대"><ChevronRight size={20} aria-hidden="true"/></button>
             </div>
           </nav>
         </div>
       </section>
+      <HomeServices/>
+      <HomeProof/>
+      <HomeTechnology/>
+      <HomeDiagnosis/>
     </main>
   </div>;
 }
