@@ -5,7 +5,7 @@ export const AD_CHECK_HREF='/tools/?view=ad-check';
 export const SURVEY_HREF='/tools/about/#survey';
 const links=[
  {id:'profit',href:'/tools/',label:'상품 진단'},
- {id:'about',href:'/tools/about/',label:'소개'},
+ {id:'about',href:'/#what-we-do',label:'소개'},
 ] as const;
 
 export function PublicCategories({active}:{active?:string}){
