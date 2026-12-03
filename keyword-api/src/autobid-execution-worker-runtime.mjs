@@ -19,16 +19,20 @@ export function createAutobidExecutionWorkerRuntime({enabled=false,pool,trustedA
   const controller=new AbortController();refreshAbort=controller;const timer=setTimeout(()=>controller.abort(),refreshTimeoutMs);
   const cancelled=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('worker_refresh_cancelled')),{once:true}));
   const call=fn=>Promise.race([Promise.resolve().then(()=>{if(stopped||controller.signal.aborted)throw Error('worker_stopped');return fn();}),cancelled]);
-  let cursor=refreshCursor,count=0,scanned=0,last=-1;const capacity=Math.min(maxRules,maxRefreshTargets);refreshedRules=new Set();const seen=new Set();
+  let cursor=refreshCursor,count=0,scanned=0,last=-1,wrapped=false;const capacity=Math.min(maxRules,maxRefreshTargets);refreshedRules=new Set();const seen=new Set(),seenTargets=new Set();
   const live=()=>{const time=now();if(!Number.isSafeInteger(time)||time<last||time<scheduledAtMs||time-scheduledAtMs>=maxLatenessMs||stopped||controller.signal.aborted)return false;last=time;return true;};
   try{
    while(live()){
     const page=await call(()=>store.listRefreshTargets({scheduledAtMs,cursor,limit:Math.min(pageSize,capacity-scanned)}));
     if(!page||page.slotMs!==scheduledAtMs||!Array.isArray(page.items)||page.items.length>Math.min(pageSize,capacity-scanned)||page.nextCursor!==null&&(!uuid(page.nextCursor)||page.nextCursor===cursor||seen.has(page.nextCursor)))return {ok:false};
+    // A full final page cannot prove EOF: its continuation may be an empty
+    // tail on the next slot. Restart once within that same slot before doing
+    // any target work, preserving cross-slot fairness without an idle slot.
+    if(cursor!==null&&page.items.length===0&&page.nextCursor===null&&count===0&&scanned===0&&!wrapped){wrapped=true;cursor=null;refreshCursor=null;continue;}
     scanned+=page.nextCursor===null?page.items.length:Math.min(pageSize,capacity-scanned);
     refreshCursor=page.nextCursor;
     for(const binding of page.items){
-     if(!live()||++count>capacity)return {ok:false};let proof;try{proof=await call(()=>provider.refreshTarget({binding,signal:controller.signal}));}catch{proof=null;}
+     if(!live()||++count>capacity||!uuid(binding?.ruleId)||seenTargets.has(binding.ruleId.toLowerCase()))return {ok:false};seenTargets.add(binding.ruleId.toLowerCase());let proof;try{proof=await call(()=>provider.refreshTarget({binding,signal:controller.signal}));}catch{proof=null;}
      if(!live())return {ok:false};
      if(!proof||await call(()=>store.recordTarget(proof))!==true){if((await call(()=>store.observe({event:'host_attention',reason:'target_refresh_unavailable',ruleId:binding.ruleId,scheduledAtMs})))?.ok!==true)return {ok:false};continue;}
      refreshedRules.add(binding.ruleId);
