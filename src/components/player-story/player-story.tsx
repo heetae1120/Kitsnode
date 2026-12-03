@@ -43,7 +43,7 @@ export function PlayerStory({onStart}:{onStart:()=>void}){
           {chapters.map(({key,lines,note},index)=>(
             <section key={key} className="kn-ps-scene" data-chapter={key} data-pos={position(index)} data-active={shown===index} aria-labelledby={`kn-ps-title-${index}`}>
               <Title id={`kn-ps-title-${index}`} lines={lines} first={index===0}/>
-              <p className="kn-ps-note">{note}</p>
+              {note && <p className="kn-ps-note">{note}</p>}
             </section>
           ))}
           <section className="kn-ps-scene" data-chapter="value" data-pos={position(4)} data-active={shown===4} aria-labelledby="kn-ps-title-4">
