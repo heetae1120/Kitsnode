@@ -43,11 +43,12 @@ export function HomeProof(){
   return <section className="kn-proof" ref={root} id="proof" data-tone="dark" data-started={started?'':undefined} aria-labelledby="kn-proof-title">
     <div className="kn-wrap">
       <h2 id="kn-proof-title" className="kn-proof-title">{proof.title.map(line=><span key={line}>{line}</span>)}</h2>
-      <p className="kn-proof-figure" aria-label={`${proof.from}에서 ${proof.to.value}${proof.to.unit}까지`}>
+      <p className="kn-proof-figure" aria-label={`${proof.from}에서 연매출 ${proof.to.value}${proof.to.unit}까지`}>
         <span className="kn-proof-from" aria-hidden="true">{proof.from}</span>
         <span className="kn-proof-arrow" aria-hidden="true"/>
         <span className="kn-proof-to" aria-hidden="true"><b>{value}</b><small>{proof.to.unit}</small></span>
       </p>
+      <p className="kn-proof-basis">{proof.basis}</p>
       <ol className="kn-proof-years" aria-label={`${proof.years}년`}>
         {Array.from({length:proof.years},(_,i)=><li key={i} style={{'--year':i} as React.CSSProperties}><span>{i+1}년</span></li>)}
       </ol>

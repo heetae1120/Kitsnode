@@ -28,15 +28,16 @@ export const services = {
 } as const;
 
 /**
- * The brand we grew. The figure is stated as the scale of sales the brand reached, as the
- * about page and the brief do; it is not split into yearly figures we do not publish.
+ * The brand we grew. 130억원 is the brand's best single year of sales (annual, not
+ * cumulative); the rule beside it counts years only and shows no yearly figures.
  */
 export const proof = {
   title:['하나의 브랜드,','4년간의 성장.'],
   from:'0원',
   to:{value:130,unit:'억원'},
+  basis:'연 최고 매출 기준',
   years:4,
-  body:['하나의 소형 전자제품 브랜드를','4년 만에 매출 130억원 규모로 성장시킨 경험.'],
+  body:['하나의 소형 전자제품 브랜드를','4년 만에 연매출 130억원 규모로 성장시킨 경험.'],
   close:['상품의 시작부터 브랜드의 성장까지,','우리가 직접 만들어 온 결과입니다.'],
   store:{label:'브랜드스토어에서 확인하기',href:'https://brand.naver.com/reqm'},
   image:'/about-gallery/brand-people.webp',
