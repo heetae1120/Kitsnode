@@ -10,7 +10,8 @@ import {BrandWordmark} from '../brand-wordmark';
 import {DaylightMark} from './daylight-mark';
 import {CityLine} from './city-line';
 import {HomeServices} from './home-services';
-import {HomeProof} from './home-proof';
+import {HomeGrowth} from './home-growth';
+import {HomeCaseStudy} from './home-case-study';
 import {HomeTechnology} from './home-technology';
 import {HomeDiagnosis} from './home-diagnosis';
 import './agency.css';
@@ -84,7 +85,8 @@ function useReveal(root:React.RefObject<HTMLDivElement|null>){
   },[root]);
 }
 
-export function AgencyHome(){
+/** withRender: whether an approved product render is in public/ (checked at build time). */
+export function AgencyHome({withRender=false}:{withRender?:boolean}){
   const {hero,stage,hours,minutes,scene,step,lastScene}=useAgencyMotion();
   const root=useMastheadTone();
   useReveal(root);
@@ -132,7 +134,8 @@ export function AgencyHome(){
         </div>
       </section>
       <HomeServices/>
-      <HomeProof/>
+      <HomeGrowth/>
+      <HomeCaseStudy withRender={withRender}/>
       <HomeTechnology/>
       <HomeDiagnosis/>
     </main>

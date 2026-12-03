@@ -35,40 +35,57 @@ export const services = {
 
 /**
  * The brand we grew. 130억원 is the brand's best single year of sales (annual, not
- * cumulative); the rule beside it counts years only and shows no yearly figures.
+ * cumulative). The growth curve is a drawing of the four years, not a chart of them: we
+ * publish no yearly figures, so the curve has no data points between 0원 and 130억원.
  */
-export const proof = {
-  title:['하나의 브랜드,','4년간의 성장.'],
+export const growth = {
+  title:['우리는 브랜드를','키워본 사람들입니다.'],
+  lede:['하나의 소형 전자제품 브랜드.','시작부터 연매출 130억원까지, 단 4년.'],
   from:'0원',
   to:{value:130,unit:'억원'},
-  basis:'연 최고 매출 기준',
   years:4,
-  body:['하나의 소형 전자제품 브랜드를','4년 만에 연매출 130억원 규모로 성장시킨 경험.'],
-  close:['상품의 시작부터 브랜드의 성장까지,','우리가 직접 만들어 온 결과입니다.'],
-  store:{label:'브랜드스토어에서 확인하기',href:'https://brand.naver.com/reqm'},
-  image:'/about-gallery/brand-people.webp',
-  imageAlt:'REQM 팝업 매장에서 상품을 살펴보는 고객들',
+  span:'4 YEARS OF GROWTH',
+  basis:'*연 최고 매출 기준',
+  note:'성장 과정을 표현한 그래픽이며, 실제 연도별 매출 데이터가 아닙니다.',
 } as const;
 
-export const technology = {
-  title:['감각으로 발견하고,','데이터로 성장시킵니다.'],
-  lede:['상위노출과 매출만으로는','브랜드의 성장을 설명할 수 없습니다.'],
-  detail:['실제로 얼마를 쓰고,','얼마를 남기며,','어디에서 성장할 수 있는지 분석합니다.'],
-  items:[
-    {id:'roas',index:'01',name:'24H ROAS Monitoring',title:'24시간 광고 성과 모니터링',
-      points:['광고비 대비 매출 분석','광고 효율 변화 확인','상품별 및 광고별 성과 분석','광고비를 포함한 실제 수익성 점검'],
-      note:'ROAS라는 숫자 하나가 아니라, 광고 성과와 실제로 남는 이익이 함께 움직이는지 봅니다.',
-      link:{label:'내 광고 성과 진단하기',href:'/tools/player/'}},
-    {id:'bidding',index:'02',name:'Auto Bidding',title:'데이터 기반 자동입찰',
-      points:['키워드별 광고 성과 분석','입찰 조건 및 목표 설정','성과에 따른 입찰가 조정','불필요한 광고비 지출 최소화'],
-      note:'순위를 올리는 것이 목표가 아닙니다. 정해진 예산과 목표 안에서 광고비가 일하도록 입찰을 설계합니다.',
-      link:{label:'운영 방식 상담하기',href:'/tools/about/#survey'}},
-    {id:'cpc',index:'03',name:'NAVER CPC Analysis',title:'네이버 검색광고 분석',
-      points:['키워드별 검색 수요','클릭당 광고비','키워드 경쟁도','상품과 검색 키워드의 적합성','예상 광고비 및 수익성 분석'],
-      note:'상품이 팔릴 수 있는 검색어인지, 그 검색어에 쓰는 광고비가 남는 구조인지 확인합니다.',
-      link:{label:'키워드 직접 분석하기',href:'/tools/?view=ad-check'}},
+/** What customers did with the brand's products: brand-wide totals, not one product's. */
+export const customerProof = {
+  title:['고객의 선택으로','증명된 성장.'],
+  stats:[
+    {id:'reviews',value:20,unit:'만+',label:'누적 리뷰 수',source:'네이버 기준'},
+    {id:'units',value:130,unit:'만+',label:'누적 판매 수량'},
   ],
-  close:{lines:['매출보다 중요한 건,','실제로 남는 이익.'],question:['그렇다면,','당신의 상품은 준비되어 있나요?']},
+  scope:'리뷰와 판매 수량은 개별 상품이 아닌 브랜드 전체의 누적 성과입니다.',
+  lede:['상품을 발견하고, 시장을 이해하고,','고객이 다시 찾는 브랜드를 만들기까지.','우리가 직접 만들어 온 결과입니다.'],
+  store:{label:'브랜드 스토어 확인하기',href:'https://brand.naver.com/reqm'},
+  visualNote:'보조배터리와 충전기는 브랜드 사례를 상징하는 콘셉트 비주얼입니다.',
+  // Placed here by hand once a render is approved; the page uses it only if the file exists.
+  render:'/case-study/power-bank-charger.webp',
+  renderAlt:'아이보리 컬러의 보조배터리와 USB-C 충전기를 산업디자인 설계 도면과 함께 표현한 콘셉트 비주얼',
+} as const;
+
+/**
+ * The advertising work, as a row of cards. Every figure in the card graphics is an
+ * example, labelled as such; nothing here bids or monitors for a visitor.
+ */
+export const technology = {
+  title:['시장은 멈추지 않으니까,','우리의 분석도 멈추지 않습니다.'],
+  lede:['24시간 움직이는 시장.','데이터로 기회를 발견하고, 기술로 성과를 최적화합니다.'],
+  example:'카드 속 그래픽은 예시 데이터입니다.',
+  cards:[
+    {id:'roas',index:'01',name:'24H ROAS MONITORING',title:['광고가 움직이는 모든 순간.'],
+      body:'24시간 광고 성과를 모니터링하고, 광고비 대비 매출과 실제 수익성을 분석합니다.',
+      link:{label:'내 광고 성과 진단하기',href:'/tools/player/'}},
+    {id:'bidding',index:'02',name:'AUTO BIDDING',title:['더 높은 순위보다,','더 나은 효율을.'],
+      body:'광고 성과와 목표 조건에 따라 입찰가를 조정하고 광고비를 최적화합니다.'},
+    {id:'cpc',index:'03',name:'NAVER CPC ANALYSIS',title:['고객이 검색하는 것에서,','시장의 답을 찾습니다.'],
+      body:'네이버 검색광고 데이터를 기반으로 검색 수요, 키워드 경쟁도, 클릭당 광고비를 분석합니다.',
+      link:{label:'키워드 직접 분석하기',href:'/tools/?view=ad-check'}},
+    {id:'profit',index:'04',name:'PROFIT ANALYSIS',title:['매출보다 중요한 건,','실제로 남는 이익.'],
+      body:'상품 원가부터 광고비, 수수료까지. 판매 이후 실제로 남는 이익을 분석합니다.',
+      link:{label:'내 상품 이익 계산하기',href:'/tools/'}},
+  ],
 } as const;
 
 /** The close of the page: one question and one way forward, to the /tools/ choice page. */

@@ -1,0 +1,45 @@
+# 고객 성과 섹션 제품 렌더 — Higgsfield 제작 지시서
+
+메인 홈페이지의 "고객의 선택으로 증명된 성장" 섹션(`src/components/agency/home-case-study.tsx`)에 들어갈 보조배터리·충전기 산업디자인 렌더의 제작 지시서입니다.
+
+## 현재 상태
+- **첨부 레퍼런스**: 요청에 언급된 레퍼런스 이미지(보조배터리·충전기, 매드업)는 작업 환경에 전달되지 않았습니다.
+- **Higgsfield**: 이 작업 환경에 연결된 커넥터는 모델 목록과 크레딧 조회만 가능하고 생성 기능이 없습니다. 그래서 **렌더는 아직 만들지 않았습니다.**
+- **지금 표시되는 화면**: 코드(SVG)로 그린 산업디자인 도면이 같은 자리에 표시됩니다. 보조배터리와 충전기의 정면도·측면도, 포트, 스톤 받침대, 오렌지 궤도선·노드로 구성됩니다.
+
+## 적용 방법
+1. **파일 저장**: 승인된 렌더를 `public/case-study/power-bank-charger.webp`로 저장합니다.
+2. **빌드 시 자동 감지**: 빌드할 때 `src/app/page.tsx`가 이 파일이 있는지 확인합니다. 파일이 있으면 렌더가 도면 자리에 깔리고, 코드로 그린 제품·받침대는 숨겨집니다. 설계선과 오렌지 궤도선은 렌더 위에 그대로 남습니다. 파일을 넣고 다시 빌드하기만 하면 되고, 코드는 수정하지 않아도 됩니다.
+3. **파일 규격**:
+   - 1920×1382 이상(가로 1000 : 세로 720 비율)
+   - 배경 `#0c0c0f`, 가장자리 10%는 같은 블랙으로 자연스럽게 페이드
+   - WebP 품질 80, 500KB 이하
+4. **구도**: 제품은 화면 중앙에서 약간 오른쪽, 받침대 윗면은 세로 78% 지점에 두면 코드의 설계선·궤도선과 맞습니다.
+
+## 권장 모델과 순서
+- **시안**: `gpt_image_2_6`(Higgsfield 기본 이미지 모델, 제품 사진·편집용), `quality: medium`, `resolution: 1k`, `16:9`, 레퍼런스 이미지 1장. 2~4장으로 구도·소재·비례만 검증합니다.
+- **최종**: 채택한 시안만 `quality: high`, `resolution: 2k`로 다시 만듭니다.
+- 4k와 `max` 품질은 쓰지 않습니다. 웹 섹션에는 과하고 크레딧만 늘어납니다.
+
+## 프롬프트
+Ultra-premium industrial design visualization of a portable power bank and a compact USB-C wall charger, presented as a sophisticated consumer electronics brand case study.
+Use the attached reference image as the primary art direction reference. Preserve its mature industrial design aesthetic, realistic product proportions, refined composition, charcoal-black environment, warm ivory product materials, and restrained orange accents.
+A large, slim rectangular power bank with precise rounded edges, subtle matte micro-texture, realistic charging ports, and minimal LED indicators, positioned diagonally beside a compact wall charger with realistic metallic plug pins.
+Both products rest on a dark architectural concrete pedestal with refined surface texture.
+Surround the products with extremely thin technical drawing lines, orthographic outlines, front and side elevation silhouettes, geometric construction lines, and understated engineering callouts without numerical specifications.
+Combine photorealistic high-end product rendering with minimalist industrial design blueprints.
+Use controlled cinematic studio lighting, soft directional highlights, deep shadows, realistic material response, and a subtle burnt-orange rim light.
+A thin orange orbital curve and small connection nodes visually connect the products and technical drawings, representing the KITSNODE brand concept of connection.
+Sophisticated editorial composition, premium creative studio aesthetic, precise geometry, restrained typography-free design, architectural minimalism, realistic material finishes, strong visual hierarchy, generous negative space.
+The products must feel mature, commercially credible, and professionally engineered. They must never resemble toys, mascots, clay models, or generic 3D icons.
+Designed for a premium Korean brand strategy and technology website.
+Wide horizontal composition, 16:9 aspect ratio, high-resolution website hero asset.
+No embedded text, no generated logos, no sales figures, no arbitrary technical specifications, no certification marks.
+
+**Negative**: Toy-like products, clay rendering, cute 3D illustrations, cartoon electronics, childish proportions, plastic toys, mascot design, exaggerated rounded shapes, generic 3D icons, playful pastel colors, cheap product mockups, glossy artificial plastic, low-poly models, game assets, cyberpunk, neon lighting, excessive glow, unrealistic reflections, distorted USB ports, incorrect plug geometry, fake product logos, random text, fake technical specifications, cluttered blueprint graphics, excessive decorative elements, e-commerce thumbnail photography.
+
+## 검수 기준
+- **스타일**: 장난감·클레이·캐릭터 느낌이 조금이라도 있으면 쓰지 않습니다. 이 항목이 최우선입니다.
+- **포트·핀 형상**: USB-C 포트와 플러그 핀의 모양이 실제 제품과 맞아야 합니다.
+- **사양 표기 금지**: 레퍼런스에 있던 치수와 기술 사양을 그대로 쓰지 않습니다. 확인된 제품 정보가 아니기 때문입니다.
+- **콘셉트 비주얼**: 실제 모델이 확정되기 전까지는 브랜드 사례를 상징하는 콘셉트 비주얼로만 씁니다. 페이지에도 그렇게 표기돼 있습니다.
