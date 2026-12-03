@@ -69,7 +69,7 @@ export function AgencyHome(){
             {scenes.map(({lines,description,side},index)=>(
               <section key={lines[0]} className="kn-hero-scene" data-side={side} data-pos={position(index)} data-active={shown===index} inert={shown!==index} aria-labelledby={`kn-hero-title-${index}`}>
                 <StoryTitle id={`kn-hero-title-${index}`} lines={lines} first={index===0}/>
-                <p className="kn-hero-note">{description}</p>
+                {description && <p className="kn-hero-note">{description}</p>}
               </section>
             ))}
             <section className="kn-hero-scene kn-hero-answer" data-side="start" id="diagnosis" data-pos={position(3)} data-active={shown===3} inert={shown!==3} aria-labelledby="kn-hero-answer-title">

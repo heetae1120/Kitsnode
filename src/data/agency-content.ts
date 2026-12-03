@@ -2,19 +2,19 @@
 export const agencyContent = {
   heroCta: {label:'상품 진단하기',href:'/tools/'},
   opening: {
-    lines:['당신이 하루를 마치는 시간,','우리는 당신의','내일을 생각합니다.'],
-    description:'상품의 가능성부터 성장의 방향까지.',
+    lines:['당신이 쉬는 시간,','내일의 성장을 생각합니다.'],
+    description:'',
   },
   precision: {
-    lines:['미처 생각하지 못한','순간에도,','성장의 단서를 찾습니다.'],
-    description:'놓치고 있던 상품의 가능성까지.',
+    lines:['미처 보지 못한','성장의 단서.'],
+    description:'',
   },
   expansion: {
-    lines:['보이지 않았던 가능성이,','조금씩 선명해집니다.'],
-    description:'상품 분석부터 효율적인 광고 전략까지.',
+    lines:['상품의 가능성을,','성장의 전략으로.'],
+    description:'상품 분석부터 광고 전략까지.',
   },
   closing: {
-    lines:['새로운 하루,','당신의 다음 성장이','시작됩니다.'],
-    description:'성공을 향한 전략적 파트너, Kitsnode.',
+    lines:['새로운 하루,','다음 성장의 시작.'],
+    description:'당신의 성장 파트너, 키츠노드.',
   },
 } as const;
