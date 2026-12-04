@@ -4,24 +4,21 @@
  */
 
 /**
- * The hero is six scenes, one per wheel gesture. `at` is the time of day each scene shows on
- * the 0–4 clock (00:00, 06:00, 12:00, 18:00, 24:00); the last two share midnight, when the
- * sentence ends and the analysis begins. Read in order, the scenes make one sentence.
+ * The hero is three scenes, one per wheel gesture: midnight, dawn and morning. `at` is the
+ * scene's place on the hero's clock, which runs from 00:00 (0) to 08:00 (2) in four-hour
+ * steps; the moon at midnight turns into the sun of the morning along the way.
  */
 export const heroMessages = [
   {id:'asleep',at:0,lines:['당신이 잠든 순간에도,']},
-  {id:'search',at:1,lines:['누군가는 새로운 상품을','검색하고,']},
-  {id:'discover',at:2,lines:['당신의 브랜드를','발견합니다.']},
-  {id:'meet',at:3,lines:['브랜드가 고객과','만나는 시간은,']},
-  {id:'continuous',at:4,lines:['멈추지 않습니다.']},
-  {id:'analyse',at:4,lines:['24시간, 우리는 브랜드의','다음 가능성을 분석합니다.']},
+  {id:'dawn',at:1,lines:['성장의 가능성을','찾습니다.']},
+  {id:'morning',at:2,lines:['당신의','다음 성장으로.']},
 ] as const;
 
 /** The whole hero sentence, for the page's one heading. */
-export const heroHeading = '당신이 잠든 순간에도 누군가는 새로운 상품을 검색하고 당신의 브랜드를 발견합니다. 브랜드가 고객과 만나는 시간은 멈추지 않습니다.';
+export const heroHeading = '당신이 잠든 순간에도, 성장의 가능성을 찾습니다. 당신의 다음 성장으로.';
 
 /** Names of the moments the clock shows, one per scene. */
-export const heroMoments = ['자정','아침','한낮','저녁','자정','자정'] as const;
+export const heroMoments = ['자정','새벽','아침'] as const;
 
 export const services = {
   title:['상품에서 시작해,','브랜드로 완성합니다.'],
@@ -59,10 +56,7 @@ export const customerProof = {
   scope:'리뷰와 판매 수량은 개별 상품이 아닌 브랜드 전체의 누적 성과입니다.',
   lede:['상품을 발견하고, 시장을 이해하고,','고객이 다시 찾는 브랜드를 만들기까지.','우리가 직접 만들어 온 결과입니다.'],
   store:{label:'브랜드 스토어 확인하기',href:'https://brand.naver.com/reqm'},
-  visualNote:'브랜드의 보조배터리와 무선충전기 외관을 바탕으로 그린 콘셉트 도면입니다.',
-  // Placed here by hand once a render is approved; the page uses it only if the file exists.
-  render:'/case-study/power-bank-charger.webp',
-  renderAlt:'아이보리 컬러의 보조배터리와 원뿔형 무선충전기를 산업디자인 설계 도면과 함께 표현한 콘셉트 비주얼',
+  visualNote:'브랜드의 보조배터리와 무선충전기 외관을 바탕으로 그린 디자인 스케치입니다.',
 } as const;
 
 /**

@@ -41,7 +41,7 @@ const stars=[
 ] as const;
 
 /** The copy sits on the side of the screen the light has not reached. */
-const sides=['end','start','start','start','start','start'] as const;
+const sides=['end','start','start'] as const;
 
 /**
  * Keeps the fixed masthead readable over whichever section is under it. Inside the hero
@@ -85,8 +85,7 @@ function useReveal(root:React.RefObject<HTMLDivElement|null>){
   },[root]);
 }
 
-/** withRender: whether an approved product render is in public/ (checked at build time). */
-export function AgencyHome({withRender=false}:{withRender?:boolean}){
+export function AgencyHome(){
   const {hero,stage,hours,minutes,scene,step,lastScene}=useAgencyMotion();
   const root=useMastheadTone();
   useReveal(root);
@@ -135,7 +134,7 @@ export function AgencyHome({withRender=false}:{withRender?:boolean}){
       </section>
       <HomeServices/>
       <HomeGrowth/>
-      <HomeCaseStudy withRender={withRender}/>
+      <HomeCaseStudy/>
       <HomeTechnology/>
       <HomeDiagnosis/>
     </main>
