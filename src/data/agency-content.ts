@@ -59,10 +59,10 @@ export const customerProof = {
   scope:'리뷰와 판매 수량은 개별 상품이 아닌 브랜드 전체의 누적 성과입니다.',
   lede:['상품을 발견하고, 시장을 이해하고,','고객이 다시 찾는 브랜드를 만들기까지.','우리가 직접 만들어 온 결과입니다.'],
   store:{label:'브랜드 스토어 확인하기',href:'https://brand.naver.com/reqm'},
-  visualNote:'보조배터리와 충전기는 브랜드 사례를 상징하는 콘셉트 비주얼입니다.',
+  visualNote:'브랜드의 보조배터리와 무선충전기 외관을 바탕으로 그린 콘셉트 도면입니다.',
   // Placed here by hand once a render is approved; the page uses it only if the file exists.
   render:'/case-study/power-bank-charger.webp',
-  renderAlt:'아이보리 컬러의 보조배터리와 USB-C 충전기를 산업디자인 설계 도면과 함께 표현한 콘셉트 비주얼',
+  renderAlt:'아이보리 컬러의 보조배터리와 원뿔형 무선충전기를 산업디자인 설계 도면과 함께 표현한 콘셉트 비주얼',
 } as const;
 
 /**
