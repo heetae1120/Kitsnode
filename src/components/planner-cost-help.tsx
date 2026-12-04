@@ -16,12 +16,12 @@ const hints:Record<string,{text:string;links?:[string,string][]}>={
  certification:{text:'이번 상품의 인증·시험에 드는 총비용을 입력하세요. 인증비가 없으면 0원을 입력하세요.'},
  returnHandling:{text:'회수, 재포장, 재판매 불가로 생기는 비용을 반품 1건 기준으로 더하세요. 참고값은 5,000원이에요.'},
 };
-export function PlannerCostHelp({field,label}:{field:string;label:string}){
+export function PlannerCostHelp({field,label,keyboardAccessible=false}:{field:string;label:string;keyboardAccessible?:boolean}){
  const [open,setOpen]=useState(false);const id=useId();const hint=hints[field];if(!hint)return null;
  const feeDetails=field==='feePercent'?plannerMarketFees.map(({name,rate,basis})=>`${name} ${rate}%. ${basis}`):[];
  return <span className="mp-field-help" onMouseEnter={()=>setOpen(true)} onMouseLeave={()=>setOpen(false)} onFocus={()=>setOpen(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOpen(false);}} onKeyDown={e=>{if(e.key==='Escape')setOpen(false);}}>
    <span id={`mp-help-${field}`} className="ds-sr-only">{[...feeDetails,hint.text].join(' ')}</span>
-   <button type="button" tabIndex={-1} className="mp-hint-button" aria-label={`${label} 입력 안내`} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(true)}><CircleAlert size={16}/></button>
-   {open&&<span id={id} role="note" className="mp-help-content"><b>{label}</b>{feeDetails.map(detail=><span className="mp-help-fee-basis" key={detail}>{detail}</span>)}<span>{hint.text}</span>{hint.links&&<span className="mp-help-links">{hint.links.map(([text,href])=><a key={href} tabIndex={-1} href={href} target="_blank" rel="noreferrer">{text} ↗</a>)}</span>}</span>}
+   <button type="button" tabIndex={keyboardAccessible?undefined:-1} className="mp-hint-button" aria-label={`${label} 입력 안내`} aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(true)}><CircleAlert size={16}/></button>
+   {open&&<span id={id} role="note" className="mp-help-content"><b>{label}</b>{feeDetails.map(detail=><span className="mp-help-fee-basis" key={detail}>{detail}</span>)}<span>{hint.text}</span>{hint.links&&<span className="mp-help-links">{hint.links.map(([text,href])=><a key={href} tabIndex={keyboardAccessible?undefined:-1} href={href} target="_blank" rel="noreferrer">{text} ↗</a>)}</span>}</span>}
  </span>;
 }

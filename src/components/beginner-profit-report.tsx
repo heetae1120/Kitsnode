@@ -56,7 +56,7 @@ export function BeginnerProfitReport({initialAdIntro,initialSlide,name,months,on
     heading={page=><div className="ds-result-heading"><h1>{reportTitles[page]}</h1></div>}>
      <div className="mp-tablet-budget">
       <dl className="mp-plan-recap sd-result-summary" aria-label="판매 구조">
-       <div><dt>예상 {r.profitRoom<0?'손실':r.profitRoom>0?'이익':'손익'}</dt><dd className={r.profitRoom<0?'is-loss':undefined}>{money(r.profitRoom)}</dd><small>예상 매출에서 총 판매 비용 차감</small></div>
+       <div><dt>예상 {r.profitRoom<0?'손실':r.profitRoom>0?'이익':'손익'}</dt><dd className={r.profitRoom<0?'is-loss':undefined} data-result-positive={r.profitRoom>0||undefined}>{money(r.profitRoom)}</dd><small>예상 매출에서 총 판매 비용 차감</small></div>
        <div><dt>예상 매출</dt><dd>{money(r.sales)}</dd><small>{money(input.price)} × {input.quantity.toLocaleString('ko-KR')}개</small></div>
        <div><dt>총 판매 비용</dt><dd>{money(r.reserved)}</dd><small>상품 원가와 추가 비용 합계</small></div>
       </dl>

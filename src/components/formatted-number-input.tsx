@@ -5,7 +5,7 @@ type Props=Omit<InputHTMLAttributes<HTMLInputElement>,'value'|'onChange'|'type'>
 export function FormattedNumberInput({value,onValueChange,...props}:Props){
  const [editing,setEditing]=useState(false);
  // Format only after the edit is committed. No deferred caret writes can race typing.
- return <input {...props} type="text" inputMode="decimal" value={editing?value:formatNumericInput(value)} onFocus={event=>{setEditing(true);props.onFocus?.(event);}} onBlur={event=>{setEditing(false);props.onBlur?.(event);}} onChange={event=>{
+ return <input {...props} type="text" inputMode={props.inputMode??"decimal"} value={editing?value:formatNumericInput(value)} onFocus={event=>{setEditing(true);props.onFocus?.(event);}} onBlur={event=>{setEditing(false);props.onBlur?.(event);}} onChange={event=>{
   const raw=normalizeNumericInput(event.currentTarget.value);if(raw!==null)onValueChange(raw);
  }}/>;
 }

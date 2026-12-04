@@ -45,6 +45,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.sd-result-priority,#kn-boost){border-top:1px solid var(--k-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.sd-report-progress,#kn-boost){color:var(--k-sub)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.kn-tablet-slide-actions,#kn-boost){border-top:1px solid var(--k-line)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.sd-result-summary,.mp-plan-recap) :is(dd[data-result-positive],#kn-boost){color:var(--k-pos)!important}
 /* Stock schedule */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-reorder-metrics,.sd-stock-targets,#kn-boost){background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-l)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-reorder-metrics,.sd-stock-targets)>:is(div,span,#kn-boost){background:transparent!important;border-color:var(--k-line)!important}
@@ -57,9 +58,9 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(table,.mp-reorder-table) :is(th,td,tr,thead,tbody,#kn-boost){background:transparent!important;border-color:var(--k-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(thead th,#kn-boost){background:var(--k-surface-2)!important;color:var(--k-ink)!important}
 /* Buttons inside the player flow */
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-primary,#kn-boost){background:var(--k-blue)!important;border:1px solid var(--k-blue)!important;color:#fff!important;border-radius:999px!important;box-shadow:none!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-primary,#kn-boost){background:var(--starter-action)!important;border:1px solid var(--starter-action)!important;color:#fff!important;border-radius:999px!important;box-shadow:none!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .mp-primary :is(span,b,svg,#kn-boost){color:#fff!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-primary:hover:not(:disabled),#kn-boost){background:var(--k-blue-hover)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-primary:hover:not(:disabled),#kn-boost){background:var(--starter-action-hover)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-secondary,.ds-report-previous,#kn-boost){background:transparent!important;border:1px solid var(--k-field)!important;color:var(--k-ink)!important;border-radius:999px!important;box-shadow:none!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.mp-secondary,.ds-report-previous) :is(span,b,svg,#kn-boost){color:var(--k-ink)!important}
 /* Stock timeline: the reserve window reads as the brand blue; the risk windows keep
@@ -116,8 +117,8 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay .mp-input-wrap input::placeholder{color:#7a756b!important;opacity:1}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay .mp-input-wrap>:is(span,#kn-boost){color:var(--k-sub)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(.mp-error,#kn-boost){background:var(--k-neg-bg)!important;color:var(--k-neg)!important;border:0!important;border-left:3px solid var(--k-neg)!important;text-align:left}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(.mp-primary,#kn-boost){background:var(--k-blue)!important;color:#fff!important;border:1px solid var(--k-blue)!important;border-radius:999px!important;box-shadow:none!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay .mp-primary:hover{background:var(--k-blue-hover)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(.mp-primary,#kn-boost){background:var(--starter-action)!important;color:#fff!important;border:1px solid var(--starter-action)!important;border-radius:999px!important;box-shadow:none!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay .mp-primary:hover{background:var(--starter-action-hover)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay .mp-primary :is(svg,span){color:#fff!important}
 
 /* --------------------------------------------------------------------------
@@ -209,3 +210,162 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-result{animation:kn-sf-fade .8s ease both!important;opacity:.8}
 @keyframes kn-sf-settle{from{opacity:0;transform:translateY(24px) rotate(-8deg)}to{opacity:.75;transform:translateY(0) rotate(-8deg)}}
 @media(prefers-reduced-motion:reduce){html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.ds-search-window,.ds-search-result){animation:none!important}}
+
+/* Starter form controls share one box, including fields without a suffix. */
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-starter-flow] {
+  --starter-control-height: 52px;
+  --starter-action: #171717;
+  --starter-action-hover: #34312d;
+  --starter-label-height: 24px;
+  --starter-label-gap: 8px;
+  --starter-control-padding: 16px;
+  --starter-control-radius: 12px;
+  --starter-focus: #9a4b12;
+  --starter-accent: #a34919;
+  --starter-field-gap: 24px;
+
+  & .ds-product-capital {align-items:start;gap:var(--starter-field-gap);margin-bottom:32px;}
+  & .ds-product-capital :is(.mp-plan-row,.mp-budget-input,.mp-field) {min-width:0;margin:0;}
+  & .ds-product-capital .mp-field {padding:0;}
+  & .mp-ipad .mp-fields {gap:var(--starter-field-gap);}
+  & .mp-ipad .mp-field-label {
+    min-block-size:var(--starter-label-height);
+    margin:0;
+    align-items:center;
+    line-height:1.4;
+  }
+  & .mp-ipad .mp-field-label>label {line-height:inherit;}
+  & .mp-ipad .mp-field-help {flex:none;}
+  & .mp-ipad .mp-hint-button {width:24px;height:24px;color:var(--starter-accent)!important;}
+  & .mp-ipad .mp-hint-button svg {width:16px;height:16px;}
+  & .mp-ipad .mp-help-content {
+    box-sizing:border-box;
+    top:100%;
+    max-block-size:min(45dvh,360px);
+    overflow:auto;
+    background:var(--k-surface)!important;
+    color:var(--k-ink)!important;
+    border:1px solid var(--k-line)!important;
+    border-radius:var(--starter-control-radius);
+    box-shadow:0 8px 30px #17171720;
+  }
+  & .mp-ipad .mp-help-content :is(a,b) {color:var(--starter-accent)!important;}
+  & .mp-ipad :is(.mp-input-wrap,.mp-fee-control,.mp-creative-input-row) {margin-block-start:var(--starter-label-gap);}
+  & .mp-ipad :is(.mp-creative-input-row,.mp-fee-control)>.mp-input-wrap {margin:0;}
+  & .mp-ipad .mp-input-wrap {
+    display:flex;
+    align-items:center;
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    min-height:var(--starter-control-height);
+    padding:0;
+    border:1px solid var(--k-field)!important;
+    border-radius:var(--starter-control-radius)!important;
+    background:var(--k-surface)!important;
+    overflow:visible;
+  }
+  & .mp-ipad .mp-input-wrap input {
+    flex:1 1 0%;
+    width:0;
+    min-width:0;
+    box-sizing:border-box;
+    min-height:0;
+    height:calc(var(--starter-control-height) - 2px);
+    margin:0;
+    padding:0 var(--starter-control-padding)!important;
+    background:transparent!important;
+    border:0!important;
+    outline:0!important;
+    box-shadow:none!important;
+    font-size:16px;
+    line-height:1.25;
+    font-variant-numeric:tabular-nums;
+    scroll-margin-block:var(--ds-sticky-offset, 160px) 16px;
+  }
+  & .mp-ipad .mp-input-wrap:has(>span) input {padding-inline-end:6px!important;}
+  & .mp-ipad .mp-input-wrap>span {
+    position:static;
+    flex:none;
+    margin:0;
+    padding:0 var(--starter-control-padding) 0 0;
+    border:0;
+    color:var(--k-sub)!important;
+    background:none!important;
+    font-size:13px;
+    white-space:nowrap;
+  }
+  & .mp-ipad .mp-input-wrap:has(input:focus) {
+    outline:2px solid var(--starter-focus);
+    outline-offset:2px;
+  }
+  & .mp-ipad .mp-input-wrap:has(input[aria-invalid=true]) {border-color:var(--k-neg)!important;}
+  & .mp-ipad .mp-input-wrap:has(input[aria-invalid=true]:focus) {outline-color:var(--k-neg);}
+  & .mp-ipad .mp-fee-control {
+    height:auto;
+    min-height:var(--starter-control-height);
+    align-items:center;
+    padding:0 6px;
+    gap:6px;
+    background:var(--k-surface);
+    border-color:var(--k-line);
+  }
+  & .mp-ipad .mp-fee-control>.mp-input-wrap {flex:0 0 88px;height:auto;}
+  & .mp-ipad .mp-fee-control input {padding-inline-start:6px!important;}
+  & .mp-ipad .mp-fee-control .mp-input-wrap>span {padding-inline-end:8px;}
+  & .mp-ipad .mp-fee-control .mp-market-options button[aria-pressed=true] {
+    background:var(--k-warn-bg);
+    border-color:var(--starter-focus);
+    color:var(--k-ink);
+  }
+  & .mp-ipad .mp-fee-control .mp-input-wrap:has(input[readonly]) {background:var(--k-surface-2)!important;}
+  & .mp-ipad .sd-return-handling {background:var(--k-surface-2)!important;border:1px solid var(--k-line)!important;}
+  & .mp-ipad :is(.mp-quantity-capacity,.sd-form-tip,.mp-error) {line-height:1.5;overflow-wrap:anywhere;}
+  & .mp-ipad .mp-error {background:var(--k-neg-bg);color:var(--k-neg)!important;border-color:var(--k-neg);}
+  & .mp-ipad .mp-actions>button {min-height:48px;}
+  & .mp-ipad .mp-actions .mp-primary {background:var(--starter-action)!important;color:white!important;border-color:var(--starter-action)!important;}
+  & .mp-ipad .mp-actions .mp-primary:hover {background:var(--starter-action-hover)!important;}
+  & .mp-ipad .mp-actions .mp-primary:disabled {background:var(--k-surface-2)!important;color:var(--k-sub)!important;border-color:var(--k-line)!important;}
+  & .mp-ipad :is(button,a):focus-visible {outline:2px solid var(--starter-focus)!important;outline-offset:2px;}
+  & .mp-steps li[aria-current=step] .mp-step-number {color:var(--starter-accent)!important;}
+  & .mp-live-values b {font-variant-numeric:tabular-nums;}
+  & .mp-live-values b.ds-profit-positive {color:var(--k-pos)!important;}
+  & .mp-tablet-budget .sd-result-summary {
+    grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,1fr));
+    align-items:stretch;
+  }
+  & .mp-tablet-budget .sd-result-summary dd {
+    font-variant-numeric:tabular-nums;
+    line-height:1.2;
+    overflow-wrap:anywhere;
+  }
+
+  & .mp-workspace-report :is(.ds-profit-label strong,.mp-breakdown dd,.ds-reorder-kpis strong) {
+    min-width:0;
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+  }
+  & .mp-workspace-report .ds-profit-label strong {text-align:end;}
+  & .mp-workspace-report .kn-tablet-slide-actions :is(button,a) {min-height:48px;}
+}
+@media(max-width:900px) {
+  html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-starter-flow] .mp-ipad {
+    & .mp-fee-control {flex-direction:column;align-items:stretch;padding:8px;}
+    & .mp-fee-control>.mp-input-wrap {flex:initial;width:100%;}
+    & .mp-fee-control .mp-input-wrap input {text-align:start;padding-inline-start:var(--starter-control-padding)!important;}
+    & .mp-fee-control .mp-market-icon {display:none;}
+    & .mp-fee-control .mp-market-options {width:100%;}
+  }
+}
+@media(max-width:650px) {
+  html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data-starter-flow] {
+    --starter-field-gap:20px;
+    & .mp-ipad .mp-creative-input-row {flex-wrap:wrap;}
+    & .mp-ipad .mp-creative-input-row>.mp-input-wrap {flex-basis:100%;}
+    & .mp-ipad .mp-creative-input-row>output {flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;min-width:0;width:100%;padding:0;border:0;}
+    & .mp-tablet-budget .sd-result-summary {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+    & .mp-tablet-budget .sd-result-summary>div:first-child {grid-column:1/-1;border-bottom:1px solid var(--k-line)!important;border-inline-end:0;}
+    & .mp-tablet-budget .sd-result-summary dd {font-size:clamp(18px,5vw,24px);}
+    & .mp-tablet-budget .sd-result-summary>div:first-child dd {font-size:clamp(23px,6vw,30px);}
+  }
+}

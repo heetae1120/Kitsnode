@@ -2,11 +2,12 @@
 import {useEffect,useRef,useState,type RefObject} from 'react';
 
 /** One guide across input steps, dialogs and report forms; never moves typing focus. */
-export function useDiagnosisInputGuide(root:RefObject<HTMLDivElement|null>,enabled:boolean,revision:string){
+export function useDiagnosisInputGuide(root:RefObject<HTMLDivElement|null>,enabled:boolean,revision:string,waitForInteraction=false){
  const [message,setMessage]=useState('');
  const sync=useRef<(()=>void)|null>(null);
  useEffect(()=>{
   const el=root.current;if(!el||!enabled){setMessage('');return;}
+  let interacted=!waitForInteraction;
   let active:HTMLElement|null=null,timer:ReturnType<typeof setTimeout>|undefined,frame=0;
   function clear(){if(timer)clearTimeout(timer);active?.removeAttribute('data-guide-active');active?.removeAttribute('data-guide-idle');}
   function find(){
@@ -36,6 +37,7 @@ export function useDiagnosisInputGuide(root:RefObject<HTMLDivElement|null>,enabl
    const label=field.dataset.guideField||input.labels?.[0]?.textContent?.trim()||field.getAttribute('aria-label')||'다음 항목';
    active.dataset.guideActive='true';
    setMessage(`다음 입력: ${label}`);
+   if(!interacted)return;
    timer=setTimeout(()=>{
     if(!active)return;
     const unanswered=field.hasAttribute('data-guide-field')?field.dataset.guideComplete!=='true':!(field as HTMLInputElement).value.trim();
@@ -46,13 +48,13 @@ export function useDiagnosisInputGuide(root:RefObject<HTMLDivElement|null>,enabl
    },5000);
   }
   const queue=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>update());};
-  const activity=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>update(true));};
+  const activity=()=>{interacted=true;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>update(true));};
   const observer=new MutationObserver(queue);
   observer.observe(el,{childList:true,subtree:true,attributes:true,attributeFilter:['data-guide-complete','aria-hidden','inert','open']});
   el.addEventListener('input',activity);el.addEventListener('change',activity);el.addEventListener('click',queue);el.addEventListener('focusin',queue);el.addEventListener('focusout',queue);
   sync.current=queue;queue();
   return()=>{clear();cancelAnimationFrame(frame);observer.disconnect();el.removeEventListener('input',activity);el.removeEventListener('change',activity);el.removeEventListener('click',queue);el.removeEventListener('focusin',queue);el.removeEventListener('focusout',queue);sync.current=null;};
- },[root,enabled]);
+ },[root,enabled,waitForInteraction]);
  useEffect(()=>{sync.current?.();},[revision]);
  return message;
 }
