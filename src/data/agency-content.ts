@@ -20,13 +20,18 @@ export const heroHeading = '당신이 잠든 순간에도, 성장의 가능성�
 /** Names of the moments the clock shows, one per scene. */
 export const heroMoments = ['자정','새벽','아침'] as const;
 
+/**
+ * How we look at a client's product, in three steps, right after the hero's hours: the
+ * product, the market around it, and where to grow. (Our own brand appears later only as
+ * a case study, in the growth and customer-proof sections.)
+ */
 export const services = {
-  title:['상품에서 시작해,','브랜드로 완성합니다.'],
-  lede:['상품을 발견하는 순간부터','브랜드를 기억하는 순간까지.'],
+  title:['성장은 우연이 아닌,','분석에서 시작됩니다.'],
+  lede:['상품의 가능성부터 시장의 변화,','광고의 효율까지.'],
   items:[
-    {label:'Product',title:['팔리는 상품에는','이유가 있습니다.'],description:'상품의 시장 가능성, 경쟁력, 가격 구조, 수익성, 판매 전략을 분석합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
-    {label:'Pop-up',title:['브랜드를 경험하는','순간을 만듭니다.'],description:'고객이 상품과 브랜드를 직접 경험하고 기억할 수 있는 공간과 접점을 기획합니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
-    {label:'Branding',title:['한 번의 구매를 넘어,','다시 찾는 브랜드를 만듭니다.'],description:'상품의 본질과 차별점을 발견하고 지속 가능한 브랜드 가치로 발전시킵니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
+    {label:'Product',title:['상품을 이해합니다.'],description:'상품의 경쟁력과 시장의 수요, 실제 수익 구조를 분석합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
+    {label:'Market',title:['시장의 흐름을 읽습니다.'],description:'고객의 검색과 구매 행동, 경쟁 상품의 변화를 살핍니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
+    {label:'Growth',title:['성장의 방향을 설계합니다.'],description:'필요한 곳에 투자하고, 지속적인 분석으로 광고 효율을 개선합니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
   ],
 } as const;
 
