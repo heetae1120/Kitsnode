@@ -58,7 +58,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-clock-day::after{content:"";position:absolute;top:-3px;left:calc(var(--kn-hero-progress,0) * 100%);width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--kn-orange)}
 .kn-hero-note span{display:block}
 .kn-hero-time{align-items:center;gap:16px}
-.kn-hero-moment{font-size:14px;font-weight:600;letter-spacing:-.01em;color:var(--kn-hero-sub);min-width:5em;text-align:right}
 
 .kn-city{position:absolute;z-index:0;left:0;right:0;bottom:0;height:clamp(150px,30vh,340px);pointer-events:none;overflow:hidden}
 .kn-city svg{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 100%}
@@ -172,9 +171,8 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-cs-cta:is(:hover,:focus-visible){background:var(--kn-orange);border-color:var(--kn-orange);color:var(--kn-ink)}
 .kn-cs-cta:is(:hover,:focus-visible) svg{transform:translate(3px,-3px)}
 .kn-cs-visual{position:relative;margin:0;aspect-ratio:1000/450}
-.kn-cs-visual figcaption{position:absolute;left:3%;bottom:-10px;font-size:12px;color:#8d8a83}
 /* The product sketch: ivory lines on black, no fills. It draws itself once, in order, and
-   then stays still: construction, outlines and the disc, details, hatching, notes. */
+   then stays still: construction, outlines and the disc, details, hatching. */
 .kn-cs-drawing{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 /* Lines only. (Scoped to groups: the mask that hides edges behind the disc needs its fills.) */
 .kn-cs-drawing g :is(path,rect,circle,ellipse){fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -187,9 +185,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-sk-hatch path{stroke:#efe9dd;stroke-opacity:.14;stroke-width:.8}
 .kn-cs-drawing .kn-sk-hidden{stroke-dasharray:4 5}
 .kn-cs-drawing .kn-sk-center{stroke-dasharray:14 4 2 4}
-.kn-sk-leader{stroke:#efe9dd;stroke-opacity:.4;stroke-width:1}
-.kn-sk-notes text{font-size:12px;font-weight:600;fill:#b7b4ac;letter-spacing:-.01em}
-.kn-sk-notes .kn-sk-view{font-size:11px;font-weight:700;letter-spacing:.16em;fill:#8d8a83}
 .kn-cs-drawing :is(.kn-sk-construct,.kn-sk-outline,.kn-sk-accent,.kn-sk-detail) :is(path,rect,circle,ellipse):not(.kn-sk-hidden):not(.kn-sk-center){stroke-dasharray:1}
 /* Drawn once with an animation that starts when the section is shown ("both" holds the
    undrawn state through each group's delay). Transitions are not used here: Chrome drops a
@@ -202,32 +197,31 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-cs[data-shown] .kn-sk-detail :is(path,rect,circle,ellipse):not(.kn-sk-hidden):not(.kn-sk-center){animation:kn-sk-draw 1s var(--kn-ease) 1.2s both}
 .kn-cs[data-shown] :is(.kn-sk-hidden,.kn-sk-center){animation:kn-sk-fade .8s ease 1.2s both}
 .kn-cs[data-shown] .kn-sk-hatch{animation:kn-sk-fade .9s ease 1.8s both}
-.kn-cs[data-shown] .kn-sk-notes{animation:kn-sk-fade .8s ease 2.1s both}
 /* Before the section is in view (only once scripts can bring it in). */
 .kn-home[data-reveal-ready] .kn-cs:not([data-shown]) .kn-cs-drawing :is(.kn-sk-construct,.kn-sk-outline,.kn-sk-accent,.kn-sk-detail) :is(path,rect,circle,ellipse):not(.kn-sk-hidden):not(.kn-sk-center){stroke-dashoffset:1}
-.kn-home[data-reveal-ready] .kn-cs:not([data-shown]) :is(.kn-sk-hidden,.kn-sk-center,.kn-sk-hatch,.kn-sk-notes){opacity:0}
+.kn-home[data-reveal-ready] .kn-cs:not([data-shown]) :is(.kn-sk-hidden,.kn-sk-center,.kn-sk-hatch){opacity:0}
 .kn-home[data-reveal-ready] .kn-cs:not([data-shown]) .kn-cs-cta{opacity:0;transform:translateY(10px)}
 .kn-cs[data-shown] .kn-cs-cta{transition-delay:0s,0s,0s,2.9s,2.9s}
 
-/* ── Technology: four still service cards and a detail dialog ─────────── */
+/* ── Technology: four still service cards ─────────────────────────────── */
 .kn-tech{background:var(--kn-dark);color:var(--kn-moon);padding:clamp(100px,15vh,170px) 0 clamp(90px,13vh,150px);border-top:1px solid #1c1c21}
 .kn-tech-title{margin:0;font-size:clamp(34px,4.2vw,74px);font-weight:740;line-height:1.1;letter-spacing:-.05em}
 .kn-tech-lede{margin:clamp(16px,2.4vh,26px) 0 0;font-size:clamp(16px,1.35vw,20px);line-height:1.6;color:var(--kn-moon-sub)}
 .kn-tech-lede span{display:block}
-.kn-svc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(16px,1.6vw,24px);margin:clamp(44px,7vh,72px) 0 0;padding:0;list-style:none}
-.kn-svc-grid>li{display:flex;min-width:0}
-.kn-svc-card{display:flex;flex-direction:column;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+/* The cards get a wider frame than the page's text column so they can be larger and
+   further apart; the section's title moves with them so its left edge stays shared. */
+.kn-tech-wrap{max-width:calc(1600px + 2 * clamp(24px,2.6vw,var(--kn-gutter)));padding:0 clamp(24px,2.6vw,var(--kn-gutter))}
+.kn-svc-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(28px,2.4vw,40px);margin:clamp(44px,7vh,72px) 0 0;padding:0;list-style:none}
+.kn-svc-card{display:flex;flex-direction:column;min-width:0}
 /* The image frame never changes size; only the picture inside it grows on hover. */
-.kn-svc-image{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;background:var(--kn-dark-2);border:1px solid var(--kn-dark-rule)}
+.kn-svc-image{position:relative;display:block;aspect-ratio:6/5;overflow:hidden;background:var(--kn-dark-2);border:1px solid var(--kn-dark-rule)}
 .kn-svc-zoom{display:block;width:100%;height:100%;transform:scale(1);transition:transform .45s cubic-bezier(.2,.75,.12,1)}
-.kn-svc-card:is(:hover,:focus-visible) .kn-svc-zoom{transform:scale(1.05)}
-.kn-svc-meta{display:flex;align-items:center;gap:10px;margin-top:20px;padding-top:14px;border-top:1px solid var(--kn-dark-rule);font-size:11px;font-weight:700;letter-spacing:.16em;color:#8d8a83}
+.kn-svc-card:hover .kn-svc-zoom{transform:scale(1.05)}
+.kn-svc-meta{display:flex;align-items:center;gap:10px;margin-top:22px;padding-top:14px;border-top:1px solid var(--kn-dark-rule);font-size:11px;font-weight:700;letter-spacing:.16em;color:#8d8a83}
 .kn-svc-index{color:var(--kn-orange)}
 .kn-svc-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.kn-svc-plus{flex:none;color:var(--kn-moon)}
-.kn-svc-title{display:block;min-height:2.6em;margin-top:12px;font-size:clamp(18px,1.45vw,23px);font-weight:720;line-height:1.3;letter-spacing:-.035em}
+.kn-svc-title{display:block;min-height:2.6em;margin:12px 0 0;font-size:clamp(18px,1.45vw,23px);font-weight:720;line-height:1.3;letter-spacing:-.035em}
 .kn-svc-title span{display:block}
-.kn-home .kn-svc-card:focus-visible{outline:2px solid var(--kn-orange);outline-offset:6px;border-radius:0}
 .kn-tech-example{margin:24px 0 0;font-size:13px;color:#8d8a83}
 
 /* The images: thin ivory lines, one orange element, no motion. */
@@ -252,28 +246,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-ti-query{font-size:17px;font-weight:650;fill:var(--kn-moon)}
 .kn-ti-center{font-size:15px;font-weight:760;letter-spacing:.06em;fill:var(--kn-moon);text-anchor:middle}
 .kn-ti-note{font-size:10px;fill:#8d8a83;text-anchor:end;letter-spacing:.04em}
-
-/* Detail dialog: an ivory sheet with the image on its dark ground beside the text. */
-.kn-svc-dialog{width:min(980px,calc(100vw - 32px));max-width:none;max-height:calc(100svh - 48px);margin:auto;padding:0;border:0;background:transparent;color:var(--kn-ink);overflow:visible}
-.kn-svc-dialog::backdrop{background:rgb(12 12 15 / .72);backdrop-filter:blur(4px)}
-.kn-svc-dialog[open]{animation:kn-svc-in .32s cubic-bezier(.2,.75,.12,1)}
-.kn-svc-dialog[open]::backdrop{animation:kn-svc-fade .32s ease}
-@keyframes kn-svc-in{from{opacity:0;transform:translateY(14px)}}
-@keyframes kn-svc-fade{from{opacity:0}}
-.kn-svc-sheet{position:relative;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);max-height:calc(100svh - 48px);overflow:auto;background:var(--kn-ivory);border:1px solid var(--kn-rule)}
-.kn-svc-figure{background:var(--kn-dark-2);aspect-ratio:4/3;align-self:start}
-.kn-svc-body{display:flex;flex-direction:column;padding:clamp(28px,3.4vw,48px) clamp(24px,3vw,44px) clamp(24px,3vw,40px)}
-.kn-svc-dialog-name{margin:0;font-size:11px;font-weight:700;letter-spacing:.16em;color:var(--kn-sub)}
-.kn-svc-dialog-name span{margin-right:10px;color:var(--kn-orange-ink)}
-.kn-svc-body h3{margin:16px 0 0;font-size:clamp(24px,2.4vw,34px);font-weight:740;line-height:1.25;letter-spacing:-.04em}
-.kn-svc-body h3 span{display:block}
-.kn-svc-text{margin:18px 0 0;font-size:16px;line-height:1.7;color:var(--kn-sub)}
-.kn-svc-link{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;align-self:flex-start;min-height:52px;margin-top:28px;padding:0 18px 0 20px;border:1px solid var(--kn-ink);color:var(--kn-ink);font-size:15px;font-weight:700;text-decoration:none;transition:background-color .3s ease,color .3s ease}
-.kn-svc-link:is(:hover,:focus-visible){background:var(--kn-ink);color:var(--kn-ivory)}
-.kn-svc-example{margin:auto 0 0;padding-top:28px;font-size:12px;color:var(--kn-sub)}
-.kn-svc-close{position:absolute;z-index:1;top:12px;right:12px;display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--kn-rule);background:var(--kn-ivory);color:var(--kn-ink);cursor:pointer;transition:border-color .25s ease}
-.kn-svc-close:hover{border-color:var(--kn-ink)}
-.kn-svc-dialog :is(.kn-svc-close,.kn-svc-link):focus-visible{outline:2px solid var(--kn-orange);outline-offset:3px}
 
 /* ── Diagnosis: one question, one way forward ─────────────────────────── */
 .kn-diagnosis{background:var(--kn-ivory);color:var(--kn-ink);scroll-margin-top:var(--kn-masthead)}
@@ -312,7 +284,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
   .kn-city{height:clamp(120px,22vh,200px)}
   /* On phones the copy stands on the skyline, not in front of its windows. */
   .kn-hero-copy{bottom:calc(clamp(120px,22vh,200px) + 12px)}
-  .kn-hero-moment{display:none}
   .kn-display{font-size:clamp(36px,10.4vw,52px);line-height:1.14}
   .kn-services-head{position:static;padding:88px var(--kn-gutter) 40px}
   .kn-services-head h2{font-size:clamp(32px,9vw,44px)}
@@ -346,9 +317,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
   .kn-cs{padding:80px 0 96px}
   .kn-cs-grid{grid-template-columns:1fr;padding:0}
   .kn-cs-visual{order:-1;margin:0 var(--kn-gutter) 56px}
-  /* Callouts would be a few pixels tall here; the caption moves under the drawing. */
-  .kn-sk-notes{display:none}
-  .kn-cs-visual figcaption{bottom:-34px;left:0}
   .kn-cs-copy{padding:0 var(--kn-gutter)}
   .kn-cs-title{font-size:clamp(32px,9vw,44px)}
   .kn-cs-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
@@ -357,20 +325,17 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 
   .kn-tech{padding:88px 0 80px}
   .kn-tech-title{font-size:clamp(28px,8vw,40px)}
+  .kn-tech-wrap{padding:0 var(--kn-gutter)}
   /* Phones: the cards in one row the visitor moves by hand; nothing slides by itself. */
   .kn-svc-grid{display:flex;gap:14px;margin-left:calc(var(--kn-gutter) * -1);margin-right:calc(var(--kn-gutter) * -1);padding:0 var(--kn-gutter) 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 var(--kn-gutter);scrollbar-width:none}
   .kn-svc-grid::-webkit-scrollbar{display:none}
   .kn-svc-grid>li{flex:0 0 78%;scroll-snap-align:start}
-  .kn-svc-sheet{grid-template-columns:1fr}
-  .kn-svc-body{padding:24px 22px 26px}
-  .kn-svc-link{align-self:stretch}
 }
 
 @media (prefers-reduced-motion:reduce){
   .kn-city-traffic{animation:none!important}
   .kn-home[data-reveal-ready] [data-reveal]>span,.kn-home[data-reveal-ready] [data-reveal=""]{transform:none!important;opacity:1!important;transition:none!important}
-  .kn-service-media,.kn-service-media img,.kn-service-copy>*,.kn-service-copy .kn-mask>span,.kn-diagnosis-cta,.kn-diagnosis-arrow,.kn-diagnosis-arrow svg,.kn-masthead,.kn-svc-zoom,.kn-svc-link,.kn-cs-visual,.kn-cs-drawing *,.kn-cs-cta,.kn-growth *{transition:none!important;animation:none!important}
+  .kn-service-media,.kn-service-media img,.kn-service-copy>*,.kn-service-copy .kn-mask>span,.kn-diagnosis-cta,.kn-diagnosis-arrow,.kn-diagnosis-arrow svg,.kn-masthead,.kn-svc-zoom,.kn-cs-visual,.kn-cs-drawing *,.kn-cs-cta,.kn-growth *{transition:none!important;animation:none!important}
   .kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow svg{animation:none}
-  .kn-svc-dialog[open],.kn-svc-dialog[open]::backdrop{animation:none}
-  .kn-svc-card:is(:hover,:focus-visible) .kn-svc-zoom{transform:none}
+  .kn-svc-card:hover .kn-svc-zoom{transform:none}
 }

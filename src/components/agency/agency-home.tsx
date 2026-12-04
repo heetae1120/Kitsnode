@@ -124,7 +124,7 @@ export function AgencyHome(){
             ))}
           </div>
           <nav className="kn-hero-time" aria-label="시간대 이동">
-            <span className="kn-hero-moment" aria-live="off">{heroMoments[scene]}</span>
+            <span className="kn-sr">현재 시간대: {heroMoments[scene]}</span>
             <div className="kn-hero-controls">
               <button type="button" onClick={()=>step(-1)} aria-disabled={scene===0} aria-label="이전 시간대"><ChevronLeft size={20} aria-hidden="true"/></button>
               <button type="button" onClick={()=>step(1)} aria-disabled={scene===lastScene} aria-label="다음 시간대"><ChevronRight size={20} aria-hidden="true"/></button>
