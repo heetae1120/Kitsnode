@@ -4,18 +4,15 @@ import {ArrowUpRight} from 'lucide-react';
 import {customerProof} from '@/data/agency-content';
 import {CaseStudyDrawing} from './case-study-drawing';
 
-const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
 const easeOut=(t:number)=>1-Math.pow(1-t,3.2);
 
 /**
- * Customer proof: the brand-wide review and sales totals beside the product sheet. On
- * first view the sheet draws itself (construction, outlines, the products, the orange
- * orbit and its nodes), then the two totals count up one after the other and the brand
- * store link appears. The drawing drifts a little against the scroll for depth; nothing
- * spins or floats. If an approved product render has been placed in public/, it sits
- * under the drawing's lines in place of the drawn products.
+ * Customer proof: the brand-wide review and sales totals beside a design sketch of the
+ * brand's power bank and wireless charger. On first view the sketch draws itself once
+ * (construction, outlines, details, hatching, notes), the two totals count up one after
+ * the other and the brand store link appears. Then everything stays still.
  */
-export function HomeCaseStudy({withRender=false}:{withRender?:boolean}){
+export function HomeCaseStudy(){
   const root=useRef<HTMLElement>(null);
   const [counts,setCounts]=useState<number[]>(customerProof.stats.map(stat=>stat.value));
   const [shown,setShown]=useState(false);
@@ -40,15 +37,10 @@ export function HomeCaseStudy({withRender=false}:{withRender?:boolean}){
           if(now-start<1500+450*(customerProof.stats.length-1))frame=requestAnimationFrame(tick);
         };
         frame=requestAnimationFrame(tick);
-      },1900);
+      },1400);
     },{threshold:.35});
     observer.observe(el);
-    // A slight drift of the drawing against the scroll, for depth.
-    let raf=0;
-    const drift=()=>{raf=0;const box=el.getBoundingClientRect();const p=(box.top+box.height/2-window.innerHeight/2)/window.innerHeight;el.style.setProperty('--kn-cs-drift',Math.max(-1,Math.min(1,p)).toFixed(3));};
-    const request=()=>{if(!raf)raf=requestAnimationFrame(drift);};
-    if(!reduced){drift();window.addEventListener('scroll',request,{passive:true});}
-    return ()=>{observer.disconnect();cancelAnimationFrame(frame);cancelAnimationFrame(raf);window.clearTimeout(timer);window.removeEventListener('scroll',request);};
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.clearTimeout(timer);};
   },[]);
 
   return <section className="kn-cs" ref={root} id="proof" data-tone="dark" data-shown={shown?'':undefined} aria-labelledby="kn-cs-title">
@@ -66,8 +58,7 @@ export function HomeCaseStudy({withRender=false}:{withRender?:boolean}){
         <a className="kn-cs-cta" href={customerProof.store.href} target="_blank" rel="noreferrer">{customerProof.store.label}<ArrowUpRight size={20} aria-hidden="true"/></a>
       </div>
       <figure className="kn-cs-visual">
-        {withRender&&<img className="kn-cs-render" src={base+customerProof.render} alt={customerProof.renderAlt} loading="lazy" decoding="async"/>}
-        <CaseStudyDrawing withRender={withRender}/>
+        <CaseStudyDrawing/>
         <figcaption>{customerProof.visualNote}</figcaption>
       </figure>
     </div>

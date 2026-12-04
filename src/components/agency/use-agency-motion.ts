@@ -4,8 +4,8 @@ import {createSphereRenderer,type SphereFrame} from './daylight-sphere';
 
 import {heroMessages} from '@/data/agency-content';
 
-/** Five keys on one clock: 00:00, 06:00, 12:00, 18:00 and 24:00. */
-const lastScene=4;
+/** Three keys on the hero's clock: 00:00, 04:00 and 08:00. */
+const lastScene=2;
 type RGB=readonly [number,number,number];
 type RGBA=readonly [number,number,number,number];
 type Key={stars:number;bg:RGB;bg2:RGB;ink:RGB;sub:RGB;line:RGB;glow:RGBA;core:RGB;edge:RGB;earth:RGB;halo:RGBA;rim:RGBA;shade:number;shadeOpacity:number;
@@ -14,13 +14,15 @@ type Key={stars:number;bg:RGB;bg2:RGB;ink:RGB;sub:RGB;line:RGB;glow:RGBA;core:RG
   /** How far the body has turned from moon (0) to sun (1). */
   sun:number};
 
-/** One key per moment: midnight, morning, midday, blue hour, midnight again. */
+/**
+ * One key per moment. Midnight: deep indigo, stars, lit windows, the moon low on the left.
+ * Dawn: the cold sky lifting towards a warm horizon, fewer stars and windows, the body at
+ * the top turning from moon to sun. Morning: warm ivory light, the sun low on the right.
+ */
 const keys:readonly Key[]=[
   {stars:1,bg:[24,28,45],bg2:[49,58,86],ink:[245,241,232],sub:[184,190,212],line:[58,65,94],glow:[170,181,208,.14],core:[176,186,210],edge:[122,134,166],earth:[33,39,61],halo:[170,181,208,0],rim:[170,181,208,.22],shade:.3,shadeOpacity:1,lit:.32,traffic:.3,near:[13,15,26],far:[31,36,58],sun:0},
-  {stars:.05,bg:[208,191,195],bg2:[196,183,192],ink:[37,37,53],sub:[70,64,80],line:[184,168,174],glow:[241,194,159,.5],core:[252,230,206],edge:[241,194,159],earth:[192,174,180],halo:[241,194,159,.5],rim:[241,194,159,.55],shade:1.75,shadeOpacity:.18,lit:.1,traffic:.6,near:[178,162,172],far:[192,176,184],sun:.75},
-  {stars:0,bg:[245,241,232],bg2:[252,251,247],ink:[23,23,23],sub:[94,90,81],line:[216,211,200],glow:[243,196,111,.3],core:[252,236,200],edge:[243,196,111],earth:[243,196,111],halo:[243,196,111,.72],rim:[231,169,78,.5],shade:2.4,shadeOpacity:0,lit:0,traffic:.75,near:[225,219,207],far:[236,231,221],sun:1},
-  {stars:.18,bg:[36,44,80],bg2:[92,76,98],ink:[245,241,232],sub:[200,202,222],line:[72,80,116],glow:[236,158,92,.26],core:[255,226,186],edge:[232,140,72],earth:[44,50,84],halo:[236,158,92,.28],rim:[236,158,92,.42],shade:.9,shadeOpacity:.6,lit:.66,traffic:1,near:[22,26,48],far:[48,54,88],sun:.9},
-  {stars:1,bg:[17,19,32],bg2:[36,42,64],ink:[245,241,232],sub:[178,184,206],line:[52,58,84],glow:[170,181,208,.1],core:[176,186,210],edge:[122,134,166],earth:[24,28,46],halo:[170,181,208,0],rim:[170,181,208,.2],shade:.3,shadeOpacity:1,lit:.36,traffic:.4,near:[9,10,19],far:[25,28,46],sun:0},
+  {stars:.35,bg:[50,54,84],bg2:[118,96,112],ink:[245,241,232],sub:[210,208,222],line:[86,88,118],glow:[226,170,150,.3],core:[236,214,206],edge:[214,170,160],earth:[70,70,100],halo:[226,170,150,.18],rim:[226,170,150,.4],shade:1,shadeOpacity:.55,lit:.16,traffic:.45,near:[24,26,44],far:[58,58,88],sun:.45},
+  {stars:0,bg:[246,238,224],bg2:[252,246,234],ink:[23,23,23],sub:[94,90,81],line:[218,208,192],glow:[243,190,111,.38],core:[252,236,200],edge:[243,190,111],earth:[243,196,111],halo:[243,190,111,.7],rim:[231,169,78,.5],shade:2.4,shadeOpacity:0,lit:0,traffic:.8,near:[224,214,198],far:[236,228,214],sun:1},
 ];
 
 /**
@@ -30,15 +32,13 @@ const keys:readonly Key[]=[
 type SphereKey={lit:RGB;shadow:RGB;core:RGB;edge:RGB;halo:RGB;haloAmount:number;lightZ:number};
 const sphereKeys:readonly SphereKey[]=[
   {lit:[178,188,212],shadow:[30,35,56],core:[250,236,205],edge:[236,178,96],halo:[150,165,205],haloAmount:.06,lightZ:-.5},
-  {lit:[232,210,194],shadow:[184,166,174],core:[253,240,224],edge:[240,196,160],halo:[241,194,159],haloAmount:.3,lightZ:.55},
+  {lit:[214,196,200],shadow:[70,66,96],core:[250,228,206],edge:[236,170,120],halo:[226,170,150],haloAmount:.18,lightZ:.15},
   {lit:[252,236,200],shadow:[240,210,160],core:[255,246,224],edge:[240,180,94],halo:[243,190,112],haloAmount:.36,lightZ:1},
-  {lit:[246,196,140],shadow:[70,62,90],core:[255,226,186],edge:[236,140,70],halo:[236,150,90],haloAmount:.28,lightZ:.18},
-  {lit:[170,180,206],shadow:[22,26,44],core:[246,232,204],edge:[230,170,96],halo:[150,165,205],haloAmount:.05,lightZ:-.55},
 ];
 
-/** The staged clock reading for a time on the 0–4 clock: 0 is 00:00, 4 is 24:00. */
+/** The staged clock reading for a time on the hero's clock: 0 is 00:00, 2 is 08:00. */
 export function clockAt(time:number){
-  const minutes=Math.round(Math.min(lastScene,Math.max(0,time))/lastScene*1440);
+  const minutes=Math.round(Math.min(lastScene,Math.max(0,time))*240);
   return [String(Math.floor(minutes/60)).padStart(2,'0'),String(minutes%60).padStart(2,'0')] as const;
 }
 
@@ -59,7 +59,7 @@ function orbit(progress:number,width:number,height:number){
   return {angle,x:cx+rx*Math.cos(angle),y:cy-ry*Math.sin(angle),size:phone?Math.min(width*1.25,height*.62):Math.min(width*.72,height)};
 }
 
-/** Paints the whole stage for a continuous time value between 0 (00:00) and 4 (24:00). */
+/** Paints the whole stage for a continuous time value between 0 (00:00) and 2 (08:00). */
 function paint(root:HTMLElement,time:number,width:number,height:number):SphereFrame{
   time=Math.min(lastScene,Math.max(0,time));
   const i=Math.min(lastScene-1,Math.floor(time));
@@ -132,8 +132,10 @@ const settle=(t:number)=>1-Math.pow(1-t,3);
  *   then input is locked until the change has finished and the wheel has gone quiet, so a
  *   trackpad's momentum never carries over into a second scene.
  * - Upward input goes back one scene.
- * - On the last scene, downward input is left to the browser and the page scrolls on into
- *   the next section; above and below the hero nothing is intercepted.
+ * - On the last scene, the next downward gesture carries the page to the top of the next
+ *   section in one movement, and the first upward gesture there brings it back to the last
+ *   scene. Further down the page, and on touch screens past the last scene, scrolling is
+ *   the browser's own.
  * - The scrollbar, find-in-page and links still move the page; the scene then settles on
  *   the nearest one.
  * - With reduced motion the scene changes at once.
@@ -218,13 +220,41 @@ export function useAgencyMotion(){
       unlockTimer=window.setTimeout(maybeUnlock,wait+5);
     }
 
+    // The hand-off between the last scene and the next section: one gesture carries the
+    // page the whole way, in about the time a scene change takes.
+    let glide=0;
+    const exitTop=()=>top()+section.offsetHeight;
+    function glideTo(target:number){
+      cancelAnimationFrame(glide);
+      const from=window.scrollY,start=performance.now(),length=reduced.matches?0:620;
+      const tick=(now:number)=>{
+        const t=length?Math.min(1,Math.max(0,(now-start)/length)):1;
+        window.scrollTo({top:Math.round(from+(target-from)*settle(t)),behavior:'instant'});
+        if(t<1)glide=requestAnimationFrame(tick);
+      };
+      glide=requestAnimationFrame(tick);
+      locked=true;lockedAt=performance.now()+(length-DURATION);
+    }
+    /** Between the last scene and the top of the next section. */
+    const inHandOff=()=>{const y=window.scrollY;return y>sceneTop(last)+2&&y<exitTop()-2;};
+
     function onWheel(event:WheelEvent){
       if(event.ctrlKey||event.defaultPrevented)return;
       if(Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
-      if(!inside()){return;}
       const down=event.deltaY>0;
+      // At the top of the next section, the first upward gesture returns to the last scene.
+      const atExit=Math.abs(window.scrollY-exitTop())<=2;
+      if(!inside()&&!inHandOff()&&!(atExit&&!down&&!locked)){
+        if(locked&&atExit){event.preventDefault();lastWheel=performance.now();maybeUnlock();}
+        return;
+      }
       lastWheel=performance.now();
       if(locked){event.preventDefault();maybeUnlock();return;}
+      if(atExit||inHandOff()){
+        event.preventDefault();
+        glideTo(down?exitTop():Math.ceil(sceneTop(last)));
+        maybeUnlock();return;
+      }
       // Arriving mid-scene (from below, or after a scrollbar drag): this gesture only
       // settles the page on the scene it shows.
       if(Math.abs(window.scrollY-sceneTop(scene))>2&&!(down&&scene===last&&window.scrollY>sceneTop(scene))){
@@ -232,8 +262,9 @@ export function useAgencyMotion(){
         window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:'instant'});
         lock();maybeUnlock();return;
       }
-      // At the ends, input that leaves the hero is the browser's.
-      if(down&&scene===last)return;
+      // On the last scene, a downward gesture carries on into the next section.
+      if(down&&scene===last){event.preventDefault();glideTo(exitTop());maybeUnlock();return;}
+      // Above the first scene, input is the browser's.
       if(!down&&scene===0&&window.scrollY<=sceneTop(0)+2)return;
       event.preventDefault();
       // Line and page wheels report small numbers; count them as one notch each.
@@ -310,7 +341,7 @@ export function useAgencyMotion(){
     window.addEventListener('scroll',onScroll,{passive:true});
     window.addEventListener('resize',onResize);
     return ()=>{
-      cancelAnimationFrame(frame);window.clearTimeout(unlockTimer);
+      cancelAnimationFrame(frame);cancelAnimationFrame(glide);window.clearTimeout(unlockTimer);
       window.removeEventListener('wheel',onWheel);
       window.removeEventListener('touchstart',onTouchStart);
       window.removeEventListener('touchmove',onTouchMove);
