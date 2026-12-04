@@ -1,6 +1,5 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
-import {ArrowUpRight} from 'lucide-react';
 import {customerProof} from '@/data/agency-content';
 import {CaseStudyDrawing} from './case-study-drawing';
 
@@ -55,7 +54,6 @@ export function HomeCaseStudy(){
         </dl>
         <p className="kn-cs-scope">{customerProof.scope}</p>
         <p className="kn-cs-lede">{customerProof.lede.map(line=><span key={line}>{line}</span>)}</p>
-        <a className="kn-cs-cta" href={customerProof.store.href} target="_blank" rel="noreferrer">{customerProof.store.label}<ArrowUpRight size={20} aria-hidden="true"/></a>
       </div>
       <div className="kn-cs-visual" role="img" aria-label={customerProof.visualLabel}>
         <CaseStudyDrawing/>

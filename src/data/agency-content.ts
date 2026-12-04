@@ -26,12 +26,12 @@ export const heroMoments = ['자정','새벽','아침'] as const;
  * a case study, in the growth and customer-proof sections.)
  */
 export const services = {
-  title:['끊임없이 변하는 시장,','우리는 무엇을 보고 있을까요?'],
-  lede:['상품의 가능성을 발견하는 것부터','실제로 남는 이익까지.'],
+  title:['상품에서 시작해,','브랜드로 완성합니다.'],
+  lede:['상품을 발견하는 순간부터','브랜드를 기억하는 순간까지.'],
   items:[
-    {label:'Potential',title:['상품의 가능성.'],description:'시장의 수요와 경쟁 상품을 분석해 판매 가능성을 판단합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
-    {label:'Investment',title:['투자의 방향.'],description:'상품의 수익 구조를 바탕으로 필요한 광고비와 전략을 설계합니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
-    {label:'Management',title:['지속적인 관리.'],description:'광고 성과와 시장의 변화를 살피며 더 나은 효율을 찾아갑니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
+    {label:'Product',title:['팔리는 상품에는','이유가 있습니다.'],description:'상품의 시장 가능성, 경쟁력, 가격 구조, 수익성, 판매 전략을 분석합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
+    {label:'Branding',title:['한 번의 구매를 넘어,','다시 찾는 브랜드를 만듭니다.'],description:'상품의 본질과 차별점을 발견하고 지속 가능한 브랜드 가치로 발전시킵니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
+    {label:'Pop-up',title:['브랜드를 경험하는','순간을 만듭니다.'],description:'고객이 상품과 브랜드를 직접 경험하고 기억할 수 있는 공간과 접점을 기획합니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
   ],
 } as const;
 
@@ -61,7 +61,6 @@ export const customerProof = {
   ],
   scope:'리뷰와 판매 수량은 개별 상품이 아닌 브랜드 전체의 누적 성과입니다.',
   lede:['상품을 발견하고, 시장을 이해하고,','고객이 다시 찾는 브랜드를 만들기까지.','우리가 직접 만들어 온 결과입니다.'],
-  store:{label:'브랜드 스토어 확인하기',href:'https://brand.naver.com/reqm'},
   // Read to screen readers only; the sketch itself carries no words.
   visualLabel:'브랜드의 보조배터리 전면·후면과 무선충전기를 선으로 그린 디자인 스케치',
 } as const;

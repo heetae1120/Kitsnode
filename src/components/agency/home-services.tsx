@@ -5,7 +5,7 @@ import {services} from '@/data/agency-content';
 const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
 
 /**
- * How we work, in three steps (understand the product, read the market, plan the growth),
+ * Three service disciplines (product, pop-up, and branding),
  * in the gallery carried over from the about page: the same full-bleed photographs, dark
  * scrim and pill selectors. The section's heading
  * lives inside the gallery, not above it: it rises first on the same night ground the hero
@@ -67,7 +67,7 @@ export function HomeServices(){
             <p>{item.description}</p>
           </div>
         </article>)}
-        <div className="kn-services-controls" role="group" aria-label="분석 단계 선택">
+        <div className="kn-services-controls" role="group" aria-label="서비스 분야 선택">
           {services.items.map((item,index)=><button key={item.label} type="button" className="kn-discipline" aria-controls={'kn-service-'+index} aria-pressed={current===index} onClick={()=>show(index)}>
             <span className="kn-discipline-index" aria-hidden="true">0{index+1}</span>{item.label}
           </button>)}
