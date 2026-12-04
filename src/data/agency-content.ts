@@ -41,8 +41,9 @@ export const services = {
  * publish no yearly figures, so the curve has no data points between 0원 and 130억원.
  */
 export const growth = {
-  title:['우리는 브랜드를','키워본 사람들입니다.'],
-  lede:['하나의 소형 전자제품 브랜드.','시작부터 연매출 130억원까지, 단 4년.'],
+  // Our own brand, as evidence for the way of working the section before describes.
+  title:['같은 방식으로,','직접 검증했습니다.'],
+  lede:['직접 운영한 소형 전자제품 브랜드.','0원에서 연매출 130억원까지, 4년.'],
   from:'0원',
   to:{value:130,unit:'억원'},
   years:4,
