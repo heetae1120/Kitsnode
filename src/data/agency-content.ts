@@ -9,29 +9,29 @@
  * steps; the moon at midnight turns into the sun of the morning along the way.
  */
 export const heroMessages = [
-  {id:'asleep',at:0,lines:['당신이 잠든 순간에도,']},
-  {id:'dawn',at:1,lines:['성장의 가능성을','찾습니다.']},
-  {id:'morning',at:2,lines:['당신의','다음 성장으로.']},
+  {id:'discover',at:0,lines:['고객이 당신의 상품을','발견하는 시간은','정해져 있지 않습니다.']},
+  {id:'decide',at:1,lines:['당신이 잠든 순간에도,','고객은 검색하고 비교하며','구매를 결정합니다.']},
+  {id:'follow',at:2,lines:['시장은 24시간 움직입니다.','우리의 분석도','그 흐름을 따라갑니다.']},
 ] as const;
 
 /** The whole hero sentence, for the page's one heading. */
-export const heroHeading = '당신이 잠든 순간에도, 성장의 가능성을 찾습니다. 당신의 다음 성장으로.';
+export const heroHeading = '고객이 당신의 상품을 발견하는 시간은 정해져 있지 않습니다. 당신이 잠든 순간에도, 고객은 검색하고 비교하며 구매를 결정합니다. 시장은 24시간 움직입니다. 우리의 분석도 그 흐름을 따라갑니다.';
 
-/** Names of the moments the clock shows, one per scene. */
+/** Names of the moments the clock shows, one per scene: read to screen readers only. */
 export const heroMoments = ['자정','새벽','아침'] as const;
 
 /**
- * How we look at a client's product, in three steps, right after the hero's hours: the
- * product, the market around it, and where to grow. (Our own brand appears later only as
+ * What we look at in a client's product, in three steps, right after the hero's hours:
+ * its potential, where to invest, and how it is managed over time. (Our own brand appears later only as
  * a case study, in the growth and customer-proof sections.)
  */
 export const services = {
-  title:['성장은 우연이 아닌,','분석에서 시작됩니다.'],
-  lede:['상품의 가능성부터 시장의 변화,','광고의 효율까지.'],
+  title:['끊임없이 변하는 시장,','우리는 무엇을 보고 있을까요?'],
+  lede:['상품의 가능성을 발견하는 것부터','실제로 남는 이익까지.'],
   items:[
-    {label:'Product',title:['상품을 이해합니다.'],description:'상품의 경쟁력과 시장의 수요, 실제 수익 구조를 분석합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
-    {label:'Market',title:['시장의 흐름을 읽습니다.'],description:'고객의 검색과 구매 행동, 경쟁 상품의 변화를 살핍니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
-    {label:'Growth',title:['성장의 방향을 설계합니다.'],description:'필요한 곳에 투자하고, 지속적인 분석으로 광고 효율을 개선합니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
+    {label:'Potential',title:['상품의 가능성.'],description:'시장의 수요와 경쟁 상품을 분석해 판매 가능성을 판단합니다.',image:'/about-gallery/product-packaging.webp',position:'58% 50%'},
+    {label:'Investment',title:['투자의 방향.'],description:'상품의 수익 구조를 바탕으로 필요한 광고비와 전략을 설계합니다.',image:'/about-gallery/brand-making.webp',position:'50% 50%'},
+    {label:'Management',title:['지속적인 관리.'],description:'광고 성과와 시장의 변화를 살피며 더 나은 효율을 찾아갑니다.',image:'/about-gallery/brand-people.webp',position:'50% 40%'},
   ],
 } as const;
 
@@ -62,7 +62,8 @@ export const customerProof = {
   scope:'리뷰와 판매 수량은 개별 상품이 아닌 브랜드 전체의 누적 성과입니다.',
   lede:['상품을 발견하고, 시장을 이해하고,','고객이 다시 찾는 브랜드를 만들기까지.','우리가 직접 만들어 온 결과입니다.'],
   store:{label:'브랜드 스토어 확인하기',href:'https://brand.naver.com/reqm'},
-  visualNote:'브랜드의 보조배터리와 무선충전기 외관을 바탕으로 그린 디자인 스케치입니다.',
+  // Read to screen readers only; the sketch itself carries no words.
+  visualLabel:'브랜드의 보조배터리 전면·후면과 무선충전기를 선으로 그린 디자인 스케치',
 } as const;
 
 /**

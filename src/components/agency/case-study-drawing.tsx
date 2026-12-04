@@ -12,10 +12,10 @@
  *
  * Lines only: nothing is filled. Edges hidden behind the disc are masked away, hidden edges
  * of the cone's base are dashed, and fine hatching marks the charger's dark lower body.
- * There are no dimensions, display digits or logos.
+ * There are no dimensions, display digits, logos, labels or callouts: only the products.
  *
  * Every drawn line has pathLength 1 so the stylesheet can draw it in once, in this order:
- * construction, outlines, details, hatching, notes. Afterwards the sheet stays still.
+ * construction, outlines, details, hatching. Afterwards the sheet stays still.
  */
 const BANK={w:220,h:319,r:33,top:151};
 const FRONT_X=72,BACK_X=346;
@@ -106,15 +106,5 @@ export function CaseStudyDrawing(){
       <ellipse cx={DISC.x} cy={DISC.y} rx={DISC.rx-8} ry={DISC.ry-9} pathLength={1}/>
     </g>
 
-    {/* Notes, as on a design sheet: names only, no figures. */}
-    <g className="kn-sk-notes" data-step="notes">
-      <path d={`M${FRONT_X+BANK.w*.31} ${BANK.top+BANK.h*.03} L${FRONT_X+BANK.w*.31} ${BANK.top-30} H${FRONT_X+BANK.w*.31+26}`} className="kn-sk-leader" pathLength={1}/>
-      <text x={FRONT_X+BANK.w*.31+32} y={BANK.top-26}>잔량 표시창</text>
-      <path d={`M${FRONT_X+5} ${BANK.top+BANK.h*.18} H${FRONT_X-16}`} className="kn-sk-leader" pathLength={1}/>
-      <text x={FRONT_X-22} y={BANK.top+BANK.h*.18+4} textAnchor="end">분할선</text>
-      <text className="kn-sk-view" x={FRONT_X} y={524}>POWER BANK · FRONT</text>
-      <text className="kn-sk-view" x={BACK_X} y={524}>BACK</text>
-      <text className="kn-sk-view" x={left} y={524}>WIRELESS CHARGER · 3/4</text>
-    </g>
   </svg>;
 }

@@ -9,7 +9,7 @@ const easeOut=(t:number)=>1-Math.pow(1-t,3.2);
 /**
  * Customer proof: the brand-wide review and sales totals beside a design sketch of the
  * brand's power bank and wireless charger. On first view the sketch draws itself once
- * (construction, outlines, details, hatching, notes), the two totals count up one after
+ * (construction, outlines, details, hatching), the two totals count up one after
  * the other and the brand store link appears. Then everything stays still.
  */
 export function HomeCaseStudy(){
@@ -57,10 +57,9 @@ export function HomeCaseStudy(){
         <p className="kn-cs-lede">{customerProof.lede.map(line=><span key={line}>{line}</span>)}</p>
         <a className="kn-cs-cta" href={customerProof.store.href} target="_blank" rel="noreferrer">{customerProof.store.label}<ArrowUpRight size={20} aria-hidden="true"/></a>
       </div>
-      <figure className="kn-cs-visual">
+      <div className="kn-cs-visual" role="img" aria-label={customerProof.visualLabel}>
         <CaseStudyDrawing/>
-        <figcaption>{customerProof.visualNote}</figcaption>
-      </figure>
+      </div>
     </div>
   </section>;
 }
