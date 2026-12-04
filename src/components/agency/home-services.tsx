@@ -5,8 +5,9 @@ import {services} from '@/data/agency-content';
 const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
 
 /**
- * Product, Pop-up and Branding, carried over from the about page's discipline gallery:
- * the same full-bleed photographs, dark scrim and pill selectors. The section's heading
+ * How we work, in three steps (understand the product, read the market, plan the growth),
+ * in the gallery carried over from the about page: the same full-bleed photographs, dark
+ * scrim and pill selectors. The section's heading
  * lives inside the gallery, not above it: it rises first on the same night ground the hero
  * ends on, and the first photograph opens from below once the gallery has come up the
  * screen. On wide screens the gallery is then pinned and each discipline takes over as its
@@ -61,12 +62,12 @@ export function HomeServices(){
             <img src={base+item.image} alt="" loading="lazy" decoding="async" style={{objectPosition:item.position}}/>
           </div>
           <div className="kn-service-copy">
-            <span className="kn-service-label">{item.label}</span>
+            <span className="kn-service-label">{String(index+1).padStart(2,'0')} · {item.label}</span>
             <h3 id={'kn-service-title-'+index}>{item.title.map((line,n)=><span className="kn-mask" key={line}><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h3>
             <p>{item.description}</p>
           </div>
         </article>)}
-        <div className="kn-services-controls" role="group" aria-label="분야 선택">
+        <div className="kn-services-controls" role="group" aria-label="분석 단계 선택">
           {services.items.map((item,index)=><button key={item.label} type="button" className="kn-discipline" aria-controls={'kn-service-'+index} aria-pressed={current===index} onClick={()=>show(index)}>
             <span className="kn-discipline-index" aria-hidden="true">0{index+1}</span>{item.label}
           </button>)}
