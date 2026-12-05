@@ -49,7 +49,7 @@ export function BeginnerProfitReport({starter,initialAdIntro,initialSlide,name,m
   />
  </div>:null;
  return <article className="mp-story">
-  <ProfitReportPages simulation={starter?(back,finish)=><StarterAdSimulation name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
+  <ProfitReportPages simulation={starter?(back,finish)=><StarterAdSimulation budget={input.available} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
   <section id="report-funds" aria-label="금액 정리와 재고 계획">
    <div className="ds-open-report">
     <ReportTabletSlides

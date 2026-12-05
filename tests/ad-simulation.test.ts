@@ -19,3 +19,13 @@ test('no ads, invalid conversion, paid losses, and unprofitable product',()=>{
  assert.ok(simulateAds(plan,300,1,100,1)!.totalProfit<0);
  assert.equal(simulateAds({...plan,contribution:-1},300,2,50,1)?.breakRoas,null);
 });
+
+import {budgetOutcome} from '../src/lib/ad-simulation';
+test('spend-based sales cap revenue at stock and deduct the budget once',()=>{
+ const small={...plan,quantity:3};
+ const r=budgetOutcome(small,30000,300,2,2)!;
+ assert.deepEqual([r.clicks,r.orders,r.sales,r.excess,r.revenue,r.totalProfit],[100,2,4,1,3*plan.price,plan.profit-30000]);
+ assert.equal(budgetOutcome(plan,30000,300,0,1)?.cpa,null);
+ assert.equal(budgetOutcome(plan,0,0,0,1)?.totalProfit,plan.profit);
+ assert.equal(budgetOutcome(plan,1,0,2,1),null);
+});

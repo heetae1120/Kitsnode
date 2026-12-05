@@ -26,7 +26,7 @@ export function ReportTabletSlides({children,heading,beforeNext,onBack,onFinish,
   </div>
   <nav className="kn-tablet-slide-actions" aria-label="진단 결과 넘기기">
    <button type="button" className="mp-secondary ds-report-previous" data-diagnosis-back onClick={page===0?onBack:()=>move(page-1)}><ArrowLeft size={16}/>{page===0?'비용 수정':'이전 결과'}</button>
-   <button type="button" className="mp-primary" onClick={next}>{last?(onSkip?'광고비 시뮬레이션':'목표 판매 전략 보기'):page===0?'재고 일정 보기':'판매 계획 보기'}<ArrowRight size={16}/></button>
+   <button type="button" className="mp-primary" onClick={next}>{last?(onSkip?'내 상품의 검색 수요 확인하기':'목표 판매 전략 보기'):page===0?'재고 일정 보기':'판매 계획 보기'}<ArrowRight size={16}/></button>
   </nav>
   {last&&onSkip&&<button className="mp-secondary" onClick={onSkip}>시뮬레이션 건너뛰고 결과 보기</button>}
  </div>;
