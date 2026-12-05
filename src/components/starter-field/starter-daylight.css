@@ -133,32 +133,6 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-live-bar :is(p,#kn-boost){color:var(--k-neg)!important}
 
 /* --------------------------------------------------------------------------
-   Sales plan. No black card, no orange figure, no circle behind it: the calculated
-   figures in ink on the page, and under them the one graphic the screen needs, the
-   sales period itself as a ruled line with a tick for every month (--goal-months is the
-   entered period). It is drawn while the months count, so it moves with the data.
-   A loss keeps its functional red; a profit stays ink, because it is an estimate.
-   -------------------------------------------------------------------------- */
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.ds-goal-impact,#kn-boost){background:transparent!important;border:0!important;border-top:1px solid var(--k-line)!important;border-radius:0!important;min-height:0!important;padding:clamp(40px,7vw,88px) 0 clamp(72px,9vw,112px)!important;overflow:visible!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-impact :is(.ds-goal-growth,.ds-goal-orbit){display:none!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact :is(p,span,small,#kn-boost){color:var(--k-sub)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact :is(em,strong,em span,strong span,strong small,#kn-boost){color:var(--k-ink)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact :is(strong,#kn-boost){font-weight:720!important;letter-spacing:-.045em!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact :is(em,#kn-boost){font-weight:720!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact[data-outcome=loss] :is(strong,strong span,strong small,#kn-boost){color:var(--k-neg)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact h2>:is(span,#kn-boost){color:var(--k-ink)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact::before{content:"";position:absolute;left:0;right:0;bottom:clamp(30px,4vw,44px);height:9px;z-index:0;pointer-events:none;
-  background:linear-gradient(var(--k-ink),var(--k-ink)) 0 100%/100% 1px no-repeat,repeating-linear-gradient(90deg,var(--k-sub) 0 1px,transparent 1px calc(100% / var(--goal-months,1)));
-  border-right:1px solid var(--k-sub);clip-path:inset(0 100% 0 0);transition:clip-path 1.2s cubic-bezier(.25,.1,.25,1)}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact:is([data-phase=months],[data-phase=amount],[data-phase=complete])::before{clip-path:inset(0 0 0 0)}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact::after{content:"";position:absolute;right:0;bottom:calc(clamp(30px,4vw,44px) + 2px);width:7px;height:7px;border-radius:50%;background:var(--k-sun);opacity:0;transition:opacity .6s ease 1.1s;pointer-events:none}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact:is([data-phase=months],[data-phase=amount],[data-phase=complete])::after{opacity:1}
-@media (prefers-reduced-motion:reduce){
-  html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact::before{transition:none}
-  html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-goal-impact::after{transition:none}
-}
-
-/* --------------------------------------------------------------------------
    Stock schedule: the timeline is the screen's graphic and its only motion.
    The page background stays empty here. The track is drawn along the real dates once,
    then the three dates set down in order; when a date or the lead time changes, the

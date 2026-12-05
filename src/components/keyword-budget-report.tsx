@@ -11,7 +11,7 @@ import {isDraftPreviewMode} from '@/lib/draft-preview-stage';
 import {AdPlanResults} from './ad-plan-results';
 import {AdEstimate,type AdDiagnosis} from './ad-diagnosis-check';
 const money=(v:number)=>`${Math.round(v).toLocaleString('ko-KR')}원`;
-export function KeywordBudgetReport({productName,perOrder=0,budget=0,quantity=0,months=0,budgetContext,keywordOnly=false,diagnosis}:{productName:string;perOrder?:number;budget?:number;quantity?:number;months?:number;keywordOnly?:boolean;budgetContext?:GoalBudgetContext;diagnosis?:AdDiagnosis|null}){
+export function KeywordBudgetReport({productName,perOrder=0,budget=0,quantity=0,months=0,budgetContext,keywordOnly=false,diagnosis,onUseCpc}:{onUseCpc?:(row:KeywordBenchmark)=>void;productName:string;perOrder?:number;budget?:number;quantity?:number;months?:number;keywordOnly?:boolean;budgetContext?:GoalBudgetContext;diagnosis?:AdDiagnosis|null}){
  const category=matchKeywordCategory(productName)??inferProductCategory(productName);
  const benchmarks=category?[category.main,...category.alternatives]:[];
  const main=benchmarks.find(row=>normalizeKeyword(row.keyword)===normalizeKeyword(productName))??category?.main??null;
@@ -40,6 +40,7 @@ export function KeywordBudgetReport({productName,perOrder=0,budget=0,quantity=0,
  <p className="mp-keyword-source">품목 ‘{productName}’ → {keyword} 관련 검색어</p>
  <p className="mp-keyword-source">쇼핑검색 관련 광고 기록 · 2026.10.01–10.31 · 11월 3일 확인</p>
  <div className="mp-keyword-main"><div><span>대표 검색어</span><h4>{keyword}</h4><span>관련 광고의 평균 클릭 비용 · 세금 포함 · {main.device}</span><strong>{money(main.cpc)}<small> / 클릭</small></strong></div></div>
+ {onUseCpc&&<button type="button" className="mp-secondary" onClick={()=>onUseCpc(main)}>이 기록의 CPC 적용</button>}
  {diagnosis&&(diagnosis.contribution===undefined?<AdEstimate diagnosis={diagnosis} keyword={keyword} reference={{cpc:main.cpc,source:`2026년 10월 관련 광고의 평균 클릭 비용을 적용했어요. ${main.device} 기준 · 세금 포함.`}}/>:<AdPlanResults diagnosis={diagnosis} options={[main,...alternatives].map(item=>({keyword:item.keyword,cpc:item.cpc,source:'2026년 10월 관련 광고 평균 CPC · '+item.device+' · 세금 포함',row:volumes.find(v=>normalizeKeyword(v.keyword)===normalizeKeyword(item.keyword))}))}/>)}
 
  {!keywordOnly&&economy(main)&&<p className={`mp-keyword-verdict ${economy(main)!.affordable?'':'is-over'}`}>구매 비율 {scenario.toLocaleString('ko-KR',{maximumFractionDigits:2})}% 가정 · {economy(main)!.affordable?'이 비율이면 한도 안이에요. 적은 금액으로 확인하세요.':`이 비율이면 한 건당 광고비가 한도보다 ${money(-economy(main)!.contribution)} 많아요. 다른 검색어도 보세요.`}</p>}

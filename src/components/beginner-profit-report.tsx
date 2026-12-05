@@ -8,6 +8,7 @@ import {ReportTabletSlides} from './report-tablet-slides';
 import {salesFundedMarketingPlan,type MarketingPlanInput} from '@/lib/marketing-plan';
 import {ReorderTimeline,type ReorderDates} from './reorder-timeline';
 import {GoalInvitation} from './goal-invitation';
+import {StarterSalesGraph, StarterAdSimulation} from './starter-sales-plan';
 const money=(value:number)=>`${Math.round(value).toLocaleString('ko-KR')}원`;
 const reportTitles=['진단결과','재고 일정','판매 계획'];
 
@@ -32,8 +33,8 @@ function ProfitComparison({before,after,extraCosts}:{before:number;after:number;
  </figure>;
 }
 
-type Props={initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:()=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
-export function BeginnerProfitReport({initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
+type Props={starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:()=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
+export function BeginnerProfitReport({starter,initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
  const r=salesFundedMarketingPlan(input);
  const unitProfit=r.margin-r.fixed/input.quantity;
  const beforeMonths=months<1?onRequestMonths:undefined;
@@ -48,11 +49,11 @@ export function BeginnerProfitReport({initialAdIntro,initialSlide,name,months,on
   />
  </div>:null;
  return <article className="mp-story">
-  <ProfitReportPages quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={showAdIntro=>
+  <ProfitReportPages simulation={starter?(back,finish)=><StarterAdSimulation name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
   <section id="report-funds" aria-label="금액 정리와 재고 계획">
    <div className="ds-open-report">
     <ReportTabletSlides
-     initialPage={initialSlide} beforeNext={beforeMonths} onBack={onEdit} onFinish={showAdIntro}
+     onSkip={starter?skip:undefined} initialPage={initialSlide} beforeNext={beforeMonths} onBack={onEdit} onFinish={showAdIntro}
     heading={page=><div className="ds-result-heading"><h1>{reportTitles[page]}</h1></div>}>
      <div className="mp-tablet-budget">
       <dl className="mp-plan-recap sd-result-summary" aria-label="판매 구조">
@@ -71,7 +72,7 @@ export function BeginnerProfitReport({initialAdIntro,initialSlide,name,months,on
 
     </div>
   <ReorderTimeline quantity={input.quantity} months={months} onMonthsChange={onMonthsChange} dates={reorderDates} onDatesChange={setReorderDates}/>
-  <GoalInvitation months={months} profit={r.profitRoom} quantity={input.quantity}/>
+  {starter?<StarterSalesGraph months={months} quantity={input.quantity} profit={r.profitRoom}/>:<GoalInvitation months={months} profit={r.profitRoom} quantity={input.quantity}/>}
   </ReportTabletSlides></div></section>}/>
  </article>;
 }
