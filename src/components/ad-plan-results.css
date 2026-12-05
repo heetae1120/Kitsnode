@@ -1,0 +1,26 @@
+.ad-plan{min-width:0;overflow-wrap:anywhere}
+.ad-plan h3{font-size:clamp(1.5rem,4vw,2.7rem);letter-spacing:-.045em;margin:2rem 0 .6rem;line-height:1.2}
+.ad-plan label{display:grid;gap:.4rem;font-weight:650}
+.ad-plan :is(input,select){min-width:0;width:100%;padding:.7rem;border:1px solid #878782;background:#fff;color:#191919;border-radius:5px;font:inherit}
+.ad-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:1rem;margin:1rem 0}
+.ad-results dl>div{display:flex;justify-content:space-between;gap:1rem;padding:.8rem 0;border-bottom:1px solid #c7c5bf}
+.ad-results dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.ad-compare{overflow-x:auto;max-width:100%}.ad-compare table{width:100%;min-width:480px;border-collapse:collapse}
+.ad-compare :is(td,th){padding:.65rem;border-bottom:1px solid #ccc;text-align:right}
+.ad-compare th:first-child{text-align:left}.ad-results :is(a,button){margin:.4rem .4rem .4rem 0}
+.ad-profit-plot{margin:1.5rem 0;padding:1.25rem 0;border-block:1px solid currentColor}
+.ad-profit-plot figcaption strong{display:block;font-size:clamp(2rem,6vw,4rem);letter-spacing:-.05em}
+.ad-profit-plot>div{margin:.85rem 0}.ad-profit-axis{height:.8rem;position:relative;background:#e6e5de}
+.ad-profit-axis:before{content:'';position:absolute;left:50%;height:100%;border-left:1px solid #555}
+.ad-profit-axis i{height:100%;position:absolute;background:#275649;transition:width .18s,left .18s}
+.ad-profit-axis i[data-loss=true]{background:#a03c2e}.ad-plan meter{width:100%}
+.ad-plan a:not(.mp-primary){display:inline-block;margin-block:1rem;text-decoration:underline}
+@media(prefers-reduced-motion:reduce){.ad-profit-axis i{transition:none}}
+.ds-ad-check .ds-ad-diagnosis,.ds-ad-check .ds-ad-diagnosis-metrics>div{background:#f2f0e7;color:#171717;border-color:#bbb9b1}
+.ds-ad-check .ds-ad-diagnosis :is(dt,p,small){color:#494943}
+.ds-ad-check .ds-ad-diagnosis :is(input,select){color:#171717;background:#fff}
+@media(max-width:650px){
+ .ds-ad-check .ds-ad-check-form>div{display:grid;grid-template-columns:minmax(0,1fr)}
+ .ds-ad-check .mp-story :is(.mp-secondary,.mp-primary){max-width:100%;white-space:normal;margin-inline:0}
+}
+.ad-breakdown{margin:1rem 0}.ad-breakdown summary{cursor:pointer;padding:.8rem 0;font-weight:650}

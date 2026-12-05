@@ -10,6 +10,7 @@ import {SellingPreparation} from './selling-preparation';
 import {BeginnerProfitReport} from './beginner-profit-report';
 import {useDiagnosisBack} from './use-diagnosis-back';
 import {KeywordBudgetReport} from './keyword-budget-report';
+import type {AdAssumptions} from './ad-plan-results';
 import {AdDiagnosisCheck} from './ad-diagnosis-check';
 import {PlannerCostHelp} from './planner-cost-help';
 import {marketingPlan,budgetPurchaseCapacity,type MarketingPlanInput} from '@/lib/marketing-plan';
@@ -50,6 +51,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const adCheckInput=useRef<HTMLInputElement>(null);
  const [keywordInput,setKeywordInput]=useState('');
  const [adKeyword,setAdKeyword]=useState('');
+ const [adAssumptions]=useState(()=>new Map<string,AdAssumptions>());
  const [returnToGoal,setReturnToGoal]=useState(false);
  const stickySummary=useRef<HTMLDivElement>(null);
  const [goalOpen,setGoalOpen]=useState(false);
@@ -164,8 +166,12 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   window.scrollTo({top:0,behavior:'instant'});
   adCheckInput.current?.focus({preventScroll:true});
  },[showAdCheck]);
+ function editSales(){
+  closeAdCheck();setSelectedMode("starter");move(1);
+ }
  function closeAdCheck(){
   setAdCheck(false);setAdKeyword('');
+  if(report){setSelectedMode(initialMode??'starter');setStep(3);setReturnToGoal(true);}
   if(adCheckRoute){
    const url=new URL(window.location.href);
    url.searchParams.delete('view');
@@ -196,17 +202,19 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  if(showAdCheck)return <div className="finance-dashboard mp-shell diagnosis-studio ds-flow ds-ad-check">
   <DiagnosisHeader active="keywords"/>
   <main className="mp-main">
-   <button type="button" className="mp-secondary" onClick={closeAdCheck}>이전 · 진단 메뉴</button>
+   <button type="button" className="mp-secondary" onClick={closeAdCheck}>{report?'판매 계획으로 돌아가기':'이전 · 진단 메뉴'}</button>
    <h1>{AD_KEYWORD_LABEL}</h1>
    <AdvertisingToolNavigation active="ad-check"/>
-   <AdDiagnosisCheck current={report&&!previewStage?{
+   <AdDiagnosisCheck assumptions={adAssumptions} current={report&&!previewStage?{
     name:report.name,
     price:report.input.price,
     productCost:report.input.cost,
     unitCost:report.result.reserved/report.input.quantity,
     margin:report.result.profitRoom/report.input.quantity,
+    assumptions:adAssumptions, edit:editSales, quantity:report.input.quantity, months:report.months, contribution:report.result.margin,
+    profit:report.result.profitRoom, cashRoom:report.result.cashRoom,
     examples:report.examples.length>0,
-   }:null} onImport={name=>{setKeywordInput(name);setAdKeyword(name);}} onStart={closeAdCheck}>{diagnosis=><>
+   }:null} onImport={name=>{setKeywordInput(name);setAdKeyword(name);}} onStart={editSales}>{diagnosis=><>
    <form className="ds-ad-check-form" onSubmit={event=>{
     event.preventDefault();
     const keyword=keywordInput.trim();
@@ -219,9 +227,9 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
     });
    }}>
     <label htmlFor="ds-ad-keyword">키워드를 입력하세요</label>
-    <div><input id="ds-ad-keyword" ref={adCheckInput} required maxLength={100} value={keywordInput} onChange={event=>setKeywordInput(event.target.value)}/><button type="submit" className="mp-primary" disabled={!keywordInput.trim()}>분석하기</button></div>
+    <div><input id="ds-ad-keyword" ref={adCheckInput} placeholder="고객이 검색할 만한 키워드를 입력하세요." required maxLength={100} value={keywordInput} onChange={event=>setKeywordInput(event.target.value)}/><button type="submit" className="mp-primary" disabled={!keywordInput.trim()}>키워드 분석하기</button></div>
    </form>
-   {adKeyword&&<article className="mp-story"><KeywordBudgetReport key={adKeyword} productName={adKeyword} keywordOnly diagnosis={diagnosis}/></article>}
+   {adKeyword&&<article className="mp-story"><KeywordBudgetReport key={JSON.stringify([adKeyword,diagnosis?.name,diagnosis?.quantity,diagnosis?.profit])} productName={adKeyword} keywordOnly diagnosis={diagnosis}/></article>}
    </>}</AdDiagnosisCheck>
   </main>
  </div>;

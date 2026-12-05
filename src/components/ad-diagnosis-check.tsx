@@ -1,12 +1,13 @@
 'use client';
 
 import {useState,type ReactNode} from 'react';
+import type {AdAssumptions} from './ad-plan-results';
 import Link from 'next/link';
 import {keywordEconomics} from '@/lib/keyword-budget';
 import {saveMemberReturn} from '@/lib/member-return';
 import {useSavedDiagnoses} from './diagnosis-download';
 
-export type AdDiagnosis={name:string;price:number;productCost?:number;unitCost:number;margin:number;examples:boolean};
+export type AdDiagnosis={name:string;price:number;productCost?:number;unitCost:number;margin:number;examples:boolean;quantity:number;months:number;profit:number;cashRoom?:number;contribution?:number;edit:()=>void;assumptions:Map<string,AdAssumptions>};
 const money=(value:number)=>Math.round(value).toLocaleString('ko-KR')+'원';
 
 export function AdEstimate({diagnosis,keyword,reference}:{diagnosis:AdDiagnosis;keyword:string;reference?:{cpc:number;source:string}}){
@@ -43,7 +44,7 @@ export function AdEstimate({diagnosis,keyword,reference}:{diagnosis:AdDiagnosis;
  </section>;
 }
 
-export function AdDiagnosisCheck({current,onImport,onStart,children}:{current:AdDiagnosis|null;onImport:(name:string)=>void;onStart:()=>void;children:(diagnosis:AdDiagnosis|null)=>ReactNode}){
+export function AdDiagnosisCheck({current,onImport,onStart,children,assumptions}:{assumptions:Map<string,AdAssumptions>;current:AdDiagnosis|null;onImport:(name:string)=>void;onStart:()=>void;children:(diagnosis:AdDiagnosis|null)=>ReactNode}){
  const {saved,signedIn}=useSavedDiagnoses();
  const [selected,setSelected]=useState('');
  const usable=saved.filter(item=>item.quantity>0);
@@ -54,7 +55,8 @@ export function AdDiagnosisCheck({current,onImport,onStart,children}:{current:Ad
   productCost:Number.isFinite(record.productCost)?record.productCost:undefined,
   unitCost:record.costs/record.quantity,
   margin:record.margin,
-  examples:record.examples,
+  assumptions,examples:record.examples,quantity:record.quantity,months:record.months,profit:record.profit,
+  contribution:Number.isFinite(record.contribution)?record.contribution:undefined,cashRoom:Number.isFinite(record.cashRoom)?record.cashRoom:undefined,edit:onStart,
  }:current;
 
  return <><section className="ds-ad-diagnosis" aria-labelledby="ds-ad-diagnosis-title">
@@ -77,6 +79,7 @@ export function AdDiagnosisCheck({current,onImport,onStart,children}:{current:Ad
   {receipt?<>
    <h3>{receipt.name}</h3>
    <dl className="ds-ad-diagnosis-metrics">
+    <div><dt>판매 목표</dt><dd>{receipt.months}개월 · {receipt.quantity.toLocaleString()}개</dd></div>
     <div><dt>판매가</dt><dd>{money(receipt.price)}</dd></div>
     {receipt.productCost!==undefined&&<div><dt>상품 원가</dt><dd>{money(receipt.productCost)}</dd></div>}
     <div><dt>개당 총 판매 비용</dt><dd>{money(receipt.unitCost)}</dd></div>
@@ -86,6 +89,7 @@ export function AdDiagnosisCheck({current,onImport,onStart,children}:{current:Ad
    <p>아래에서 키워드를 분석하면 검색 결과에 광고 예상 손익이 표시돼요.</p>
   </>:<div className="ds-ad-diagnosis-locked">
    <dl className="ds-ad-diagnosis-metrics" aria-hidden="true">
+    <div><dt>판매 목표</dt><dd>••••••</dd></div>
     <div><dt>판매가</dt><dd>••••••</dd></div>
     <div><dt>개당 총 판매 비용</dt><dd>••••••</dd></div>
     <div><dt>개당 이익</dt><dd>••••••</dd></div>
