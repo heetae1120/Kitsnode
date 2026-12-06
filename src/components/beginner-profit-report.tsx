@@ -49,7 +49,7 @@ export function BeginnerProfitReport({starter,initialAdIntro,initialSlide,name,m
   />
  </div>:null;
  return <article className="mp-story">
-  <ProfitReportPages simulation={starter?(back,finish)=><StarterAdSimulation budget={input.available} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
+  <ProfitReportPages simulation={starter?(back,finish)=><StarterAdSimulation budget={input.available} purchase={input.cost*input.quantity} fixed={r.fixed} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
   <section id="report-funds" aria-label="금액 정리와 재고 계획">
    <div className="ds-open-report">
     <ReportTabletSlides
@@ -65,10 +65,10 @@ export function BeginnerProfitReport({starter,initialAdIntro,initialSlide,name,m
        <ProfitComparison before={expectedProfit} after={r.profitRoom} extraCosts={extraCosts}/>
        <details className="mp-profit-deductions mp-story-details"><summary>비용 항목별 금액 보기</summary><dl className="mp-breakdown">{([['판매 수수료',r.fee*input.quantity],['배송·물류비',input.logistics*input.quantity],['포장·기타 비용',input.packaging*input.quantity],['예상 반품비',input.returns*input.quantity],...(input.fixed>0?[['상세페이지·썸네일 제작비',input.fixed]]:[]),...(input.certification>0?[['인증비',input.certification]]:[])] as [string,number][]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl></details>
       </section>
-      <section className="sd-result-priority" aria-labelledby="sd-stock-next">
+      {!starter&&<section className="sd-result-priority" aria-labelledby="sd-stock-next">
        <h2 id="sd-stock-next">이 재고를 다 팔려면 하루에 몇 개씩 팔아야 할까요?</h2>
        <p>재고 일정에서 하루 판매 목표와 재발주 시점을 확인해 보세요.</p>
-      </section>
+      </section>}
 
     </div>
   <ReorderTimeline quantity={input.quantity} months={months} onMonthsChange={onMonthsChange} dates={reorderDates} onDatesChange={setReorderDates}/>
