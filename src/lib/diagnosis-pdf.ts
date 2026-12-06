@@ -1,3 +1,4 @@
+import {day,num} from './starter-document';
 import {PDFDocument,rgb,type PDFPage} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {diagnosisAnalysis} from './diagnosis-analysis';
@@ -8,7 +9,7 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
  const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
  const font=await doc.embedFont(fontBytes);
  doc.setTitle(`${r.name} · 판매 및 광고 운영 진단서`);doc.setAuthor('KITSNODE');
- const white=rgb(.96,.95,.92),muted=rgb(.74,.73,.7),orange=rgb(1,.353,.122),green=rgb(.28,.83,.58),red=rgb(1,.45,.48),black=rgb(.043,.043,.043),line=rgb(.21,.21,.21);
+ const white=r.starter?rgb(.09,.09,.09):rgb(.96,.95,.92),muted=r.starter?rgb(.36,.35,.32):rgb(.74,.73,.7),orange=r.starter?rgb(.2,.28,.87):rgb(1,.353,.122),green=rgb(.28,.83,.58),red=r.starter?rgb(.71,.14,.2):rgb(1,.45,.48),black=r.starter?rgb(.96,.95,.92):rgb(.043,.043,.043),line=r.starter?rgb(.84,.82,.78):rgb(.21,.21,.21);
  const glyphWidths=new Map<string,number>();
  const width=595.28,height=841.89,margin=44;let page!:PDFPage,y=0;
  function newPage(label:string){page=doc.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:black});page.drawText('KITSNODE',{x:margin,y:height-46,size:17,font,color:white});page.drawText(label,{x:margin,y:height-70,size:9,font,color:muted});y=height-108;}
@@ -27,6 +28,29 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   if(current)output();
  }
  function section(label:string){y-=14;if(y<110)newPage('ANALYSIS / CONTINUED');page.drawLine({start:{x:margin,y},end:{x:width-margin,y},thickness:.6,color:line});y-=25;text(label,12,orange);y-=4;}
+ if(r.starter){
+  doc.setTitle(r.name+' · 상품 판매 종합 진단서');
+  newPage('STARTER / PRODUCT SALES DIAGNOSTIC REPORT');
+  text('상품 판매 종합 진단서',21);
+  text(r.name+' · '+day(r.createdAt)+' · '+r.months+'개월 / '+num(r.quantity)+'개',13);
+  r.starter.chapters.forEach((c,index)=>{
+   if(index===2)newPage('STARTER / 시장 수요와 종합 진단');
+   section('0'+(index+1)+'  '+c.title);
+   text(c.headline,index===0?19:14);
+   for(let i=0;i<c.items.length;i+=2)text(c.items.slice(i,i+2).map(([k,v])=>k+'  '+v).join('     /     '),10);
+   const bars=c.bars??[];
+   const lo=Math.min(0,...bars.map(b=>b[1])),hi=Math.max(0,...bars.map(b=>b[1]));
+   const scale=280/(hi-lo||1);
+   for(const [k,v] of bars){
+    if(y<75)newPage('STARTER');
+    page.drawRectangle({x:260,y,width:280,height:6,color:line});
+    if(v)page.drawRectangle({x:260+(Math.min(0,v)-lo)*scale,y,width:Math.abs(v)*scale,height:6,color:v<0?red:orange});
+    text(k+'   '+num(v)+(index===1?'개':'원'),10);
+   }
+   text(c.note,10,muted);
+  });
+  return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
+ }
  const money=(v:number)=>`${Math.round(v).toLocaleString('ko-KR')}원`,a=diagnosisAnalysis(r);
  newPage('BUSINESS DIAGNOSIS / 01 · 먼저 보는 결과');
  const o=a.outcome,resultColor=o.status==='positive'?green:o.status==='negative'?red:orange;

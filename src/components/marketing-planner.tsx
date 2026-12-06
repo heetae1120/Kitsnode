@@ -60,6 +60,21 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const [draft,setDraft]=useState<Draft>(empty);
  const [step,setStep]=useState(1);
  const [market,setMarket]=useState('');
+ const [transfer,setTransfer]=useState<{record:import('@/lib/diagnosis-document').DiagnosisDocument;resume:boolean}>();
+ useEffect(()=>{
+  if(initialMode!=='starter')return;
+  try{
+   const raw=sessionStorage.getItem('starter-transfer');
+   if(!raw)return;
+   sessionStorage.removeItem('starter-transfer');
+   const item=JSON.parse(raw),r=item.record,data=r?.starter;
+   if(!data||Date.now()-item.at>1800000)return;
+   const input=data.input;
+   setDraft({...Object.fromEntries(Object.keys(empty).map(key=>[key,String(input[key]??0)])),name:r.name,months:String(r.months),creativeCost:String(input.fixed)} as Draft);
+   setMarket(data.platform);setExampleFields(data.examples);setTransfer(item);
+   if(item.resume){setReport({name:r.name,input,months:r.months,result:marketingPlan(input),examples:data.examples});setStep(3);}
+  }catch{setError('진단 조건을 복원하지 못했습니다.');}
+ },[initialMode]);
  const [direction,setDirection]=useState(1);
  const reducedMotion=useReducedMotion();
  const [error,setError]=useState('');
@@ -129,7 +144,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   try{
    goalDialog.current?.close();setGoalOpen(false);
    const input:MarketingPlanInput={price:Number(draft.price),cost:Number(draft.cost),quantity:Number(draft.quantity),available:Number(draft.available),feePercent:Number(draft.feePercent),logistics:Number(draft.logistics),packaging:Number(draft.packaging),returns:live.returns,returnRate:Number(draft.returnRate),returnHandling:Number(draft.returnHandling),certification:Number(draft.certification??0),fixed:Number(draft.creativeCost)};
-   setReport({name:draft.name.trim(),months:0,input,result:marketingPlan(input),examples:[...exampleFields]});move(3);
+   setTransfer(old=>old?{...old,resume:false}:old);setReport({name:draft.name.trim(),months:0,input,result:marketingPlan(input),examples:[...exampleFields]});move(3);
   }catch(e){setError(e instanceof Error?e.message:'입력값을 확인해 주세요.');}
  }
 
@@ -305,7 +320,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
      {step===1&&overBudget&&<p className="mp-error" role="alert">재고를 모두 구매하면 예산을 초과해요.</p>}
      {error&&<p id="mp-form-error" className="mp-error" role="alert">{error}</p>}
      <div className="mp-actions">{step===2&&<button type="button" className="mp-secondary" onClick={()=>move(1)}>이전 단계</button>}<button type="submit" className="mp-primary">{step===1?'다음: 추가 비용':'진단 결과 보기'}<ArrowRight size={17}/></button></div>
-    </motion.form></AnimatePresence>:report&&(step===4?<SellingPreparation quantity={report.input.quantity} months={report.months} onBack={()=>move(3)}/>:<BeginnerProfitReport starter={mode==='starter'} key={previewStage||'visitor'} initialAdIntro={previewStage==='3-keywords'} initialSlide={returnToGoal?2:0} onAdCheck={openAdCheck} onRequestMonths={requestMonths} name={report.name} months={report.months} onMonthsChange={months=>{update('months',String(months));setReport(previous=>previous?{...previous,months}:previous);}} input={report.input} exampleFields={report.examples} onEdit={()=>move(2)}/>)}
+    </motion.form></AnimatePresence>:report&&(step===4?<SellingPreparation quantity={report.input.quantity} months={report.months} onBack={()=>move(3)}/>:<BeginnerProfitReport platform={market} seed={transfer?.record} starter={mode==='starter'} key={previewStage||'visitor'} initialAdIntro={transfer?.resume||previewStage==='3-keywords'} initialSlide={returnToGoal?2:0} onAdCheck={openAdCheck} onRequestMonths={requestMonths} name={report.name} months={report.months} onMonthsChange={months=>{update('months',String(months));setReport(previous=>previous?{...previous,months}:previous);}} input={report.input} exampleFields={report.examples} onEdit={()=>move(2)}/>)}
     {step<3&&<span className="mp-ipad-home" aria-hidden="true"/>}
    </section>
   </main>

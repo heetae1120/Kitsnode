@@ -1,5 +1,8 @@
 "use client";
 import {useState} from 'react';
+import {completeReport} from '@/lib/starter-document';
+import type {DiagnosisDocument} from '@/lib/diagnosis-document';
+import {StarterReport} from './starter-report';
 import {DiagnosisDownload} from './diagnosis-download';
 import {reportPriority} from '@/lib/report-priority';
 import {ProfitReportPages} from './profit-report-pages';
@@ -33,23 +36,27 @@ function ProfitComparison({before,after,extraCosts}:{before:number;after:number;
  </figure>;
 }
 
-type Props={starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:()=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
-export function BeginnerProfitReport({starter,initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
+type Props={platform?:string;seed?:DiagnosisDocument;starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:()=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
+export function BeginnerProfitReport({platform,seed,starter,initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
  const r=salesFundedMarketingPlan(input);
  const unitProfit=r.margin-r.fixed/input.quantity;
  const beforeMonths=months<1?onRequestMonths:undefined;
- const [reorderDates,setReorderDates]=useState<ReorderDates>({});
+ const [reorderDates,setReorderDates]=useState<ReorderDates>(seed?.starter?.dates??{});
  const priority=reportPriority({margin:unitProfit,perOrder:r.perOrder,exampleCosts:exampleFields.length>0,cost:input.cost,extraCost:input.logistics+input.packaging,diagnostic:null});
  const stockCost=input.cost*input.quantity;
  const expectedProfit=r.sales-stockCost;
  const extraCosts=r.reserved-stockCost;
+ const base={name,months,contribution:r.margin,cashRoom:input.available-r.reserved,price:input.price,productCost:input.cost,quantity:input.quantity,sales:r.sales,costs:r.reserved,profit:r.profitRoom,margin:unitProfit,marketing:r.marketing,breakEven:r.breakEvenUnits,priority:priority.title,action:priority.action,examples:exampleFields.length>0};
+ const [document,setDocument]=useState<DiagnosisDocument|undefined>(initialAdIntro?seed:undefined);
  const finalActions=months>0?<div className="ds-report-download-stack">
   <DiagnosisDownload
-   report={{name,months,contribution:r.margin,cashRoom:input.available-r.reserved,price:input.price,productCost:input.cost,quantity:input.quantity,sales:r.sales,costs:r.reserved,profit:r.profitRoom,margin:unitProfit,marketing:r.marketing,breakEven:r.breakEvenUnits,priority:priority.title,action:priority.action,examples:exampleFields.length>0}}
+   report={base}
   />
  </div>:null;
  return <article className="mp-story">
-  <ProfitReportPages profit={r.profitRoom} simulation={starter?(back,finish)=><StarterAdSimulation budget={input.available} purchase={input.cost*input.quantity} fixed={r.fixed} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
+  <ProfitReportPages complete={e=>setDocument(completeReport(base,input,reorderDates,platform??'other',exampleFields,e))}
+   summary={(back,market)=>document?<StarterReport record={document} market={market} back={back}><DiagnosisDownload key={document.id} report={document} snapshot={document}/></StarterReport>:finalActions}
+   simulation={starter?(back,finish,searchRequest)=><StarterAdSimulation searchRequest={searchRequest} seed={seed?.starter} budget={input.available} purchase={input.cost*input.quantity} fixed={r.fixed} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
   <section id="report-funds" aria-label="금액 정리와 재고 계획">
    <div className="ds-open-report">
     <ReportTabletSlides

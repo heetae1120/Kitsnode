@@ -9,12 +9,13 @@ import {formatRange,rowVolume,validateKeywordResponse,type KeywordRow} from '@/l
 
 const fmt=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:2});
 const money=(v:number)=>Math.round(v).toLocaleString('ko-KR')+'원';
-export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onFinish}:{name:string;budget:number;purchase:number;fixed:number;plan:AdPlan;onBack:()=>void;onFinish:(spend?:number)=>void}){
+export function StarterMarketJourney({searchRequest,seed,name,budget,purchase,fixed,plan,onBack,onFinish}:{searchRequest?:number;seed?:import("@/lib/starter-document").Evidence;name:string;budget:number;purchase:number;fixed:number;plan:AdPlan;onBack:()=>void;onFinish:(data?:import("@/lib/starter-document").Evidence)=>void}){
  const [screen,setScreen]=useState<'market'|'budget'>('market');
- const [draft,setDraft]=useState(name),[query,setQuery]=useState(name),[attempt,retry]=useState(0);
- const [rows,setRows]=useState<KeywordRow[]>([]),[term,setTerm]=useState(name),[notice,setNotice]=useState(''),[date,setDate]=useState('');
- const [cpc,setCpc]=useState('1000'),[rate,setRate]=useState('3'),[units,setUnits]=useState('1');
- const [budgetInput,setBudgetInput]=useState('0'),[share,setShare]=useState('50'),[byShare,setByShare]=useState(false);
+ useEffect(()=>{if(searchRequest)setScreen('market');},[searchRequest]);
+ const [draft,setDraft]=useState(seed?.market?.term??name),[query,setQuery]=useState(seed?.market?.term??name),[attempt,retry]=useState(0);
+ const [rows,setRows]=useState<KeywordRow[]>([]),[term,setTerm]=useState(seed?.market?.term??name),[notice,setNotice]=useState(''),[date,setDate]=useState('');
+ const [cpc,setCpc]=useState(String(seed?.ad?.cpc??1000)),[rate,setRate]=useState(String(seed?.ad?.rate??3)),[units,setUnits]=useState(String(seed?.ad?.units??1));
+ const [budgetInput,setBudgetInput]=useState(String(seed?.ad?.result.spend??0)),[share,setShare]=useState(String(seed?.ad?.share??50)),[byShare,setByShare]=useState(seed?.ad?.share!==undefined);
  const title=useRef<HTMLHeadingElement>(null);
  function move(next:'market'|'budget'){setScreen(next);requestAnimationFrame(()=>{title.current?.focus({preventScroll:true});title.current?.scrollIntoView({block:'start'});});}
  useEffect(()=>{
@@ -44,6 +45,7 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
  const maxVolume=Math.max(1,...rows.map(r=>rowVolume(r,'all')?.max??0));
  const available=budget-purchase-fixed;
  const volume=row&&rowVolume(row,'all');
+ const market={term,date,volume:volume?formatRange(volume):null};
  const [more,setMore]=useState(false);
  const selected=rows.indexOf(row!);
  const shown=more?rows:selected>=5?[...rows.slice(0,4),rows[selected]]:rows.slice(0,5);
@@ -66,7 +68,7 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
   </>}
   <StarterTransition step={3} hasDemand={!!volume&&volume.min>0}/>
   <SearchLesson term={term}/>
-  <StarterTransition step={4} next={()=>move('budget')} back={onBack} skip={()=>onFinish()}/>
+  <StarterTransition step={4} next={()=>move('budget')} back={onBack} skip={()=>onFinish({market})}/>
  </section>;
  const chosen=Number.isFinite(spend)?spend:0;
  const remaining=available-chosen;
@@ -112,7 +114,7 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
    <strong className="sj-big" data-sign={Math.sign(outcome.totalProfit)}>{money(outcome.totalProfit)}</strong>
    <p>고정비를 포함하고 같은 목표 판매량을 달성한다고 가정한 비용 비교입니다. 광고 주문을 목표에 더하지 않으며 판매 증가를 보장하지 않습니다.</p>
   </>:<p role="status">상세 설정의 클릭 비용, 전환율, 수량과 판매 비중을 확인해 주세요.</p>}
-  <StarterTransition step={5} next={()=>onFinish(outcome?.spend)} back={()=>move('market')} description={!volume||!outcome?'확인된 상품의 예상 이익과 판매 계획을 전체 결과에서 살펴보세요.':undefined}/>
+  <StarterTransition step={5} next={()=>onFinish({market,ad:outcome?{result:outcome,remaining,cpc:clickPrice,rate:rateValue,units:Number(units),share:byShare?Number(share):undefined}:undefined})} back={()=>move('market')} description={!volume||!outcome?'확인된 상품의 예상 이익과 판매 계획을 전체 결과에서 살펴보세요.':undefined}/>
  </section>;
 }
 function Counter({value,suffix}:{value:number;suffix:string}){
