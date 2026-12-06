@@ -1,6 +1,6 @@
 'use client';
 import {animate,motion} from 'framer-motion';
-import {Search,MousePointer2} from 'lucide-react';
+import {Search,MousePointer2,Package} from 'lucide-react';
 import {StarterTransition} from './starter-transition';
 import {useEffect,useRef,useState} from 'react';
 import {budgetOutcome,simulateAds,type AdPlan} from '@/lib/ad-simulation';
@@ -9,7 +9,7 @@ import {formatRange,rowVolume,validateKeywordResponse,type KeywordRow} from '@/l
 
 const fmt=(v:number)=>v.toLocaleString('ko-KR',{maximumFractionDigits:2});
 const money=(v:number)=>Math.round(v).toLocaleString('ko-KR')+'원';
-export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onFinish}:{name:string;budget:number;purchase:number;fixed:number;plan:AdPlan;onBack:()=>void;onFinish:()=>void}){
+export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onFinish}:{name:string;budget:number;purchase:number;fixed:number;plan:AdPlan;onBack:()=>void;onFinish:(spend?:number)=>void}){
  const [screen,setScreen]=useState<'market'|'budget'>('market');
  const [draft,setDraft]=useState(name),[query,setQuery]=useState(name),[attempt,retry]=useState(0);
  const [rows,setRows]=useState<KeywordRow[]>([]),[term,setTerm]=useState(name),[notice,setNotice]=useState(''),[date,setDate]=useState('');
@@ -54,7 +54,7 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
   </form>
   {notice&&<p role="status">{notice}</p>}
   {row&&<>
-   <div className="sj-volume" aria-live="polite"><p>대한민국에서 한 달 동안<br/>‘{term}’를 검색하는 횟수.</p>
+   <div className="sj-volume" aria-live="polite"><p>대한민국에서 한 달 동안,<br/>‘{term}’는 얼마나 검색될까요?</p>
     <strong>{volume?volume.min===volume.max?<Counter value={volume.max} suffix="회"/>:formatRange(volume)+'회':'미확인'}</strong>
     <p>네이버 검색광고 · 최근 30일 · {date} 조회</p></div>
    <p>월간 검색량은 검색 횟수이며 실제 검색자 수, 구매 고객 수 또는 판매 가능 수량과 동일하지 않습니다.</p>
@@ -64,9 +64,9 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
    {rows.length>5&&<button className="mp-secondary" onClick={()=>setMore(!more)}>{more?'접기':'관련 검색어 더 보기'}</button>}
    <details><summary>기기별 검색 횟수와 광고 지표</summary><p>PC {formatRange(rowVolume(row,'pc'))} · 모바일 {formatRange(rowVolume(row,'mobile'))} · 경쟁 {row.competition||'미확인'}</p><p>월평균 광고 클릭 · PC {row.pcClicks??'—'} · 모바일 {row.mobileClicks??'—'}</p>범위로 표시한 검색량은 상한으로 막대 길이를 비교합니다.</details>
   </>}
-  <StarterTransition step={3}/>
+  <StarterTransition step={3} hasDemand={!!volume&&volume.min>0}/>
   <SearchLesson term={term}/>
-  <StarterTransition step={4} next={()=>move('budget')} back={onBack} skip={onFinish}/>
+  <StarterTransition step={4} next={()=>move('budget')} back={onBack} skip={()=>onFinish()}/>
  </section>;
  const chosen=Number.isFinite(spend)?spend:0;
  const remaining=available-chosen;
@@ -84,12 +84,12 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
    </>}
    <p>클릭당 {money(clickPrice)} · 구매 전환율 {rate}% · 주문당 {units}개 가정</p>
    </div>
-   <div><h3>현재 남아 있는 예산 · 추정</h3><strong className="sj-big">{money(available)}</strong>
+   <div><h3>현재 추정 가용 예산</h3><strong className="sj-big" data-sign={available<0?-1:undefined}>{money(available)}</strong>
     <p>전체 준비 예산 {money(budget)}</p>
     <div className="sj-stack" aria-hidden="true">{parts.map(([label,value])=><i key={label} style={{width:budget?Math.max(0,value)/budget*100+'%':0}}/>)}</div>
     <dl className="sj-parts">{parts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl>
     {remaining<0&&<p role="status">예산 {money(-remaining)} 초과 · 비교용 가정입니다. 막대는 전체 예산까지만 표시합니다.</p>}
-    <p>운영자금은 별도 확인이 필요합니다. 판매 시 발생하는 수수료·배송·포장·반품비는 여기서 빼지 않았습니다.</p>
+    <p>확보할 운영자금은 미포함 · 별도 확인이 필요합니다. 판매 시 발생하는 수수료·배송·포장·반품비는 여기서 빼지 않았습니다.</p>
    </div>
   </div>
   <details><summary>상세 설정 · 클릭 비용, 전환율 및 판매 비중</summary>
@@ -105,20 +105,20 @@ export function StarterMarketJourney({name,budget,purchase,fixed,plan,onBack,onF
    {outcome.cpa!==null?<><p>광고로 주문 한 건을 얻는 데 약 {money(outcome.cpa)}이 든다는 가정입니다.</p>
    <dl className="sj-parts"><div><dt>판매가에서 변동비를 뺀 개당 공헌이익</dt><dd>{money(plan.contribution)}</dd></div>
    <div><dt>개당 예상 광고비</dt><dd>{money(outcome.cpa/Number(units))}</dd></div>
-   <div><dt>광고 판매 1개당 {plan.contribution<outcome.cpa/Number(units)?'손실':'공헌이익'}</dt><dd>{money(plan.contribution-outcome.cpa/Number(units))}</dd></div></dl></>:<p>주문당 광고비를 계산할 수 없는 조건입니다.</p>}
+   <div><dt>광고 판매 1개당 {plan.contribution<outcome.cpa/Number(units)?'손실':'공헌이익'}</dt><dd data-sign={Math.sign(plan.contribution-outcome.cpa/Number(units))}>{money(plan.contribution-outcome.cpa/Number(units))}</dd></div></dl></>:<p>주문당 광고비를 계산할 수 없는 조건입니다.</p>}
    <p>선택 광고비를 뺀 광고 판매 공헌이익 {money(outcome.paidProfit)} · 고정비 제외</p>
    <h3>광고비까지 반영하면, 얼마가 남을까요?</h3>
    <ProfitWaterfall before={plan.profit} spend={spend}/>
-   <strong className="sj-big">{money(outcome.totalProfit)}</strong>
+   <strong className="sj-big" data-sign={Math.sign(outcome.totalProfit)}>{money(outcome.totalProfit)}</strong>
    <p>고정비를 포함하고 같은 목표 판매량을 달성한다고 가정한 비용 비교입니다. 광고 주문을 목표에 더하지 않으며 판매 증가를 보장하지 않습니다.</p>
   </>:<p role="status">상세 설정의 클릭 비용, 전환율, 수량과 판매 비중을 확인해 주세요.</p>}
-  <StarterTransition step={5} next={onFinish} back={()=>move('market')} description={!volume||!outcome?'확인된 상품의 예상 이익과 판매 계획을 전체 결과에서 살펴보세요.':undefined}/>
+  <StarterTransition step={5} next={()=>onFinish(outcome?.spend)} back={()=>move('market')} description={!volume||!outcome?'확인된 상품의 예상 이익과 판매 계획을 전체 결과에서 살펴보세요.':undefined}/>
  </section>;
 }
 function Counter({value,suffix}:{value:number;suffix:string}){
  const ref=useRef<HTMLSpanElement>(null);
  const previous=useRef(0);
- const format=(n:number)=>suffix==='원'?money(n):fmt(n)+suffix;
+ const format=(n:number)=>suffix==='원'?money(n):fmt(Number.isInteger(value)?Math.round(n):n)+suffix;
  useEffect(()=>{
   const node=ref.current;
   if(!node)return;
@@ -138,16 +138,16 @@ function SearchLesson({term}:{term:string}){
   <motion.figure key={term+play} className="sj-demo" initial="idle" whileInView="play" viewport={{once:true,amount:.25}} variants={{play:{'--run':'running'}}}>
    <figcaption>검색 결과 설명용 예시 · 노출 위치는 달라집니다.</figcaption>
    <div className="sj-query"><Search/><b>{term}</b></div>
-   <div className="sj-list"><span>{term} 일반 상품</span><strong>광고 · {term} 상품 <MousePointer2 aria-hidden/></strong><span>{term} 일반 상품</span></div>
-   <b className="sj-cost">클릭 1회 → 약 1,000원</b>
+   <div className="sj-list"><span><Package/>{term} 일반 상품</span><strong><Package/><span>광고 · {term} 상품</span> <MousePointer2 aria-hidden/></strong><span><Package/>{term} 일반 상품</span></div>
+   <b className="sj-cost">클릭 한 번에 발생하는 비용.<br/>약 1,000원</b>
    <p>클릭 한 번에 드는 비용. 이것이 CPC입니다.</p>
    <button onClick={()=>replay(play+1)}>다시 보기 ↻</button>
   </motion.figure>
   <p>검색광고 비용은 키워드와 경쟁 상황에 따라 달라집니다. 이번 진단에서는 클릭당 1,000원을 참고 기준으로 사용합니다.</p>
   <motion.ol className="sj-flow" whileInView="play" viewport={{once:true}} variants={{play:{'--run':'running'}}}>{[10,100,1000].map(n=><li key={n}>{fmt(n)}회 클릭<b>{money(n*1000)}</b></li>)}</motion.ol>
-  <h3>100명이 상품을 클릭한다면,<br/>모두 구매하는 것은 아닙니다.</h3>
+  <h3>100번의 광고 클릭,<br/>그중 몇 번이 구매로 이어질까요?</h3>
   <div className="sj-convert"><motion.div className="sj-dots" aria-hidden initial="idle" whileInView="play" viewport={{once:true}} variants={{play:{'--run':'running'}}}>{Array.from({length:100},(_,i)=><i key={i}/>)}</motion.div>
-   <strong className="sj-big">100회 클릭<br/>↓<br/>약 3건의 구매</strong></div>
+   <strong className="sj-big">100회 클릭<br/>↓<br/>약 3건의 구매<small>구매 전환율 3%</small></strong></div>
   <p>클릭이 주문으로 이어지는 비율을 구매 전환율이라고 합니다. 이번 진단에서는 3%를 가정합니다. 실제 비율은 가격, 리뷰, 상세페이지와 검색어에 따라 달라집니다.</p>
  </div>;
 }

@@ -267,7 +267,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
    <div className="mp-live-values">
     <span className="ds-live-item">상품명<b title={itemName||undefined}>{itemName||'—'}</b></span>
     <span>판매가<b>{price===null?'—':money(price)}</b></span>
-    <span>원가<b>{unitCost===null?'—':money(unitCost)}</b>{step>=2&&unitCost!==null&&originalCost!==null&&unitCost>originalCost&&<small className="ds-live-cost-delta">추가 비용 +{money(Math.max(0,unitCost-originalCost))}</small>}</span>
+    <span>{mode==='starter'&&step>=2?'개당 총비용':'원가'}<b>{unitCost===null?'—':money(unitCost)}</b>{step>=2&&unitCost!==null&&originalCost!==null&&unitCost>originalCost&&<small className="ds-live-cost-delta">추가 비용 +{money(Math.max(0,unitCost-originalCost))}</small>}</span>
     <span>재고<b>{quantity===null?'—':quantity.toLocaleString('ko-KR')+'개'}</b></span>
     <span>예산<b>{budget===null?'—':money(budget)}</b></span>
     <span>개당 이익<b className={unitProfit===null?undefined:hasLoss?'mp-negative':unitProfit>0?'ds-profit-positive':'mp-neutral'}>{unitProfit===null?'—':money(unitProfit)}</b></span>
