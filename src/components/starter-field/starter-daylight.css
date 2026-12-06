@@ -293,7 +293,8 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data
     color:var(--k-ink);
   }
   & .mp-ipad .mp-fee-control .mp-input-wrap:has(input[readonly]) {background:var(--k-surface-2)!important;}
-  & .mp-ipad .sd-return-handling {background:var(--k-surface-2)!important;border:1px solid var(--k-line)!important;}
+  & .mp-ipad .sd-return-handling {background:transparent!important;border:0!important;}
+  & .mp-ipad .mp-fields>.mp-field:has(>.sd-return-handling)::after {mask-image:none;}
   & .mp-ipad :is(.mp-quantity-capacity,.sd-form-tip,.mp-error) {line-height:1.5;overflow-wrap:anywhere;}
   & .mp-ipad .mp-error {background:var(--k-neg-bg);color:var(--k-neg)!important;border-color:var(--k-neg);}
   & .mp-ipad .mp-actions>button {min-height:48px;}

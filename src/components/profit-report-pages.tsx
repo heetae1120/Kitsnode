@@ -29,7 +29,7 @@ export function ProfitReportPages({quantity,productName,months,initialAdIntro=fa
  }
  return <div className="mp-report-pages" ref={report} tabIndex={-1}>
   {simulation&&visited&&<div hidden={page!=='simulation'} inert={page!=='simulation'}>{simulation(()=>showPage('overview'),()=>showPage('summary'))}</div>}
-  {page==='summary'&&<section><h2 tabIndex={-1}>판매 진단 결과</h2>{introActions}<div className="mp-actions"><button className="mp-secondary" data-diagnosis-back onClick={()=>showPage('overview')}>판매 계획으로 돌아가기</button><button className="mp-secondary" onClick={()=>showPage('simulation')}>광고비 시뮬레이션</button><button className="mp-primary" onClick={onAdCheck}>검색 키워드 및 CPC 확인하기 ↗</button></div></section>}
+  {page==='summary'&&<section><h2 tabIndex={-1}>판매 진단 결과</h2>{introActions}<div className="mp-actions"><button className="mp-secondary" data-diagnosis-back onClick={()=>showPage('overview')}>판매 계획으로 돌아가기</button><button className="mp-secondary" onClick={()=>showPage('simulation')}>광고비 시뮬레이션</button>{!simulation&&<button className="mp-primary" onClick={onAdCheck}>검색 키워드 및 CPC 확인하기 ↗</button>}</div></section>}
   {page==='guide' &&<AdvertisingReviewGuide quantity={quantity} months={months} onBack={()=>showPage('overview')} onContinue={()=>showPage('intro')}/>}
   {page==='intro'&&<>
    <AdvertisingDiagnosisIntro productName={productName} onBack={()=>showPage('guide')} onContinue={onAdCheck}/>
