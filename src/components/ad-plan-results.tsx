@@ -89,7 +89,7 @@ export function AdPlanResults({diagnosis,options}:{diagnosis:AdDiagnosis;options
   <h3 id={id+'-final'} tabIndex={-1}>당신의 상품,<br/>이제 판매를 시작해도 될까요?</h3>
   <p role="status"><strong>{verdict}</strong></p>
   <p>{diagnosis.name} · {option.keyword} · {plan.months}개월 · {number(plan.quantity,'개')}{base&&' · 광고 후 전체 예상 이익 '+number(base.totalProfit,'원')}</p>
-  <Link className="mp-primary" href="/tools/consultation/">내 상품의 성장 전략 상담하기 →</Link>
+  <Link className="mp-primary" href="/tools/about/">키츠노드 서비스 소개 보기 →</Link>
   <button className="mp-secondary" onClick={()=>document.getElementById(id+'-cpc')?.focus()}>광고 조건 다시 분석하기</button>
   <button className="mp-secondary" onClick={diagnosis.edit}>판매 조건 다시 설정하기</button>
   </div>

@@ -2,7 +2,7 @@ import { isLayoutChanges } from './fast-layout';
 import type { LayoutChanges } from './layout-edits';
 
 export const PREVIEW_PROTOCOL = 'kitsnode-draft-preview-v2';
-export const PREVIEW_PAGES = ['/', '/tools/', '/tools/start/', '/tools/player/', '/tools/rankings/', '/tools/seo/', '/tools/traffic/', '/tools/bidding/', '/tools/negative-search/', '/tools/keywords/', '/tools/survey/', '/tools/about/', '/tools/market/', '/tools/consultation/', '/store/login/', '/store/signup/'] as const;
+export const PREVIEW_PAGES = ['/', '/tools/', '/tools/start/', '/tools/player/', '/tools/rankings/', '/tools/seo/', '/tools/traffic/', '/tools/bidding/', '/tools/negative-search/', '/tools/keywords/', '/tools/survey/', '/tools/about/', '/tools/market/', '/store/login/', '/store/signup/'] as const;
 export const PREVIEW_STAGES: Record<string, readonly string[]> = {
   '/tools/': ['choice', '1', '2', '3', '3-keywords', '4'],
   '/tools/player/': ['1', '2', '3', '3-keywords', '4'],
@@ -10,7 +10,6 @@ export const PREVIEW_STAGES: Record<string, readonly string[]> = {
   '/tools/about/': ['survey-0', 'survey-1', 'survey-2', 'survey-3', 'survey-4', 'survey-5', 'survey-6', 'survey-7'],
   '/tools/market/': ['market-start', 'market-ads', 'market-agency', 'market-starter', 'market-profit', 'market-direct', 'market-outsourced', 'market-starter-result', 'market-profit-result', 'market-direct-result', 'market-outsourced-result'],
   '/tools/seo/': ['seo-default', 'seo-checked'],
-  '/tools/consultation/': ['consultation-default', 'consultation-invalid', 'consultation-sending', 'consultation-success', 'consultation-failed'],
   '/tools/keywords/': ['detail', 'compare', 'saved'],
   '/store/login/': ['default', 'error', 'verification', 'authenticated', 'consent'],
   '/store/signup/': ['default', 'error', 'verification', 'authenticated', 'consent'],

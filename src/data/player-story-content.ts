@@ -33,7 +33,7 @@ export const playerStory = {
   closing: {
     lines: ['당신의 성장에,', '더 많은 시간을.'],
     note: '상품부터 광고까지.',
-    cta: { label: '브랜드 관리 상담하기', href: '/tools/consultation/' },
+    cta: { label: '브랜드 관리 소개 보기', href: '/tools/about/' },
     start: '상품 진단 시작',
   },
 } as const;
