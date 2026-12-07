@@ -3,7 +3,7 @@ body:has(.diagnosis-studio){background:#f2f0e7;color:#171717}
 body:has(.diagnosis-studio)>.kn-colophon{display:none}
 .diagnosis-studio{color-scheme:light;scrollbar-color:#2525e8 #171717;scrollbar-width:thin}
 .diagnosis-studio *{scrollbar-color:#2525e8 #171717;scrollbar-width:thin}
-.profit-tool .mp-shell.diagnosis-studio{--green:#2525e8;--ink:#171717;--muted:#55554f;--line:#d8d6cd;background:#f2f0e7;color:#171717;min-height:100svh;font-family:var(--font-pretendard),Arial,sans-serif;letter-spacing:-.025em;word-break:keep-all}
+.profit-tool .mp-shell.diagnosis-studio{--green:#2525e8;--ink:#171717;--muted:#55554f;--line:#d8d6cd;background:var(--dx-canvas,#f2f0e7);color:#171717;min-height:100svh;font-family:var(--font-pretendard),Arial,sans-serif;letter-spacing:-.025em;word-break:keep-all}
 .profit-tool .mp-shell.diagnosis-studio :is(a,button,input,select,textarea):focus-visible{outline:2px solid #2525e8!important;outline-offset:4px}
 .profit-tool .mp-shell.diagnosis-studio :is(button,a){touch-action:manipulation}
 .ds-header{height:88px;display:flex;align-items:center;gap:48px;padding:0 6vw;border-bottom:1px solid #d8d6cd;background:#f2f0e7;color:#171717;position:sticky;top:0;z-index:100}
@@ -144,7 +144,7 @@ body .profit-tool .finance-dashboard.mp-shell.diagnosis-studio .mp-primary{backg
 /* Selected diagnosis only: editorial input and result layout. */
 /* Limited to the existing starter/player diagnosis. No shared navigation or hero rules. */
 @media screen {
-body .profit-tool .mp-shell.diagnosis-studio.ds-flow {--green:#2525e8;--ink:#171717;--muted:#55554f;--line:#d8d6cd;background:#f2f0e7;color:#171717;min-height:100svh}
+body .profit-tool .mp-shell.diagnosis-studio.ds-flow {--green:#2525e8;--ink:#171717;--muted:#55554f;--line:#d8d6cd;background:var(--dx-canvas,#f2f0e7);color:#171717;min-height:100svh}
 body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-main{max-width:1180px;padding:48px 32px 80px}
 
 body .mp-shell.diagnosis-studio.ds-flow .mp-live-bar{background:#e9e6dc;border-block:1px solid #d8d6cd;box-shadow:none;color:#171717}

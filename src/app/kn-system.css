@@ -10,7 +10,7 @@
    ========================================================================== */
 
 /* Colour tokens. Morning Ivory, Midnight Indigo, Action Blue, Soft Gold. */
-:is([data-kn],.mp-shell.ds-ad-check){
+:is([data-kn],.mp-shell.ds-ad-check,.selling-diagnosis,.sr-doc,.pl-doc,.sr-library){
   --k-paper:#f5f1e8;
   --k-surface:#fcfbf7;
   --k-surface-2:#ebe7dd;

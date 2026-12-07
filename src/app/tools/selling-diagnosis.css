@@ -2,11 +2,11 @@
 .profit-tool .selling-diagnosis {
   --sd-content: 1080px;
   --sd-pad: clamp(20px, 5vw, 56px);
-  --sd-muted: #55554f;
-  --sd-line: #d8d6cd;
-  --sd-orange: #2525e8;
+  --sd-muted: var(--k-sub);
+  --sd-line: var(--k-line);
+  --sd-orange: var(--k-blue);
   color: #171717;
-  background: #f2f0e7;
+  background: var(--k-paper);
 }
 
 .selling-diagnosis :is(h1, h2, h3, p, label, summary) { word-break: keep-all; overflow-wrap: break-word; }
@@ -83,7 +83,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true]::before { content: none; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] :is(.mp-field-label, .mp-field-label>label, .mp-name, .mp-market-applied, .mp-quantity-capacity, .mp-quantity-capacity small) { color: inherit !important; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] { color: #171717 !important; }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] :is(.mp-input-wrap, input) { border-color: #b86143 !important; }
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:not([data-starter-flow],[data-player-flow]) [data-guide-active=true] :is(.mp-input-wrap, input) { border-color: #b86143 !important; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] .mp-quick-costs button { border-color: #555; }
 .selling-diagnosis .sd-form-tip { font-size: 14px; color: var(--sd-muted); margin-top: 14px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-actions { gap: 10px; margin-top: 24px; }

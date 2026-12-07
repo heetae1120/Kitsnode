@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ToolsMotion } from "@/components/tools-motion";
 import { LiquidSurfaces } from "@/components/ui/liquid-surfaces";
 import "./tools.css";
+import "@/components/diagnosis-system.css";
 import "./tools-navigation.css";
 import "./liquid-interface.css";
 export const metadata: Metadata = {

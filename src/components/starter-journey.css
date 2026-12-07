@@ -10,7 +10,7 @@
 .sj-big small{display:block;margin-top:14px;font-size:18px}
 .sj-list svg{flex:none}.sj-list strong span{flex:1}
 .sj .market-search label{min-width:0}
-.sj .market-search input,.sj-split input[inputmode=numeric]{height:50px;border-radius:12px}
+.sj .market-search input,.sj-split input[inputmode=numeric]{height:var(--dx-field-height);border-radius:var(--dx-field-radius)}
 .sj .market-search button{flex:none}
 .sj-next h2 em{font-style:normal;display:inline-block;text-wrap:balance}
 @media(max-width:700px){
@@ -29,7 +29,7 @@
 .sj-split,.sj-convert{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);padding:32px 0;border-block:1px solid var(--k-line)}
 .sj-split h3{font-size:clamp(21px,2vw,29px);margin:0 0 20px}
 .sj-split input{width:100%;accent-color:var(--k-blue)}
-.sj-presets{gap:6px}.sj-presets button{border:1px solid var(--k-field);border-radius:24px;padding:6px 12px}.sj-presets button[aria-pressed=true]{border:2px solid var(--k-blue)}
+.sj-presets{gap:6px}.sj-presets button{border:1px solid var(--k-field);border-radius:24px;padding:6px 12px}.sj-presets button[aria-pressed=true]{border-color:var(--k-blue);background:var(--k-select);color:var(--k-blue)}
 .sj-stack{display:flex;height:20px;overflow:hidden;border-radius:8px}
 .sj-stack i,.sj-parts dt:before{background:var(--part);flex-shrink:0;transition:width .25s}
 .sj-stack>:nth-child(1),.sj-parts>:nth-child(1){--part:var(--k-ink)}
@@ -77,12 +77,10 @@
 
 /* Resolve the legacy report theme's important text rules within Starter only. */
 @layer starterContrast {
- .sj-next h2{font-size:clamp(21px,2.75vw,40px)!important;line-height:1.32!important;letter-spacing:-.045em!important;margin:0!important}
+ .sj-next h2{font-size:var(--dx-section)!important;line-height:1.32!important;letter-spacing:-.045em!important;margin:0!important}
  .sj-next em,.sj-cost,.sj-convert strong,.sj-volume strong,.sj-volume strong span{color:var(--k-blue)!important}
  .sj-next p,.sj p,.sj details,.sj button,.sj-next button{font-size:16px!important;line-height:1.55!important}
  .sj-next p{margin:14px 0!important;max-width:48ch}
- [data-starter-flow] :is(.mp-actions,.sj-next nav,.mp-goal-dialog) :is(.mp-primary,.mp-secondary){min-height:52px!important;border-radius:999px!important;font-weight:650!important}
- [data-starter-flow] :is(button,input):focus-visible{outline:2px solid var(--k-blue)!important;outline-offset:3px}
  .sj-next nav button{width:auto!important;padding:12px 20px!important}
  .sj-next nav .sj-skip{font-size:14px!important;padding:4px!important}
  .sj-volume p:first-child{font-size:clamp(21px,2.5vw,34px)!important}

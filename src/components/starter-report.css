@@ -1,6 +1,6 @@
 .sr-doc,.sr-library{font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;color:var(--k-ink,#171717);line-height:1.55}
-.sr-doc{max-width:1000px;margin:auto;padding:32px 0}
-.sr-doc>section,.sr-library>section,.sr-save{border-top:1px solid var(--k-line,#d8d3c8);margin-top:32px;padding-top:28px}
+.sr-doc{max-width:var(--dx-document-width,1000px);margin:auto;padding:32px 0}
+.sr-doc>section,.sr-library>section,.sr-save{border-top:1px solid var(--k-line,#d8d3c8);margin-top:var(--dx-section-gap,32px);padding-top:24px}
 .sr-doc figure,.sr-doc dl{margin:22px 0}
 .sr-doc dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
 .sr-doc dd{margin:4px 0;font-weight:650}
@@ -13,10 +13,10 @@
 .sr-actions :is(button,a){cursor:pointer;padding:10px 17px;border:1px solid var(--k-line,#d8d3c8);border-radius:99px;min-height:44px}
 .sr-dialog{width:min(96vw,1050px);max-height:92dvh;margin:auto;padding:clamp(18px,4vw,48px);background:var(--k-paper,#f5f1e8);overflow:auto}
 .sr-dialog::backdrop{background:#17171799}
-.sr-doc .hc-fields{display:grid;gap:14px}.sr-doc .hc-fields input{display:block;width:100%;border:1px solid #817c72;padding:12px}
+.sr-doc .hc-fields{display:grid;gap:14px}.sr-doc .hc-fields input{display:block;width:100%;border:1px solid #817c72;min-height:var(--dx-field-height,52px);border-radius:var(--dx-field-radius,12px);padding:0 var(--dx-field-padding,16px);font-size:16px}
 @layer starterContrast{
  .sr-doc :is(p,dt,dd,summary,figcaption,button,a,label),.sr-library :is(button,p){font-size:16px!important}
- .sr-doc>h2{font-size:clamp(24px,3vw,38px)!important;margin:12px 0!important}
+ .sr-doc>h2{font-size:var(--dx-section,clamp(24px,3vw,40px))!important;margin:12px 0!important}
  .sr-doc>h3{font-size:clamp(32px,5vw,64px)!important;margin:20px 0!important}
  .sr-doc h4,.sr-lead{font-size:clamp(20px,2.4vw,32px)!important;line-height:1.35!important}
  .sr-lead,.sr-hero{display:block;margin:16px 0}
@@ -26,3 +26,7 @@
  .sr-actions :is(button,a){max-width:100%!important}
 }
 @media(max-width:700px){.sr-doc dl{grid-template-columns:1fr;gap:12px}.sr-actions>*{width:100%;text-align:center}}
+
+.sr-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 4px; }
+.sr-filter button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--k-line); border-radius: 999px; background: transparent; color: var(--k-ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.sr-filter button[aria-pressed=true] { background: var(--k-select); border-color: var(--k-blue); color: var(--k-blue); }

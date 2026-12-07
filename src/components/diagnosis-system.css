@@ -1,0 +1,91 @@
+/* Shared by both diagnosis routes and documents reopened from the library. */
+:is(.selling-diagnosis,.pl-doc,.sr-doc,.sr-library) {
+  --dx-canvas:var(--k-paper);
+  --dx-field-height:52px;
+  --dx-field-radius:12px;
+  --dx-field-padding:16px;
+  --dx-label-height:24px;
+  --dx-field-gap:24px;
+  --dx-gap:8px;
+  --dx-action-hover:#34312d;
+  --dx-heading:clamp(30px,4.3vw,56px);
+  --dx-section-gap:clamp(28px,4vw,48px);
+  --dx-document-width:1000px;
+  --dx-section:clamp(24px,3vw,40px);
+  --k-radius-s:10px; --k-radius-m:14px; --k-radius-l:22px;
+}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) :is(.mp-ipad,.pl-field) {
+  & .mp-input-wrap {
+    display:flex;
+    align-items:center;
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    min-height:var(--dx-field-height);
+    padding:0;
+    border:1px solid var(--k-field)!important;
+    border-radius:var(--dx-field-radius)!important;
+    background:var(--k-surface)!important;
+    overflow:visible;
+  }
+  & .mp-input-wrap input {
+    flex:1 1 0%;
+    width:0;
+    min-width:0;
+    box-sizing:border-box;
+    min-height:0;
+    height:calc(var(--dx-field-height) - 2px);
+    margin:0;
+    padding:0 var(--dx-field-padding)!important;
+    background:transparent!important;
+    border:0!important;
+    outline:0!important;
+    box-shadow:none!important;
+    font-size:16px;
+    line-height:1.25;
+    font-variant-numeric:tabular-nums;
+    scroll-margin-block:var(--ds-sticky-offset, 160px) 16px;
+  }
+  & .mp-input-wrap:has(>span) input {padding-inline-end:6px!important;}
+  & .mp-input-wrap>span {
+    position:static;
+    flex:none;
+    margin:0;
+    padding:0 var(--dx-field-padding) 0 0;
+    border:0;
+    color:var(--k-sub)!important;
+    background:none!important;
+    font-size:13px;
+    white-space:nowrap;
+  }
+  & .mp-input-wrap input::placeholder {color:var(--k-sub);opacity:1}
+  & .mp-input-wrap:has(input:disabled) {background:var(--k-surface-2)!important;color:var(--k-sub)}
+  & .mp-input-wrap:focus-within {
+    outline:2px solid var(--k-blue);
+    outline-offset:2px;
+    box-shadow:none!important;
+  }
+  & .mp-input-wrap:has(input[aria-invalid=true]) {border-color:var(--k-neg)!important;}
+}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li{background:transparent!important;border-color:var(--k-line)!important;color:var(--k-sub)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li:not([aria-current]):hover{background:transparent!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[data-complete]{border-color:var(--k-ink)!important;color:var(--k-ink)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[aria-current]{background:transparent!important;border-color:var(--k-blue)!important;color:var(--k-ink)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[aria-current] .mp-step-number{color:var(--k-blue)!important;background:transparent!important;border-color:transparent!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li :is(b,small){color:inherit!important}
+
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) {
+  & :is(.mp-primary,.mp-secondary) {
+    min-height:var(--dx-field-height);
+    display:inline-flex;align-items:center;justify-content:center;gap:10px;
+    padding:12px 20px;border-radius:999px!important;
+    font-weight:650;line-height:1.35;text-align:center;
+  }
+  & .mp-primary {background:var(--k-ink)!important;border-color:var(--k-ink)!important;color:white!important}
+  & .mp-secondary {background:transparent!important;color:var(--k-ink)!important;border:1px solid var(--k-field)!important}
+  & .mp-primary:hover:not(:disabled) {background:var(--dx-action-hover)!important}
+  & .mp-primary:disabled {background:var(--k-surface-2)!important;color:var(--k-sub)!important;border-color:var(--k-line)!important}
+  & :is(a,button,summary):focus-visible {outline:2px solid var(--k-blue)!important;outline-offset:3px}
+  & input:is([type=checkbox],[type=radio],[type=range]) {accent-color:var(--k-blue)}
+  & .mp-input-wrap:not(:focus-within):hover:has(input:not([readonly],[disabled],[aria-invalid=true])) {border-color:var(--k-sub)!important}
+}

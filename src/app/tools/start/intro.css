@@ -5,8 +5,8 @@
   max-width: 1744px;
   margin: 0 auto;
   padding: clamp(28px, 3.5vw, 60px) clamp(24px, 4.5vw, 76px) clamp(40px, 5vw, 76px);
-  color: #171717;
-  background: #f2f0e7;
+  color: var(--k-ink);
+  background: var(--k-paper);
 }
 .si-hero {
   display: grid;
@@ -48,11 +48,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 32px;
-  min-height: 52px;
+  min-height: var(--dx-field-height);
   margin-top: clamp(24px, 2.6vw, 42px);
   padding: 0 22px;
   color: #fff !important;
-  background: #2525e8;
+  background: var(--k-blue);
   font-size: 16px;
   font-weight: 700;
   text-decoration: none;
