@@ -1,23 +1,35 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import {Check} from 'lucide-react';
-import {SURVEY_PARTS,activeSurveyItems,type SurveyAnswer,type SurveyAnswers} from '@/lib/player/survey';
-import {PlayerNav} from './player-ui';
+import {SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER,SCALE,activeSurveyItems,type SurveyAnswer,type SurveyAnswers,type SurveyPeriod} from '@/lib/player/survey';
+import {Choice,PlayerNav} from './player-ui';
 
-export function SurveyIntro({onStart,onBack}:{onStart:()=>void;onBack:()=>void}){
+export function SurveyIntro({period,onPeriod,onStart,onBack,rediagnosis}:{period:SurveyPeriod;onPeriod:(p:SurveyPeriod)=>void;onStart:()=>void;onBack:()=>void;rediagnosis?:boolean}){
+ const items=activeSurveyItems();
  return <section className="pl-stage pl-survey-intro" aria-labelledby="pl-survey-intro-title">
-  <p className="pl-eyebrow">BUSINESS DNA · 20 QUESTIONS</p>
+  <p className="pl-eyebrow">BUSINESS STYLE · {items.length} QUESTIONS</p>
   <h1 id="pl-survey-intro-title" tabIndex={-1} className="pl-display"><span>지금까지,</span><span>어떤 방식으로 사업을 운영해 왔나요?</span></h1>
-  <p className="pl-lead">최근 6개월 동안 실제로 운영한 사업을 기준으로 응답해 주세요.<br/>정답은 없습니다. 당신의 사업을 더 정확하게 이해하기 위한 질문입니다.</p>
-  <ul className="pl-part-index">{Object.entries(SURVEY_PARTS).map(([key,part],index)=><li key={key}><span>0{index+1}</span><b>{part.label}</b><small>{activeSurveyItems().filter(i=>i.part===key).length}문항</small></li>)}</ul>
-  <PlayerNav next="운영 방식 진단 시작하기" onNext={onStart} onBack={onBack} backLabel="인트로"/>
+  <p className="pl-lead">최근 3개월 동안 실제로 운영한 사업을 떠올려 주세요.<br/>정답은 없습니다. 우리 회사의 모습과 가까운 쪽을 선택하면 됩니다.</p>
+  <ul className="pl-part-index">{PART_ORDER.map((key,index)=>{const part=SURVEY_PARTS[key];return <li key={key}><span>0{index+1}</span><b>{part.label}</b><small>{part.a} ↔ {part.b} · {items.filter(i=>i.part===key).length}문항</small></li>;})}</ul>
+  <Choice label="운영 기간" value={period} onChange={onPeriod} options={[['recent-3m','3개월 이상 운영했어요'],['since-start','운영한 지 3개월이 안 됐어요']]}/>
+  <ul className="pl-survey-notes">
+   <li>{period==='since-start'?'운영한 지 3개월이 안 됐다면 지금까지의 운영 경험을 기준으로 답해 주세요.':`응답 기준: ${SURVEY_PERIODS[period]}. 이후 입력하는 매출·비용 실적의 기준 기간과는 따로 관리됩니다.`}</li>
+   <li>1인 기업이라면 조직 운영 질문에서 외주사나 협업 파트너와 일하는 방식을 떠올려 주세요.</li>
+   <li>각 질문은 A와 B 중 우리 회사에 더 가까운 정도를 5단계로 고릅니다. 해 본 적 없는 일은 ‘해당 경험이 없어요’를 선택하세요.</li>
+   {rediagnosis&&<li>다시 진단할 때는 설문에 새로 응답합니다. 이전 진단의 사업 정보는 다음 단계에 채워져 있어요.</li>}
+  </ul>
+  <PlayerNav next="운영 스타일 진단 시작하기" onNext={onStart} onBack={onBack} backLabel="인트로"/>
  </section>;
 }
 
+const LEAN=SCALE.filter(s=>s.score!==null);
+/** Circle size follows the strength of the answer: strong ends large, the middle smallest. */
+const SIZE:Record<string,'l'|'m'|'s'>={a2:'l',a1:'m',mid:'s',b1:'m',b2:'l'};
+
 /**
- * One question at a time. Choosing an answer shows the selection and moves on shortly after;
- * the next question is usable immediately (the exit motion never blocks input).
+ * One question at a time. A on the left, B on the right, five circles in between.
+ * Pointer/Enter/Space: choose and move on. Arrow keys: change the choice without moving on.
  */
 export function SurveyFlow({answers,onAnswer,index,onIndex,onDone,onExit}:{answers:SurveyAnswers;onAnswer:(id:string,a:SurveyAnswer)=>void;index:number;onIndex:(i:number)=>void;onDone:()=>void;onExit:()=>void}){
  const items=activeSurveyItems();
@@ -26,52 +38,65 @@ export function SurveyFlow({answers,onAnswer,index,onIndex,onDone,onExit}:{answe
  const [direction,setDirection]=useState(1);
  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
  const heading=useRef<HTMLHeadingElement>(null);
+ const dots=useRef<(HTMLButtonElement|null)[]>([]);
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  useEffect(()=>{heading.current?.focus({preventScroll:true});},[index]);
  const part=SURVEY_PARTS[item.part];
  const partItems=items.filter(i=>i.part===item.part);
+ const partIndex=partItems.indexOf(item);
  const answered=items.filter(i=>answers[i.id]!==undefined).length;
+ const current=answers[item.id];
  function go(next:number){
   clearTimeout(timer.current);
   if(next<0){onExit();return;}
   if(next>=items.length){onDone();return;}
   setDirection(next>index?1:-1);onIndex(next);
  }
- function choose(value:SurveyAnswer){
+ function choose(value:SurveyAnswer,advance=true){
   onAnswer(item.id,value);
   clearTimeout(timer.current);
-  timer.current=setTimeout(()=>go(index+1),reduced?0:260);
+  if(advance)timer.current=setTimeout(()=>go(index+1),reduced?0:320);
  }
- const current=answers[item.id];
+ function onKey(e:KeyboardEvent<HTMLDivElement>){
+  const step=e.key==='ArrowRight'||e.key==='ArrowDown'?1:e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:0;
+  if(!step)return;
+  e.preventDefault();
+  const from=LEAN.findIndex(s=>s.value===current);
+  const next=Math.max(0,Math.min(LEAN.length-1,from<0?(step>0?0:LEAN.length-1):from+step));
+  choose(LEAN[next].value,false);
+  dots.current[next]?.focus();
+ }
+ const focusIndex=Math.max(0,LEAN.findIndex(s=>s.value===current));
  return <section className="pl-stage pl-survey" aria-labelledby="pl-question">
   <header className="pl-survey-top">
-   <p><b>{part.english}</b> {part.label} <span>{partItems.indexOf(item)+1} / {partItems.length}</span></p>
-   <p className="pl-survey-count" aria-live="polite">전체 {index+1} / {items.length}{item.source==='extension'&&<small> · 확장 문항</small>}</p>
-   <div className="pl-progress" role="progressbar" aria-label="설문 진행률" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={answered}><i style={{width:answered/items.length*100+'%'}}/></div>
+   <p><b>PART 0{PART_ORDER.indexOf(item.part)+1} · {part.english}</b> {part.label} <span>{partIndex+1} / {partItems.length}</span></p>
+   <p className="pl-survey-count" aria-live="polite">전체 {index+1} / {items.length}</p>
+   <div className="pl-progress" role="progressbar" aria-label="설문 진행률" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={answered} aria-valuetext={`${items.length}문항 중 ${answered}문항 응답`}><i style={{width:answered/items.length*100+'%'}}/></div>
+   <ol className="pl-part-track" aria-hidden="true">{PART_ORDER.map(p=><li key={p} data-current={p===item.part||undefined} data-done={items.filter(i=>i.part===p).every(i=>answers[i.id]!==undefined)||undefined}>{SURVEY_PARTS[p].label}</li>)}</ol>
   </header>
   <AnimatePresence mode="popLayout" initial={false} custom={direction}>
    <motion.div key={item.id} className="pl-question" custom={direction}
     initial={reduced?false:{opacity:0,x:direction*36}} animate={{opacity:1,x:0}} exit={reduced?undefined:{opacity:0,x:-direction*24,pointerEvents:'none',transition:{duration:.14}}}
-    transition={{duration:reduced?0:.22,ease:[.22,1,.36,1]}}>
-    <h1 id="pl-question" ref={heading} tabIndex={-1}><span className="pl-q-number">Q{partItems.indexOf(item)+1}.</span> {item.question}</h1>
-    <div className="pl-options" role="group" aria-labelledby="pl-question">
-     {(['a','b'] as const).map(key=>{const option=item[key];const selected=current===key;return <button type="button" key={key} className="pl-option" aria-pressed={selected} onClick={()=>choose(key)}>
-      <span className="pl-option-key" aria-hidden="true">{selected?<Check size={18}/>:key.toUpperCase()}</span><span>{option.label}</span>
-     </button>;})}
+    transition={{duration:reduced?0:.24,ease:[.22,1,.36,1]}}>
+    <h1 id="pl-question" ref={heading} tabIndex={-1}><span className="pl-q-number">Q{partIndex+1}.</span> {item.question}</h1>
+    <div className="pl-poles">
+     <div className="pl-pole" data-side="a" data-active={current==='a2'||current==='a1'||undefined}><small>A · {part.a}</small><p>{item.a}</p></div>
+     <div className="pl-pole" data-side="b" data-active={current==='b2'||current==='b1'||undefined}><small>B · {part.b}</small><p>{item.b}</p></div>
     </div>
-    <button type="button" className="pl-unsure" aria-pressed={current==='unsure'} onClick={()=>choose('unsure')}>{current==='unsure'&&<Check size={15} aria-hidden="true"/>}해당 없음 · 판단하기 어려움</button>
+    <div className="pl-scale">
+     <span className="pl-scale-end" aria-hidden="true">A</span>
+     <div className="pl-dots" role="radiogroup" aria-labelledby="pl-question" onKeyDown={onKey}>
+      {LEAN.map((s,i)=><button type="button" role="radio" key={s.value} ref={el=>{dots.current[i]=el;}} className="pl-dot" data-size={SIZE[s.value]} aria-checked={current===s.value}
+       tabIndex={i===focusIndex?0:-1} aria-label={`${s.label}${s.value.startsWith('a')?` — ${item.a}`:s.value.startsWith('b')?` — ${item.b}`:''}`} onClick={()=>choose(s.value)}>
+       <i aria-hidden="true">{current===s.value&&<Check size={16}/>}</i><span>{s.label}</span>
+      </button>)}
+     </div>
+     <span className="pl-scale-end" aria-hidden="true">B</span>
+    </div>
+    <p className="pl-scale-status" aria-live="polite">{current?SCALE.find(s=>s.value===current)!.label:'가까운 정도를 선택해 주세요.'}</p>
+    <button type="button" className="pl-unsure" aria-pressed={current==='na'} onClick={()=>choose('na')}>{current==='na'&&<Check size={15} aria-hidden="true"/>}해당 경험이 없어요</button>
    </motion.div>
   </AnimatePresence>
   <PlayerNav next={index===items.length-1?'설문 완료':'다음 질문'} onNext={()=>go(index+1)} onBack={()=>go(index-1)} backLabel={index===0?'설문 안내':'이전 질문'} disabled={current===undefined}/>
- </section>;
-}
-
-export function SurveyDone({onNext,onBack}:{onNext:()=>void;onBack:()=>void}){
- return <section className="pl-stage pl-survey-done" aria-labelledby="pl-done-title">
-  <p className="pl-eyebrow">BUSINESS DNA · COMPLETE</p>
-  <h1 id="pl-done-title" tabIndex={-1} className="pl-display"><span>사업을 운영하는 방식은 확인했습니다.</span><em>이제, 사업의 현재를 숫자로 살펴볼까요?</em></h1>
-  <p className="pl-lead">현재 매출과 목표 매출을 바탕으로<br/>다음 성장에 필요한 조건을 확인합니다.</p>
-  <p className="pl-quiet">설문 응답은 사업 실적이 아니라 운영 방식에 대한 답변입니다. 종합 진단서에서 실제 수치와 함께 살펴봅니다.</p>
-  <PlayerNav next="성장 목표 설정하기" onNext={onNext} onBack={onBack} backLabel="마지막 질문"/>
  </section>;
 }

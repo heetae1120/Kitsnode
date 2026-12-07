@@ -1,5 +1,5 @@
 'use client';
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {waterfall,scenario,won,pct,count,koreanAmount,ceilCount,type Profitability,type GrowthTarget,type GrowthGap,type ScenarioKind} from '@/lib/player/analysis';
 import {Transition,Metric,CountUp} from './player-ui';
 
@@ -48,7 +48,7 @@ const SCENARIOS:Record<ScenarioKind,{label:string;title:string;min:number;max:nu
  cost:{label:'SCENARIO 03',title:'비용 구조 개선',min:0,max:30,step:1,initial:5,unit:'원가·변동비 절감'},
 };
 
-export function PlayerGrowth({g,gap,p,onNext,onBack}:{g:GrowthTarget;gap:GrowthGap;p:Profitability;onNext:()=>void;onBack:()=>void}){
+export function PlayerGrowth({g,gap,p,extra,onNext,onBack}:{g:GrowthTarget;gap:GrowthGap;p:Profitability;extra?:ReactNode;onNext:()=>void;onBack:()=>void}){
  const [kind,setKind]=useState<ScenarioKind>('volume');
  const [values,setValues]=useState<Record<ScenarioKind,number>>({volume:50,price:5,cost:5});
  const conf=SCENARIOS[kind],value=values[kind];
@@ -97,6 +97,7 @@ export function PlayerGrowth({g,gap,p,onNext,onBack}:{g:GrowthTarget;gap:GrowthG
     <p className="pl-quiet">가정: {s.assumptions.join(' · ')}.{kind==='cost'?' 비용 절감만으로 매출 목표가 달성되지는 않습니다.':''} 목표 규모에 따라 인력, 물류, 고정비가 늘어날 수 있으니 함께 점검하세요.</p>
    </div>
   </section>
+  {extra}
   <Transition lines={['현재 시장의 수요는','우리 상품의 판매와 어떻게 연결되고 있을까요?']} next="시장 수요 확인하기" onNext={onNext} onBack={onBack} backLabel="수익성"/>
  </section>;
 }

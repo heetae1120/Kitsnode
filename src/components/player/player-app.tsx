@@ -5,12 +5,16 @@ import {DiagnosisHeader} from '../diagnosis-header';
 import {DiagnosisDownload} from '../diagnosis-download';
 import {useDiagnosisBack} from '../use-diagnosis-back';
 import {growthTarget,profitability,goalErrors,businessErrors} from '@/lib/player/analysis';
-import {activeSurveyItems,cleanAnswers,type SurveyAnswers} from '@/lib/player/survey';
-import {analyse,snapshot,playerDocument,takePlayerHandoff,type PlayerSnapshot} from '@/lib/player/document';
-import type {MarketEvidence} from '@/lib/player/insights';
+import {activeSurveyItems,cleanAnswers,operatingStyle,type SurveyAnswers,type SurveyPeriod} from '@/lib/player/survey';
+import {analyse,snapshot,playerDocument,takePlayerHandoff,storedStyle,type PlayerSnapshot} from '@/lib/player/document';
+import {cleanObservations,emptyObservations,type MarketEvidence,type Observations} from '@/lib/player/insights';
+import {emptyScale,type BusinessScale} from '@/lib/player/strategies';
+import {cleanPlan,planSuggestions,type ActionPlan} from '@/lib/player/plan';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {PlayerIntro} from './player-intro';
-import {SurveyIntro,SurveyFlow,SurveyDone} from './player-survey';
+import {SurveyIntro,SurveyFlow} from './player-survey';
+import {StyleResult} from './player-style';
+import {PlayerPlan,StageStrategies} from './player-plan';
 import {PlayerGoal,emptyGoal,goalInput,type GoalForm} from './player-goal';
 import {PlayerBusiness,emptyBusiness,businessInput,type BusinessForm} from './player-business';
 import {PlayerProfit,PlayerGrowth} from './player-results';
@@ -25,11 +29,12 @@ import '@/app/tools/start/intro.css';
 import '../starter-report.css';
 import './player.css';
 
-type Stage='intro'|'survey-intro'|'survey'|'survey-done'|'goal'|'business'|'profit'|'growth'|'market'|'ads'|'report';
-const STEP_OF:Record<Stage,number>={intro:0,'survey-intro':1,survey:1,'survey-done':1,goal:2,business:3,profit:4,growth:4,market:4,ads:4,report:5};
-const DRAFT_KEY='kitsnode-player-draft-v1';
-type Draft={stage:Stage;surveyIndex:number;answers:SurveyAnswers;goal:GoalForm;business:BusinessForm;ad:AdForm;market:MarketEvidence|null};
-const initial:Draft={stage:'intro',surveyIndex:0,answers:{},goal:emptyGoal,business:emptyBusiness,ad:emptyAd,market:null};
+type Stage='intro'|'survey-intro'|'survey'|'style'|'goal'|'business'|'profit'|'growth'|'market'|'ads'|'plan'|'report';
+const STEP_OF:Record<Stage,number>={intro:0,'survey-intro':1,survey:1,style:1,goal:2,business:3,profit:4,growth:4,market:4,ads:4,plan:5,report:5};
+/** v2: survey answers changed shape, so a v1 draft is not restored. */
+const DRAFT_KEY='kitsnode-player-draft-v2';
+type Draft={stage:Stage;surveyIndex:number;answers:SurveyAnswers;surveyPeriod:SurveyPeriod;goal:GoalForm;scale:BusinessScale;business:BusinessForm;observations:Observations;ad:AdForm;market:MarketEvidence|null;plan:ActionPlan|null;rediagnosis?:boolean};
+const initial:Draft={stage:'intro',surveyIndex:0,answers:{},surveyPeriod:'recent-3m',goal:emptyGoal,scale:emptyScale,business:emptyBusiness,observations:emptyObservations,ad:emptyAd,market:null,plan:null};
 
 const STAGES=Object.keys(STEP_OF) as Stage[];
 /** Restore only known fields with the default's type, so an old or partial draft can never break a step. */
@@ -39,11 +44,20 @@ function mergeStrings<T extends Record<string,string>>(base:T,raw:unknown):T{
  return out;
 }
 const str=(v:number|null|undefined)=>v===null||v===undefined?'':String(v);
-/** Turn a saved snapshot back into editable forms (rediagnosis and login return). */
-function formsFrom(s:PlayerSnapshot):Omit<Draft,'stage'|'surveyIndex'>{
+const cleanScale=(raw:unknown):BusinessScale=>mergeStrings(emptyScale as unknown as Record<string,string>,raw) as unknown as BusinessScale;
+/**
+ * Turn a saved snapshot back into editable forms. Login return keeps everything; a rediagnosis
+ * starts a new survey (answers are never carried over or converted) and a new plan.
+ */
+function formsFrom(s:PlayerSnapshot,resume:boolean):Omit<Draft,'stage'|'surveyIndex'>{
  const b=s.business;
  return {
-  answers:cleanAnswers(s.answers),
+  answers:resume?cleanAnswers(s.answers):{},
+  surveyPeriod:s.surveyPeriod==='since-start'?'since-start':'recent-3m',
+  scale:cleanScale(s.scale),
+  observations:resume?cleanObservations(s.observations):emptyObservations,
+  plan:resume?cleanPlan(s.plan):null,
+  rediagnosis:!resume,
   goal:{business:s.goal.business,category:s.goal.category,currentAnnual:str(s.goal.currentAnnual),basis:s.goal.basis,targetAnnual:str(s.goal.targetAnnual),months:str(s.goal.months)},
   business:{periodMonths:String(b.periodMonths),scope:b.scope,monthlySales:str(b.monthlySales),monthlyUnits:str(b.monthlyUnits),avgPrice:str(b.avgPrice),productCost:str(b.productCost),variableMode:b.variableMode,variableTotal:str(b.variableTotal),platformFee:str(b.variable.platformFee),paymentFee:str(b.variable.paymentFee),shipping:str(b.variable.shipping),packaging:str(b.variable.packaging),returns:str(b.variable.returns),adSpend:str(b.adSpend),fixedMode:b.fixedMode,fixedTotal:str(b.fixedTotal),labor:str(b.fixed.labor),rent:str(b.fixed.rent),outsourcing:str(b.fixed.outsourcing),other:str(b.fixed.other),inventory:str(b.inventory),cash:str(b.cash)},
   ad:{status:s.ad.status,spend:str(s.ad.spend),revenue:str(s.ad.revenue),orders:str(s.ad.orders),clicks:str(s.ad.clicks),cpc:str(s.ad.cpc),cvr:str(s.ad.cvr),aov:str(s.ad.aov),productRate:str(s.ad.productRate)},
@@ -66,11 +80,11 @@ export function PlayerApp({film}:{film:boolean}){
   const handoff=takePlayerHandoff();
   if(handoff){
    const s=handoff.record.player!;
-   setD({...formsFrom(s),stage:handoff.resume?'report':'goal',surveyIndex:0});
+   setD({...formsFrom(s,handoff.resume),stage:handoff.resume?'report':'survey-intro',surveyIndex:0});
    if(handoff.resume)setDoc(handoff.record);
    else setPrevious({snapshot:s,createdAt:handoff.record.createdAt});
   }else{
-   try{const raw=sessionStorage.getItem(DRAFT_KEY);if(raw){const saved=JSON.parse(raw) as Draft;if(saved&&typeof saved==='object'){const stage=saved.stage==='report'?'ads':STAGES.includes(saved.stage)?saved.stage:'intro';setD({stage,surveyIndex:Number.isInteger(saved.surveyIndex)?Math.max(0,Math.min(saved.surveyIndex,activeSurveyItems().length-1)):0,answers:cleanAnswers(saved.answers),goal:mergeStrings(emptyGoal,saved.goal),business:mergeStrings(emptyBusiness,saved.business),ad:mergeStrings(emptyAd,saved.ad),market:saved.market&&typeof saved.market==='object'?saved.market:null});}}}catch{/* storage unavailable */}
+   try{const raw=sessionStorage.getItem(DRAFT_KEY);if(raw){const saved=JSON.parse(raw) as Draft;if(saved&&typeof saved==='object'){const stage=saved.stage==='report'?'plan':STAGES.includes(saved.stage)?saved.stage:'intro';setD({stage,surveyIndex:Number.isInteger(saved.surveyIndex)?Math.max(0,Math.min(saved.surveyIndex,activeSurveyItems().length-1)):0,answers:cleanAnswers(saved.answers),surveyPeriod:saved.surveyPeriod==='since-start'?'since-start':'recent-3m',goal:mergeStrings(emptyGoal,saved.goal),scale:cleanScale(saved.scale),business:mergeStrings(emptyBusiness,saved.business),observations:cleanObservations(saved.observations),ad:mergeStrings(emptyAd,saved.ad),market:saved.market&&typeof saved.market==='object'?saved.market:null,plan:cleanPlan(saved.plan),rediagnosis:saved.rediagnosis===true});}}}catch{/* storage unavailable */}
   }
   setRestored(true);
  },[]);
@@ -79,8 +93,10 @@ export function PlayerApp({film}:{film:boolean}){
 
  const goal=useMemo(()=>growthTarget(goalInput(d.goal)),[d.goal]);
  const profit=useMemo(()=>profitability(businessInput(d.business)),[d.business]);
- const playerDraft=useMemo(()=>({answers:d.answers,goal:goalInput(d.goal),business:businessInput(d.business),ad:adInput(d.ad),market:d.market}),[d.answers,d.goal,d.business,d.ad,d.market]);
+ const playerDraft=useMemo(()=>({answers:d.answers,surveyPeriod:d.surveyPeriod,goal:goalInput(d.goal),scale:d.scale,business:businessInput(d.business),observations:d.observations,ad:adInput(d.ad),market:d.market,plan:d.plan}),[d.answers,d.surveyPeriod,d.goal,d.scale,d.business,d.observations,d.ad,d.market,d.plan]);
  const results=useMemo(()=>goal&&profit?analyse(playerDraft):null,[goal,profit,playerDraft]);
+ const style=useMemo(()=>storedStyle(operatingStyle(d.answers)),[d.answers]);
+ const suggestions=useMemo(()=>results?planSuggestions(results,results.strategies??[]):[],[results]);
 
  const go=useCallback((stage:Stage)=>{
   setD(x=>({...x,stage}));
@@ -88,10 +104,12 @@ export function PlayerApp({film}:{film:boolean}){
  },[]);
  const patch=(p:Partial<Draft>)=>setD(x=>({...x,...p}));
 
- function toReport(){
-  const s=snapshot(playerDraft);
+ function toReport(withPlan=true){
+  const s=snapshot(withPlan?playerDraft:{...playerDraft,plan:null});
   if(!s)return;
-  if(!doc||JSON.stringify(doc.player?.results)!==JSON.stringify(s.results))setDoc({...playerDocument(s),version:1,id:crypto.randomUUID(),createdAt:new Date().toISOString()});
+  if(!withPlan)patch({plan:null});
+  // A changed result or plan is a new document (new id), so a saved record is never altered.
+  if(!doc||JSON.stringify(doc.player?.results)!==JSON.stringify(s.results)||JSON.stringify(doc.player?.plan??null)!==JSON.stringify(s.plan??null)||JSON.stringify(doc.player?.scale??null)!==JSON.stringify(s.scale??null))setDoc({...playerDocument(s),version:1,id:crypto.randomUUID(),createdAt:new Date().toISOString()});
   go('report');
  }
  function nextFromGoal(){if(Object.keys(goalErrors(goalInput(d.goal))).length){setErrors(e=>({...e,goal:true}));focusFirstError();return;}go('business');}
@@ -103,30 +121,31 @@ export function PlayerApp({film}:{film:boolean}){
  }
  function focusFirstError(){requestAnimationFrame(()=>root.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus());}
 
- const BACK:Partial<Record<Stage,Stage>>={'survey-intro':'intro',survey:'survey-intro','survey-done':'survey',goal:'survey-done',business:'goal',profit:'business',growth:'profit',market:'growth',ads:'market',report:'ads'};
+ const BACK:Partial<Record<Stage,Stage>>={'survey-intro':'intro',survey:'survey-intro',style:'survey',goal:'style',business:'goal',profit:'business',growth:'profit',market:'growth',ads:'market',plan:'ads',report:'plan'};
  useDiagnosisBack(d.stage!=='intro',()=>{const back=BACK[d.stage];if(back)go(back);},true);
 
  const step=STEP_OF[d.stage];
  const items=activeSurveyItems();
  // Guard: never show an analysis whose inputs are missing (e.g. after a partial restore).
- const stage:Stage=(['profit','growth','market','ads','report'] as Stage[]).includes(d.stage)&&!results?(goal?'business':'goal'):d.stage;
+ const stage:Stage=(['profit','growth','market','ads','plan','report'] as Stage[]).includes(d.stage)&&!results?(goal?'business':'goal'):d.stage;
 
  return <div ref={root} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis pl-root" data-player-flow="" data-stage={stage}>
   <DiagnosisHeader mode="player" onChoose={()=>router.push('/tools/')}/>
   {stage==='intro'?<PlayerIntro film={film} onStart={()=>go('survey-intro')}/>:
   <main className="mp-main pl-main">
    <PlayerSteps current={step}/>
-   {stage==='survey-intro'&&<SurveyIntro onStart={()=>go('survey')} onBack={()=>go('intro')}/>}
-   {stage==='survey'&&<SurveyFlow answers={d.answers} index={d.surveyIndex} onIndex={i=>patch({surveyIndex:i})} onAnswer={(id,a)=>patch({answers:{...d.answers,[id]:a}})} onDone={()=>go('survey-done')} onExit={()=>go('survey-intro')}/>}
-   {stage==='survey-done'&&<SurveyDone onNext={()=>go('goal')} onBack={()=>{patch({surveyIndex:items.length-1});go('survey');}}/>}
-   {stage==='goal'&&<PlayerGoal form={d.goal} onChange={goal=>patch({goal})} onNext={nextFromGoal} onBack={()=>go('survey-done')} showErrors={errors.goal}/>}
-   {stage==='business'&&<PlayerBusiness form={d.business} onChange={business=>patch({business})} goal={goal} onNext={nextFromBusiness} onBack={()=>go('goal')} showErrors={errors.business}/>}
+   {stage==='survey-intro'&&<SurveyIntro period={d.surveyPeriod} onPeriod={surveyPeriod=>patch({surveyPeriod})} rediagnosis={d.rediagnosis} onStart={()=>go('survey')} onBack={()=>go('intro')}/>}
+   {stage==='survey'&&<SurveyFlow answers={d.answers} index={d.surveyIndex} onIndex={i=>patch({surveyIndex:i})} onAnswer={(id,a)=>setD(x=>({...x,answers:{...x.answers,[id]:a}}))} onDone={()=>go('style')} onExit={()=>go('survey-intro')}/>}
+   {stage==='style'&&<StyleResult style={style} onNext={()=>go('goal')} onBack={()=>{patch({surveyIndex:items.length-1});go('survey');}}/>}
+   {stage==='goal'&&<PlayerGoal form={d.goal} onChange={goal=>patch({goal})} scale={d.scale} onScale={scale=>patch({scale})} onNext={nextFromGoal} onBack={()=>go('style')} showErrors={errors.goal}/>}
+   {stage==='business'&&<PlayerBusiness form={d.business} onChange={business=>patch({business})} observations={d.observations} onObservations={observations=>patch({observations})} goal={goal} onNext={nextFromBusiness} onBack={()=>go('goal')} showErrors={errors.business}/>}
    {stage==='profit'&&results&&<PlayerProfit p={results.profit} onNext={()=>go('growth')} onBack={()=>go('business')}/>}
-   {stage==='growth'&&results&&<PlayerGrowth g={results.goal} gap={results.gap} p={results.profit} onNext={()=>go('market')} onBack={()=>go('profit')}/>}
+   {stage==='growth'&&results&&<PlayerGrowth g={results.goal} gap={results.gap} p={results.profit} extra={<StageStrategies scale={d.scale} strategies={results.strategies??[]}/>} onNext={()=>go('market')} onBack={()=>go('profit')}/>}
    {stage==='market'&&results&&<PlayerMarket initialTerm={d.goal.category||d.goal.business} saved={d.market} p={results.profit} onSave={market=>patch({market})} onNext={()=>go('ads')} onBack={()=>go('growth')}/>}
-   {stage==='ads'&&results&&<PlayerAds form={d.ad} onChange={ad=>patch({ad})} businessRate={results.profit.contributionRate} businessSpend={businessInput(d.business).adSpend} onNext={toReport} onBack={()=>go('market')}/>}
+   {stage==='ads'&&results&&<PlayerAds form={d.ad} onChange={ad=>patch({ad})} businessRate={results.profit.contributionRate} businessSpend={businessInput(d.business).adSpend} onNext={()=>go('plan')} onBack={()=>go('market')}/>}
+   {stage==='plan'&&results&&<PlayerPlan plan={d.plan} suggestions={suggestions} onChange={plan=>patch({plan})} onNext={()=>toReport()} onSkip={()=>toReport(false)} onBack={()=>go('ads')}/>}
    {stage==='report'&&doc?.player&&<PlayerReport s={doc.player} createdAt={doc.createdAt} previous={previous??undefined}
-     actions={<div className="pl-doc-actions"><DiagnosisDownload key={doc.id} report={doc} snapshot={doc}/><div className="pl-doc-nav"><button type="button" className="mp-secondary" data-diagnosis-back onClick={()=>go('ads')}>광고 효율로 돌아가기</button><button type="button" className="mp-secondary" onClick={()=>go('goal')}>진단 조건 수정하기</button></div></div>}/>}
+     actions={<div className="pl-doc-actions"><DiagnosisDownload key={doc.id} report={doc} snapshot={doc}/><div className="pl-doc-nav"><button type="button" className="mp-secondary" data-diagnosis-back onClick={()=>go('plan')}>{doc.player.plan?'실행 계획 수정하기':'90일 실행 계획 작성하기'}</button><button type="button" className="mp-secondary" onClick={()=>go('goal')}>진단 조건 수정하기</button></div></div>}/>}
   </main>}
  </div>;
 }

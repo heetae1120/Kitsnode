@@ -7,20 +7,35 @@
  */
 import type { DiagnosisDocument } from '../diagnosis-document';
 import { PLAYER_LOGIC_VERSION, adAnalysis, growthGap, growthTarget, profitability, won, pct, count, ceilCount, type AdInput, type AdResult, type BusinessInput, type GoalInput, type GrowthGap, type GrowthTarget, type Profitability } from './analysis';
-import { SURVEY_VERSION, cleanAnswers, type SurveyAnswers } from './survey';
-import { findings, priorities, type Finding, type MarketEvidence } from './insights';
+import { SURVEY_VERSION, SCALE, cleanAnswers, operatingStyle, styleLine, styleSummary, leanText, PART_ORDER, SURVEY_PARTS, type OperatingStyle, type SurveyAnswers, type SurveyPeriod, type PartStyle } from './survey';
+import { findings, priorities, styleQuestions, cleanObservations, INSIGHT_RULES_VERSION, type Finding, type MarketEvidence, type Observations, type StyleQuestion } from './insights';
+import { stageStrategies, scaleLabel, STRATEGY_VERSION, type BusinessScale, type StageStrategy } from './strategies';
+import { cleanPlan, ownerLabel, type ActionPlan } from './plan';
 
 export type PlayerDraft = {
+  /** v2: 'a2' … 'na'. Records saved with survey v1 keep their 'a' | 'b' | 'unsure' answers. */
   answers: SurveyAnswers;
   goal: GoalInput;
   business: BusinessInput;
   ad: AdInput;
   market: MarketEvidence | null;
+  /** Added with survey v2; absent in older records. */
+  surveyPeriod?: SurveyPeriod;
+  scale?: BusinessScale;
+  observations?: Observations;
+  plan?: ActionPlan | null;
 };
 
+/** Stored per-area style: percentages plus the reading shown at the time. */
+export type StoredStyle = PartStyle & { line: string };
+
 export type PlayerSnapshot = PlayerDraft & {
+  /** Calculation formulas (unchanged by survey v2). */
   logic: typeof PLAYER_LOGIC_VERSION;
   surveyVersion: string;
+  /** Cross-analysis rules version; absent in records saved before v2. */
+  rules?: string;
+  strategyVersion?: string;
   results: {
     goal: GrowthTarget;
     profit: Profitability;
@@ -28,24 +43,40 @@ export type PlayerSnapshot = PlayerDraft & {
     ad: AdResult;
     findings: Finding[];
     priorities: Finding[];
+    /** v2 only. */
+    style?: Record<string, StoredStyle>;
+    strategies?: StageStrategy[];
+    questions?: StyleQuestion[];
   };
 };
 
 export type PlayerAnalysis = PlayerSnapshot['results'];
+
+export function storedStyle(style: OperatingStyle): Record<string, StoredStyle> {
+  return Object.fromEntries(PART_ORDER.map(p => [p, { ...style[p], line: styleLine(style[p]) }]));
+}
 
 export function analyse(d: PlayerDraft): PlayerAnalysis | null {
   const goal = growthTarget(d.goal), profit = profitability(d.business);
   if (!goal || !profit) return null;
   const gap = growthGap(goal, profit, d.business);
   const ad = adAnalysis(d.ad, profit.contributionRate);
-  const list = findings({ answers: d.answers, goal, business: d.business, profit, gap, ad, market: d.market });
-  return { goal, profit, gap, ad, findings: list, priorities: priorities(list) };
+  const style = operatingStyle(d.answers);
+  const list = findings({ answers: d.answers, goal, business: d.business, profit, gap, ad, market: d.market, observations: d.observations });
+  return { goal, profit, gap, ad, findings: list, priorities: priorities(list), style: storedStyle(style), strategies: stageStrategies(d.scale?.stage, style), questions: styleQuestions(style, list) };
 }
 
 export function snapshot(d: PlayerDraft): PlayerSnapshot | null {
   const results = analyse(d);
-  return results && { ...d, answers: cleanAnswers(d.answers), logic: PLAYER_LOGIC_VERSION, surveyVersion: SURVEY_VERSION, results };
+  return results && {
+    ...d, answers: cleanAnswers(d.answers), surveyPeriod: d.surveyPeriod ?? 'recent-3m',
+    observations: cleanObservations(d.observations), plan: cleanPlan(d.plan),
+    logic: PLAYER_LOGIC_VERSION, surveyVersion: SURVEY_VERSION, rules: INSIGHT_RULES_VERSION, strategyVersion: STRATEGY_VERSION, results,
+  };
 }
+
+/** True for records saved with the current survey (v2 percentages are available). */
+export const hasStyle = (s: PlayerSnapshot) => s.surveyVersion === SURVEY_VERSION && !!s.results.style;
 
 /** Map to the common fields used by the shared library, list and validation. */
 export function playerDocument(s: PlayerSnapshot): Omit<DiagnosisDocument, 'version' | 'id' | 'createdAt'> {
@@ -73,17 +104,29 @@ export function isPlayerSnapshot(v: unknown): v is PlayerSnapshot {
   return s.logic === PLAYER_LOGIC_VERSION && typeof s.surveyVersion === 'string' && !!s.goal && !!s.business && !!s.ad && !!s.results?.goal && !!s.results?.profit;
 }
 
+const cut = (v: string, n = 500) => (v.length > n ? v.slice(0, n - 1) + '…' : v);
 /** Plain text, at most 500 characters, for the consultation request (only sent with consent). */
 export function consultationSummary(s: PlayerSnapshot): string {
   const { goal, profit, ad, priorities: top } = s.results;
-  return [
+  return cut([
     `PLAYER · ${s.goal.business}`,
     s.goal.category && `분야 ${s.goal.category}`,
+    s.scale?.stage ? `사업 규모 ${scaleLabel(s.scale)}` : '',
     `연매출 ${won(goal.current)} → 목표 ${won(goal.target)} (${goal.months}개월)`,
     `월매출 ${won(profit.sales)} · 입력 비용 기준 이익 ${won(profit.profit)}${profit.profitRate === null ? '' : ` (${pct(profit.profitRate)})`}`,
-    ad.status === 'running' ? `광고비 ${ad.spend === null ? '미확인' : won(ad.spend)} · ROAS ${ad.roas === null ? '미확인' : pct(ad.roas)}` : ad.status === 'none' ? '광고 미운영' : '광고 분석 미진행',
+    ad.status === 'running' ? `광고비 ${ad.spend === null ? '미확인' : won(ad.spend)} · ROAS ${ad.roas === null ? '미확인' : pct(ad.roas)}${ad.contribution === null ? '' : ` · 광고 공헌이익 ${won(ad.contribution)}`}` : ad.status === 'none' ? '광고 미운영' : '광고 분석 미진행',
     top.length ? '점검: ' + top.map(f => f.title).join(' / ') : '',
-  ].filter(Boolean).join(' · ').slice(0, 500);
+  ].filter(Boolean).join(' · '));
+}
+
+/** Extra consultation fields (each ≤ 500 characters), sent only with the same consent. */
+export function consultationDetails(s: PlayerSnapshot): { stage?: string; pains?: string } {
+  const style = hasStyle(s) ? PART_ORDER.map(p => styleSummary(s.results.style![p])).join(' / ') : '';
+  const plan = s.plan;
+  return {
+    ...(style ? { stage: cut(`[PLAYER 운영 스타일·최근 3개월] ${style}`) } : {}),
+    ...(plan ? { pains: cut(`[PLAYER 90일 실행 계획] 핵심 문제: ${plan.problem} · 첫 행동: ${plan.firstAction || '미작성'} · 책임자: ${ownerLabel(plan)} · 지표: ${plan.metric || '미정'} ${plan.current || '미확인'} → ${plan.target || '미정'}`) } : {}),
+  };
 }
 
 /** Rediagnosis hand-off: open /tools/player/ with the saved inputs. Never overwrites the old record. */
@@ -103,16 +146,26 @@ export function takePlayerHandoff(): { record: DiagnosisDocument; resume: boolea
   } catch { return null; }
 }
 
-/** Compare two saved PLAYER reports of the same business and logic version. */
+/** Compare two saved PLAYER reports of the same business and calculation version. */
 export function compareReports(newer: PlayerSnapshot, older: PlayerSnapshot) {
   if (newer.logic !== older.logic || newer.goal.business.trim() !== older.goal.business.trim()) return null;
   const a = newer.results, b = older.results;
   const row = (label: string, now: number | null, before: number | null, unit: 'won' | 'pct') => ({
     label, now, before, delta: now !== null && before !== null ? now - before : null, unit,
   });
-  const changed = (newer.answers && older.answers)
+  // Style percentages are compared only within the same survey version and definitions.
+  const sameSurvey = newer.surveyVersion === older.surveyVersion;
+  const styles = sameSurvey && hasStyle(newer) && hasStyle(older)
+    ? PART_ORDER.map(p => ({ part: p, label: SURVEY_PARTS[p].label, pole: SURVEY_PARTS[p].a, now: a.style![p].a, before: b.style![p].a }))
+    : null;
+  const changed = sameSurvey && newer.answers && older.answers
     ? Object.keys(newer.answers).filter(k => older.answers[k] !== undefined && newer.answers[k] !== older.answers[k]).length
-    : 0;
+    : null;
+  const plan = older.plan ? {
+    problem: older.plan.problem, metric: older.plan.metric, before: older.plan.current, target: older.plan.target,
+    // The newer record's current value counts as the result only when it tracks the same metric.
+    now: newer.plan && newer.plan.metric.trim() && newer.plan.metric.trim() === older.plan.metric.trim() ? newer.plan.current : '',
+  } : null;
   return {
     rows: [
       row('월평균 매출', a.profit.sales, b.profit.sales, 'won'),
@@ -121,8 +174,13 @@ export function compareReports(newer: PlayerSnapshot, older: PlayerSnapshot) {
       row('ROAS', a.ad.roas, b.ad.roas, 'pct'),
       row('목표 대비 현재 연매출', a.goal.currentShareOfTarget, b.goal.currentShareOfTarget, 'pct'),
     ],
+    sameSurvey,
+    styles,
     changedAnswers: changed,
+    plan,
   };
 }
 
+export const answerText = (v: string) => SCALE.find(x => x.value === v)?.label ?? v;
+export { leanText };
 export { count, ceilCount };

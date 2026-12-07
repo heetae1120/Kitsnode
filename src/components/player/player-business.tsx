@@ -1,5 +1,6 @@
 'use client';
 import {businessErrors,profitability,koreanAmount,won,VARIABLE_LABELS,FIXED_LABELS,type BusinessInput,type GrowthTarget} from '@/lib/player/analysis';
+import {OBSERVATION_QUESTIONS,type Observations} from '@/lib/player/insights';
 import {NumberField,Choice,PlayerNav,toNum} from './player-ui';
 
 type VariableKey=keyof BusinessInput['variable'];
@@ -13,7 +14,7 @@ export const businessInput=(f:BusinessForm):BusinessInput=>({
  inventory:toNum(f.inventory),cash:toNum(f.cash),
 });
 
-export function PlayerBusiness({form,onChange,goal,onNext,onBack,showErrors}:{form:BusinessForm;onChange:(f:BusinessForm)=>void;goal:GrowthTarget|null;onNext:()=>void;onBack:()=>void;showErrors:boolean}){
+export function PlayerBusiness({form,onChange,observations,onObservations,goal,onNext,onBack,showErrors}:{form:BusinessForm;onChange:(f:BusinessForm)=>void;observations:Observations;onObservations:(o:Observations)=>void;goal:GrowthTarget|null;onNext:()=>void;onBack:()=>void;showErrors:boolean}){
  const input=businessInput(form);
  const errors=showErrors?businessErrors(input):{};
  const p=profitability(input);
@@ -54,6 +55,10 @@ export function PlayerBusiness({form,onChange,goal,onNext,onBack,showErrors}:{fo
      <NumberField id="pl-inventory" label="현재 재고" value={form.inventory} onChange={set('inventory')} unit="개" amount={false} inputMode="numeric" optional/>
      <NumberField id="pl-cash" label="현재 가용 운영자금" value={form.cash} onChange={set('cash')} optional/>
     </div>
+   </fieldset>
+   <fieldset className="pl-group pl-observe"><legend>운영 현황 추가 확인 <small>선택</small></legend>
+    <p className="pl-help">숫자로 입력하기 어려운 최근 운영 상황입니다. 응답한 항목만 운영 스타일과 함께 교차 분석하고, 응답하지 않으면 문제로 판단하지 않습니다.</p>
+    {OBSERVATION_QUESTIONS.map(q=><Choice key={q.key} label={q.label} value={observations[q.key] as string} onChange={v=>onObservations({...observations,[q.key]:observations[q.key]===v?'':v})} options={q.options}/>)}
    </fieldset>
    {p&&<p className="pl-live" aria-live="polite">입력한 비용 합계 <b>{won(p.knownCosts)}</b> · {p.partial?'입력 비용 기준 ':''}월 이익 <b data-tone={p.profit<0?'neg':'pos'}>{won(p.profit)}</b>{p.partial&&<small> · 미확인 {p.unknownLabels.length}개 항목</small>}</p>}
    <PlayerNav type="submit" next="현재 사업 수익성 보기" onBack={onBack} backLabel="성장 목표"/>

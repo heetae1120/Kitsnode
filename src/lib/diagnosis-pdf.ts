@@ -4,7 +4,11 @@ import fontkit from '@pdf-lib/fontkit';
 import {diagnosisAnalysis} from './diagnosis-analysis';
 import type {DiagnosisDocument} from './diagnosis-document';
 import {won,pct,count,ceilCount,koreanAmount} from './player/analysis';
-import {SURVEY_PARTS,summarizePart,type SurveyPart} from './player/survey';
+import * as v1 from './player/survey-v1';
+import {SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER} from './player/survey';
+import {hasStyle} from './player/document';
+import {scaleLabel,isRevenueStage,STAGES} from './player/strategies';
+import {ownerLabel,PLAN_PHASES} from './player/plan';
 
 /** Compose a selectable-text document from the calculated evidence, never a page image. */
 export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Array){
@@ -40,41 +44,74 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   text('사업 성장 종합 진단서',21);
   text(s.goal.business+' · 진단일 '+day(r.createdAt),13);
   text(`분석 기준 최근 ${s.business.periodMonths}개월 월평균${s.business.scope==='product'?' · 대표 상품 기준':''} · 현재 연매출 ${ko(g.current)}${s.goal.basis==='annualized'?' (월평균 × 12)':''} · 목표 ${ko(g.target)} · ${g.months}개월`,9,muted);
-  section('01  GROWTH TARGET · 현재와 목표');
+  const v2=hasStyle(s);
+  section('01  BUSINESS OVERVIEW · 현재와 목표');
   text(g.growthRate===null?`목표까지 연매출 ${ko(g.gap)} 증가`:`목표 성장률 ${pct(g.growthRate)}`,19);
-  text(`현재 연매출 ${won(g.current)}  /  목표 연매출 ${won(g.target)}  /  목표 기간 ${g.months}개월`,10);
-  text(`현재 월평균 ${won(gap.monthlyCurrent)}  /  목표 월매출 ${won(gap.monthlyTarget)}  /  추가 필요 월매출 ${won(Math.max(0,gap.monthlyGap))}`,10);
-  text(g.pathKind==='compound'?`매월 ${pct(g.monthlyCompound??0,2)}씩 일정하게 성장한다고 가정한 경로이며 예상 매출이 아닙니다.`:'현재 매출이 없어 같은 금액씩 늘어난다고 가정한 경로이며 예상 매출이 아닙니다.',9,muted);
-  section('02  BUSINESS DNA · 우리 사업의 운영 방식');
-  const parts=(Object.keys(SURVEY_PARTS) as SurveyPart[]).map(part=>summarizePart(part,s.answers)).filter(x=>x!==null);
-  if(!parts.length)text('설문 응답이 없습니다.',10);
-  parts.forEach(part=>{text(SURVEY_PARTS[part.part].label,11);text(part.sentence,10,muted);y-=4;});
-  text('설문은 운영 방식에 대한 응답이며 점수나 우열을 뜻하지 않습니다.',9,muted);
-  section('03  PROFITABILITY · 현재 사업의 수익 구조');
+  text(`현재 연매출 ${won(g.current)}${s.goal.basis==='annualized'?' (월평균 × 12)':''}  /  목표 연매출 ${won(g.target)}  /  목표 기간 ${g.months}개월`,10);
+  text(`매출 단계 ${s.scale?scaleLabel(s.scale):'이전 버전 · 미수집'}  /  추가 필요 월매출 ${won(Math.max(0,gap.monthlyGap))}`,10);
+  text(g.pathKind==='compound'?`목표 경로는 매월 ${pct(g.monthlyCompound??0,2)}씩 일정하게 성장한다고 가정한 값이며 예상 매출이 아닙니다.`:'목표 경로는 같은 금액씩 늘어난다고 가정한 값이며 예상 매출이 아닙니다.',9,muted);
+  section('02  BUSINESS STYLE · 우리 회사의 운영 스타일');
+  if(v2){
+   text(`응답 기준 ${SURVEY_PERIODS[s.surveyPeriod??'recent-3m']} · 응답이 어느 쪽에 가까운지 나타내는 비율이며 점수나 우열이 아닙니다.`,9,muted);
+   const barW=width-margin*2,strong=rgb(.2,.28,.87),soft=rgb(.74,.77,.95),even=rgb(.47,.53,.91);
+   for(const part of PART_ORDER){
+    const st=s.results.style![part],pp=SURVEY_PARTS[part];
+    y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');
+    text(pp.label,11);
+    if(st.a===null||st.b===null){text(`운영 스타일을 분석하기 위한 응답이 더 필요합니다. (유효 응답 ${st.valid}개)`,10,muted);y-=4;continue;}
+    const left=`${pp.a} ${st.a}%`,right=`${pp.b} ${st.b}%`;
+    page.drawText(left,{x:margin,y,size:10,font,color:white});
+    page.drawText(right,{x:width-margin-font.widthOfTextAtSize(right,10),y,size:10,font,color:white});
+    y-=14;
+    const aw=barW*st.a/100,col=(side:'a'|'b')=>st.a===st.b?even:(side==='a'?st.a!>st.b!:st.b!>st.a!)?strong:soft;
+    if(aw>0)page.drawRectangle({x:margin,y,width:aw,height:7,color:col('a')});
+    if(barW-aw>0)page.drawRectangle({x:margin+aw,y,width:barW-aw,height:7,color:col('b')});
+    page.drawLine({start:{x:margin+barW/2,y:y-2},end:{x:margin+barW/2,y:y+9},thickness:.6,color:white});
+    y-=16;
+    text(st.line,9,muted);
+    if(st.na)text(`해당 경험 없음 ${st.na}문항은 계산에서 제외했습니다.`,8,muted);
+    y-=4;
+   }
+  }else{
+   const parts=(Object.keys(v1.SURVEY_PARTS) as v1.SurveyPart[]).map(part=>v1.summarizePart(part,s.answers as unknown as v1.SurveyAnswers)).filter(x=>x!==null);
+   if(!parts.length)text('설문 응답이 없습니다.',10);
+   parts.forEach(part=>{text(v1.SURVEY_PARTS[part.part].label,11);text(part.sentence,10,muted);y-=4;});
+   text(`이전 설문(${s.surveyVersion})으로 진단한 기록입니다. 최신 설문과 문항·분석 축이 달라 퍼센트로 변환하지 않았습니다.`,9,muted);
+  }
+  section('03  PERFORMANCE · 현재 사업의 실제 성과');
   text(`${scope}월평균 이익 ${won(p.profit)}`,19,p.profit<0?red:pos);
   text(`월평균 매출 ${won(p.sales)}  /  ${p.partial?'확인된 ':''}월평균 총비용 ${won(p.knownCosts)}  /  ${scope}이익률 ${pc(p.profitRate)}`,10);
-  text(p.lines.map(l=>`${l.label} ${wn(l.value)}`).join('  /  '),10,muted);
-  if(p.contribution!==null)text(`공헌이익(광고비 차감 전) ${won(p.contribution)} · 매출의 ${pc(p.contributionRate)}`,10);
+  if(ad.status==='none')text('광고 미운영',10);
+  else if(ad.status==='skipped')text(`현재 광고비 ${wn(s.business.adSpend)}  /  광고 분석 미진행`,10);
+  else text(`현재 광고비 ${wn(ad.spend)}  /  ROAS ${ad.roas===null?'미확인':pct(ad.roas)}  /  손익분기 ROAS ${ad.breakEvenRoas===null?(ad.rateNonPositive?'계산 불가':'미확인'):pct(ad.breakEvenRoas)}  /  광고 공헌이익 ${wn(ad.contribution)}`,10,ad.contribution!==null&&ad.contribution<0?red:white);
   if(p.partial)text(`미확인 비용: ${p.unknownLabels.join(', ')}. 0원으로 계산하지 않았습니다.`,9,muted);
-  text('세금과 입력하지 않은 비용은 반영하지 않아 순이익이 아닙니다.',9,muted);
-  newPage('PLAYER / 성장 조건과 우선 점검 사항');
-  section('04  GROWTH & MARKET · 다음 성장에 필요한 조건');
-  text(gap.additionalUnits!==null&&gap.additionalUnits>0?`매월 약 ${count(ceilCount(gap.additionalUnits))}개 추가 판매 필요`:gap.requiredUnits!==null?`목표 월 판매량 약 ${count(ceilCount(gap.requiredUnits))}개`:'판매량 기준 미확인',15);
-  if(gap.requiredUnits!==null)text(`목표 월 판매량 약 ${count(ceilCount(gap.requiredUnits))}개 · 일평균 약 ${count(ceilCount(gap.dailyUnits??0))}개 (30일 기준)`,10);
-  text(`대표 키워드 ${s.market?.term||'미확인'} · 월 검색량 ${s.market?.status==='found'&&s.market.volume?`${s.market.volume}회 (네이버 검색광고 키워드 도구, 조회일 ${s.market.date})`:s.market?.status==='failed'?'조회 실패 · 미확인':'미확인'}`,10);
-  text('현재 판매 단가 유지 가정. 검색량은 검색 횟수이며 구매 고객 수나 시장 점유율이 아닙니다.',9,muted);
-  section('05  MARKETING PERFORMANCE · 현재 광고 수익성');
-  if(ad.status==='none')text('광고 미운영',11);
-  else if(ad.status==='skipped')text('광고 분석 미진행',11);
-  else{
-   text(ad.contribution===null?'광고 공헌이익 미확인':`광고비 차감 후 공헌이익 ${won(ad.contribution)}`,15,ad.contribution!==null&&ad.contribution<0?red:white);
-   text(`월평균 광고비 ${wn(ad.spend)}  /  광고 매출 ${wn(ad.revenue)}  /  ROAS ${ad.roas===null?'미확인':pct(ad.roas)}  /  손익분기 ROAS ${ad.breakEvenRoas===null?(ad.rateNonPositive?'계산 불가':'미확인'):pct(ad.breakEvenRoas)}`,10);
-   if(ad.rateBasis==='business-average')text(`광고 상품의 공헌이익률을 사업 평균(${pct(ad.rate??0)})과 같다고 가정한 추정입니다.`,9,muted);
-  }
-  section('06  PRIORITY ACTION · 다음 성장을 위한 핵심 점검 사항');
+  text(`대표 키워드 ${s.market?.term||'미확인'} · 월 검색량 ${s.market?.status==='found'&&s.market.volume?`${s.market.volume}회 (조회일 ${s.market.date})`:s.market?.status==='failed'?'조회 실패 · 미확인':'미확인'}. 세금과 입력하지 않은 비용은 반영하지 않아 순이익이 아닙니다.`,9,muted);
+  section('04  GROWTH DIAGNOSIS · 다음 성장을 위한 핵심 점검 사항');
   if(!s.results.priorities.length)text('현재 입력한 데이터에서는 손실, 자금 부족, 광고 손실처럼 먼저 점검할 문제가 확인되지 않았습니다.',11);
-  s.results.priorities.forEach((f,i)=>{text(`${i+1}. ${f.title}${f.kind==='unverified'?' · 추가 확인 필요':''}`,12,orange);text('근거: '+[...f.evidence,...f.answers].join(' / '),10);text('확인할 내용: '+f.check,10,muted);y-=6;});
-  y-=8;text(`계산 로직 버전 ${s.logic} · 설문 버전 ${s.surveyVersion}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
+  s.results.priorities.forEach((f,i)=>{
+   text(`${i+1}. ${f.title}${f.kind==='unverified'?' · 추가 확인 필요':''}`,12,orange);
+   text('실제 데이터: '+f.evidence.join(' / '),10);
+   const st=[...(f.style??[]),...f.answers];if(st.length)text('설문 기반 해석: '+st.join(' / '),10);
+   if(f.assumptions?.length)text('가정 기반 계산: '+f.assumptions.join(' / '),10);
+   text('추가 확인: '+f.check,10,muted);y-=6;
+  });
+  const stage=s.scale?.stage;
+  if(isRevenueStage(stage)&&(s.results.strategies?.length??0)>0){
+   text(`${STAGES[stage].label} · 운영 스타일별 참고 전략`,11);
+   s.results.strategies!.forEach(st=>text(`${SURVEY_PARTS[st.part].label} (${st.leanLabel}) — ${st.text}`,10));
+   text('함께 검토할 만한 과제이며 문제를 확정한 결과가 아닙니다. 단계별 전략 문구는 최신 설문에 맞춰 새로 구성한 초안입니다.',8,muted);
+  }
+  section('05  90-DAY ACTION PLAN · 앞으로 90일간 집중할 과제');
+  const plan=s.plan;
+  if(!plan)text(s.rules?'계획 미작성 · 진단 화면에서 나중에 작성할 수 있습니다.':'이전 버전 진단서에는 실행 계획 항목이 없습니다.',11,muted);
+  else{
+   text(plan.problem,14);
+   text(`최근 사례 또는 수치: ${plan.evidence.trim()||'미확인'}`,10);
+   text(`2주 내 첫 행동: ${plan.firstAction.trim()||'미작성'}  /  실행 책임자: ${ownerLabel(plan)}`,10);
+   PLAN_PHASES.forEach(ph=>text(`${ph.range} ${ph.label}: ${plan.phases[ph.key].trim()||'세부 내용 미작성'}`,10,muted));
+   text(`90일 뒤 지표: ${plan.metric.trim()||'지표 미정'}  ·  현재 ${plan.current.trim()||'미확인'} → 목표 ${plan.target.trim()||'미정'}`,11,orange);
+  }
+  y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');text(`계산 로직 버전 ${s.logic} · 설문 버전 ${s.surveyVersion}${s.rules?` · 분석 규칙 ${s.rules}`:''}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
   const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
   return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
  }
