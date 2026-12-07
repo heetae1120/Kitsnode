@@ -13,6 +13,12 @@ npm run dev
 
 다른 포트는 `npm run dev -- --port 3001`을 사용합니다. Windows PowerShell의 실행 정책으로 npm.ps1 오류가 나면 `npm.cmd ci`, `npm.cmd run dev`를 사용하세요.
 
-화면은 `src/app/page.tsx`, 디자인은 `src/app/globals.css`, 브랜드 콘텐츠와 제안서 로직은 `src/lib/brand.ts`에서 수정합니다. 저장하면 개발 화면에 반영됩니다.
+각 경로의 페이지는 `src/app/<경로>/page.tsx`에 있습니다. 자주 수정하는 위치는 다음과 같습니다.
 
-검증은 `npm test`, `npm run build`, `npm run typecheck` 순서로 실행합니다. 변경을 `main`에 push하면 설정된 GitHub Pages 워크플로가 사이트를 새로 게시합니다. 프로젝트의 전체 구조와 배포 방식은 `README.md`를 확인하세요.
+- 홈(`/`): 문구는 `src/data/agency-content.ts`, 화면·스타일·모션은 `src/components/agency/`
+- 진단 도구(`/tools/`, `/tools/starter/`, `/tools/player/`): `src/components/marketing-planner.tsx`
+- 공통 디자인: `src/app/globals.css`
+
+저장하면 개발 화면에 반영됩니다. 경로별 구성은 `README.md`의 "페이지 구성"을 참고하세요.
+
+검증은 `npm test`, `npm run typecheck`, `npm run build` 순서로 실행합니다. 변경을 `main`에 push하면 설정된 GitHub Pages 워크플로가 사이트를 새로 게시합니다. 다른 브랜치에 push하면 게시되지 않습니다. 프로젝트의 전체 구조와 배포 방식은 `README.md`를 확인하세요.

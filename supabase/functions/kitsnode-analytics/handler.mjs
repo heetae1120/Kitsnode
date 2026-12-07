@@ -1,5 +1,5 @@
 // No request bodies, URLs, IP addresses, tokens, or user agents are logged here.
-export const ANALYTICS_PAGES = ['/','/tools/player/','/tools/','/tools/start/','/tools/rankings/','/tools/seo/','/tools/traffic/','/tools/bidding/','/tools/negative-search/','/tools/keywords/','/tools/survey/','/tools/about/','/tools/market/','/tools/consultation/'];
+export const ANALYTICS_PAGES = ['/','/tools/player/','/tools/','/tools/start/','/tools/rankings/','/tools/seo/','/tools/traffic/','/tools/bidding/','/tools/negative-search/','/tools/keywords/','/tools/survey/','/tools/about/','/tools/market/','/tools/consultation/','/tools/starter/'];
 export const SURVEY_STEPS = ['brandVision','audience','category','stage','budget','support','brandGoal','contact'];
 export const SURVEY_FIELDS = ['brandVision','audience','categoryOther','brandGoal','store','company','nameRole','phone'];
 const reasons = ['heartbeat','hidden','pagehide','navigation','complete'];

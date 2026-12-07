@@ -53,7 +53,7 @@
 
 **보내거나 저장하지 않는 것:** 입력 글자·답변·선택값·길이·키 내용, 이름·연락처 값, 상담 접수 ID, 전체 URL·query·hash·referrer, 사용자/세션 ID, IP·user agent·쿠키를 애플리케이션 데이터로 저장하지 않는다. input 값 getter조차 읽지 않는 합성 테스트를 포함한다. `phone` 같은 필드 ID는 입력 값이 아니라 미리 정의된 항목 이름이다.
 
-허용 페이지는 `/tools/`, `start/`, `rankings/`, `seo/`, `traffic/`, `bidding/`, `negative-search/`, `keywords/`, `survey/`, `about/`, `market/`, `consultation/`이다. 단계는 brandVision/audience/category/stage/budget/support/brandGoal/contact, 마지막 필드는 brandVision/audience/categoryOther/brandGoal/store/company/nameRole/phone 또는 null이다.
+허용 페이지는 `/`, `/tools/`, `start/`, `starter/`, `player/`, `rankings/`, `seo/`, `traffic/`, `bidding/`, `negative-search/`, `keywords/`, `survey/`, `about/`, `market/`이다. 서버와 DB는 삭제된 상담 페이지의 기존 기록을 위해 `consultation/`도 계속 허용한다. `starter/`는 `supabase/migrations/20261207000000_analytics_starter_page.sql` 적용과 `kitsnode-analytics` 함수 재배포 후 기록된다. 단계는 brandVision/audience/category/stage/budget/support/brandGoal/contact, 마지막 필드는 brandVision/audience/categoryOther/brandGoal/store/company/nameRole/phone 또는 null이다.
 
 ## 정확도와 종료 해석
 

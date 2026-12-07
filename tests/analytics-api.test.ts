@@ -30,7 +30,7 @@ test('analytics contract permits only bounded metadata and rejects PII-bearing e
   assert.equal(validateAnalyticsEvent({...event(),reason:'complete'}),false);
   assert.equal(validateAnalyticsEvent({...event(),reason:'complete',survey:{...event().survey,step:'contact',completed:true}}),true);
   assert.equal(validateAnalyticsEvent({...event(),page:'/tools/',survey:null}),true);
-  for (const page of ['/','/tools/player/']) {assert.equal(validateAnalyticsEvent({...event(),page,survey:null}),true);assert.equal(validateAnalyticsEvent({...event(),page,reason:'complete',survey:null}),false);}
+  for (const page of ['/','/tools/player/','/tools/starter/']) {assert.equal(validateAnalyticsEvent({...event(),page,survey:null}),true);assert.equal(validateAnalyticsEvent({...event(),page,reason:'complete',survey:null}),false);}
   assert.equal(validateAnalyticsEvent({...event(),page:'/tools/',reason:'complete',survey:null}),false);
 });
 test('origin config allows exact HTTPS origins only',()=>{

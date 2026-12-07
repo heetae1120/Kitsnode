@@ -12,6 +12,8 @@ test('canonical pages reject arbitrary, query, hash and partial base paths', () 
   assert.equal(canonicalAnalyticsPage('/Kitsnode/tools/survey', '/Kitsnode'), '/tools/survey/');
   for (const path of ['/', '/Kitsnode', '/Kitsnode/']) assert.equal(canonicalAnalyticsPage(path, '/Kitsnode'), '/');
   for (const path of ['/tools/player', '/Kitsnode/tools/player/']) assert.equal(canonicalAnalyticsPage(path, '/Kitsnode'), '/tools/player/');
+  for (const path of ['/tools/starter', '/Kitsnode/tools/starter/']) assert.equal(canonicalAnalyticsPage(path, '/Kitsnode'), '/tools/starter/');
+  assert.equal(canonicalAnalyticsPage('/Kitsnode/tools/consultation/', '/Kitsnode'), null);
   for (const path of ['/private/', '/tools/unknown', '/tools/?phone=secret', '/tools/#secret', '/KitsnodeX/tools/']) assert.equal(canonicalAnalyticsPage(path, '/Kitsnode'), null);
 });
 test('home and player snapshots preserve consent-based view metadata without page content', () => {
