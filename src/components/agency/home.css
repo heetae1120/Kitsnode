@@ -45,7 +45,7 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-home[data-reveal-ready] [data-reveal=""][data-shown]{opacity:1;transform:none}
 
 /* ── What we do ───────────────────────────────────────────────────────── */
-.kn-services{background:#111320;color:var(--kn-moon)}
+.kn-services{background:var(--kn-services-bg);color:var(--kn-moon)}
 /* The heading sits in the gallery's upper left, over the same night ground the hero ends on. */
 .kn-services-head{position:absolute;z-index:4;left:var(--kn-gutter);right:var(--kn-gutter);top:calc(var(--kn-masthead) + clamp(24px,5vh,56px));pointer-events:none}
 .kn-services-head h2{margin:0;font-size:clamp(32px,3.6vw,60px);font-weight:720;line-height:1.12;letter-spacing:-.05em;color:var(--kn-moon)}

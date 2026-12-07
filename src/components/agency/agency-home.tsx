@@ -20,10 +20,6 @@ function StoryTitle({lines,id}:{lines:readonly string[];id:string}){
   </p>;
 }
 
-const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
-/** One lighting plate per scene, made with Higgsfield: light only, no objects, no text. */
-const plates=['2000','0200','0900'] as const;
-
 /**
  * Keeps the fixed masthead readable over whichever section is under it. Inside the hero
  * it takes the time of day; elsewhere it follows the section's data-tone.
@@ -81,19 +77,11 @@ export function AgencyHome(){
     </header>
     <main className="kn-home-main" id="main-content" tabIndex={-1}>
       <section className="kn-hero" ref={hero} aria-label="24시간, 브랜드가 발견되는 시간">
-        <div className="kn-hero-stage" ref={stage} data-scene={scene}>
-          {/* Layers 2 and 3: each hour's ambient light, then the directional key light that
-              reaches the type. Each plate is a background over a CSS rendering of the same
-              light, which is what remains if the image fails to load. */}
+        <div className="kn-hero-stage" ref={stage} data-scene={heroMessages[scene].id}>
           <div className="kn-light" aria-hidden="true">
-            {plates.map((plate,index)=><div key={plate} className="kn-light-plate" data-at={index} data-pos={position(index)}>
-              <i className="kn-light-img" style={{'--kn-plate':`url(${base}/hero-light/light-${plate}.webp)`,'--kn-plate-sm':`url(${base}/hero-light/light-${plate}-sm.webp)`} as React.CSSProperties}/>
-            </div>)}
+            <i className="kn-light-ambient"/>
             <i className="kn-light-key"/>
-            <i className="kn-light-shade"/>
-            <i className="kn-light-scrim"/>
           </div>
-          <i className="kn-hero-grain" aria-hidden="true"/>
           {/* A staged time: the scene's hour, not the time where the visitor is. */}
           <p className="kn-clock" aria-hidden="true">
             {heroMessages.map((item,index)=><span key={item.id} className="kn-clock-time" data-pos={position(index)}>{item.time}</span>)}

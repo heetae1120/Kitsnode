@@ -2,213 +2,239 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {heroMessages} from '@/data/agency-content';
 
-/**
- * Scene count and timing. The copy changes in about 550ms (agency.css); the light follows
- * over about 900ms. Input stays locked for the copy's change, so one gesture is one scene.
- */
-const scenes=heroMessages.length,last=scenes-1;
-const DURATION=520;
-/** Wheel travel (px) that counts as an intended step, and the quiet gap that ends a gesture. */
-const THRESHOLD=28,GESTURE_GAP=170;
-const SWIPE=36;
-// Fast out, firm settle: the room changes quickly and lands without drift.
-const settle=(t:number)=>1-Math.pow(1-t,3);
+const lastScene=heroMessages.length-1;
+const wheelThreshold=28;
+const wheelQuietMs=170;
+const wheelHoldMs=460;
+const swipeThreshold=36;
+const touchReturnMargin=32;
+const handoffMs=560;
+const tolerance=2;
 
-/**
- * The hero moves one scene at a time. The section is tall (one screen per scene) and the
- * stage is pinned, so the page's scroll position still says which scene is showing, but
- * the picture never follows the scroll continuously: inside the hero a wheel gesture, a
- * swipe or an arrow key changes the scene index by exactly one, the scroll position jumps
- * to that scene, and the time, light and copy all take that scene's state at once (CSS
- * animates them from data-scene / data-pos).
- *
- * - One gesture, one scene: wheel deltas are summed until they pass a small threshold,
- *   then input is locked until the change has finished and the wheel has gone quiet, so a
- *   trackpad's momentum never carries over into a second scene.
- * - Upward input goes back one scene.
- * - On the last scene, the next downward gesture carries the page to the top of the next
- *   section in one movement, and the first upward gesture there brings it back to the last
- *   scene. Further down the page, and on touch screens past the last scene, scrolling is
- *   the browser's own.
- * - The scrollbar, find-in-page and links still move the page; the scene then settles on
- *   the nearest one.
- * - With reduced motion the scene changes at once.
- */
+const clampScene=(index:number)=>Math.min(lastScene,Math.max(0,index));
+const clampProgress=(value:number)=>Math.max(0,Math.min(1,value));
+
 export function useAgencyMotion(){
   const hero=useRef<HTMLElement>(null);
   const stage=useRef<HTMLDivElement>(null);
-  const [active,setActive]=useState({scene:0,direction:1});
+  const [scene,setScene]=useState(0);
   const goRef=useRef<(next:number)=>void>(()=>{});
-  const sceneRef=useRef(0);
-  sceneRef.current=active.scene;
-
-  const step=useCallback((direction:number)=>goRef.current(sceneRef.current+direction),[]);
   const showScene=useCallback((next:number)=>goRef.current(next),[]);
 
   useEffect(()=>{
+    if(!hero.current||!stage.current)return;
     const section=hero.current,canvas=stage.current;
-    if(!section||!canvas)return;
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    let scene=0;
-    let locked=false,lockedAt=0,lastWheel=-Infinity,sum=0,unlockTimer=0;
+    let active=0;
+    let start=0,lastTop=0,exit=0,handoffProgress=-1;
+    let glideFrame=0,touchReturnTimer=0;
+    let lastWheel=-Infinity,wheelHoldUntil=0,wheelTravel=0,wheelConsumed=false;
 
-    const top=()=>section.getBoundingClientRect().top+window.scrollY;
-    const range=()=>Math.max(1,section.offsetHeight-window.innerHeight);
-    const sceneTop=(index:number)=>top()+range()*index/last;
-    /** True while the page sits within the hero's scenes (from its top to its last scene). */
-    const inside=()=>{const y=window.scrollY;return y>=sceneTop(0)-2&&y<=sceneTop(last)+2;};
+    const sceneTop=(index:number)=>Math.round(start+(lastTop-start)*index/lastScene);
+    const scrollTo=(top:number)=>window.scrollTo({top,behavior:'instant'});
+    const canStep=(direction:number,y:number,returnMargin=tolerance)=>y>=start-tolerance
+      && (y<exit-tolerance||(direction<0&&y<=exit+returnMargin))
+      && (direction>0||y>start+tolerance||active>0);
 
-    function setScene(next:number,{jump=true}={}){
-      next=Math.min(last,Math.max(0,next));
-      if(next===scene)return false;
-      const direction=next>scene?1:-1;
-      scene=next;
-      setActive({scene,direction});
-      // Keep the scroll position on the scene, so the scrollbar and the release at the end agree.
-      if(jump)window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:'instant'});
-      return true;
-    }
-    goRef.current=(next:number)=>{
-      if(!inside()){window.scrollTo({top:Math.ceil(sceneTop(Math.min(last,Math.max(0,next)))),behavior:'instant'});}
+    function activate(next:number){
+      if(next===active)return;
+      active=next;
       setScene(next);
-    };
-
-    function lock(){locked=true;lockedAt=performance.now();}
-    function maybeUnlock(){
-      window.clearTimeout(unlockTimer);
-      const now=performance.now();
-      const wait=Math.max(DURATION-(now-lockedAt),GESTURE_GAP-(now-lastWheel));
-      if(wait<=0){locked=false;sum=0;return;}
-      unlockTimer=window.setTimeout(maybeUnlock,wait+5);
     }
 
-    // The hand-off between the last scene and the next section: one gesture carries the
-    // page the whole way, in about the time a scene change takes.
-    let glide=0;
-    const exitTop=()=>top()+section.offsetHeight;
-    function glideTo(target:number){
-      cancelAnimationFrame(glide);
-      const from=window.scrollY,start=performance.now(),length=reduced.matches?0:620;
-      const tick=(now:number)=>{
-        const t=length?Math.min(1,Math.max(0,(now-start)/length)):1;
-        window.scrollTo({top:Math.round(from+(target-from)*settle(t)),behavior:'instant'});
-        if(t<1)glide=requestAnimationFrame(tick);
-      };
-      glide=requestAnimationFrame(tick);
-      locked=true;lockedAt=performance.now()+(length-DURATION);
+    function onScroll(){
+      if(touchReturnTimer)scheduleTouchReturn();
+      const y=window.scrollY;
+      const progress=clampProgress((y-lastTop)/Math.max(1,exit-lastTop));
+      if(progress!==handoffProgress){
+        canvas.style.setProperty('--kn-handoff',String(progress));
+        handoffProgress=progress;
+      }
+      activate(clampScene(Math.round((y-start)/Math.max(1,lastTop-start)*lastScene)));
     }
-    /** Between the last scene and the top of the next section. */
-    const inHandOff=()=>{const y=window.scrollY;return y>sceneTop(last)+2&&y<exitTop()-2;};
 
-    function onWheel(event:WheelEvent){
-      if(event.ctrlKey||event.defaultPrevented)return;
-      if(Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
-      const down=event.deltaY>0;
-      // At the top of the next section, the first upward gesture returns to the last scene.
-      const atExit=Math.abs(window.scrollY-exitTop())<=2;
-      if(!inside()&&!inHandOff()&&!(atExit&&!down&&!locked)){
-        if(locked&&atExit){event.preventDefault();lastWheel=performance.now();maybeUnlock();}
+    function measure(){
+      const height=section.offsetHeight;
+      start=Math.round(section.getBoundingClientRect().top+window.scrollY);
+      exit=start+height;
+      lastTop=exit-canvas.offsetHeight;
+      onScroll();
+    }
+
+    // A native fling may stop between the intro and the pinned last scene.
+    function scheduleTouchReturn(){
+      cancelTouchReturn();
+      touchReturnTimer=window.setTimeout(()=>{
+        touchReturnTimer=0;
+        const y=window.scrollY;
+        if(!glideFrame&&y>lastTop+tolerance&&y<exit-tolerance)glideTo(lastTop);
+      },140);
+    }
+
+    function cancelTouchReturn(){
+      window.clearTimeout(touchReturnTimer);
+      touchReturnTimer=0;
+    }
+
+    function show(next:number){
+      cancelTouchReturn();
+      cancelAnimationFrame(glideFrame);
+      glideFrame=0;
+      activate(clampScene(next));
+      scrollTo(sceneTop(active));
+      onScroll();
+    }
+    goRef.current=show;
+
+    function glideTo(top:number,done?:()=>void){
+      const from=window.scrollY;
+      if(reduced.matches||Math.abs(top-from)<=tolerance){
+        scrollTo(top);
+        onScroll();
+        done?.();
         return;
       }
-      lastWheel=performance.now();
-      if(locked){event.preventDefault();maybeUnlock();return;}
-      if(atExit||inHandOff()){
-        event.preventDefault();
-        glideTo(down?exitTop():Math.ceil(sceneTop(last)));
-        maybeUnlock();return;
-      }
-      // Arriving mid-scene (from below, or after a scrollbar drag): this gesture only
-      // settles the page on the scene it shows.
-      if(Math.abs(window.scrollY-sceneTop(scene))>2&&!(down&&scene===last&&window.scrollY>sceneTop(scene))){
-        event.preventDefault();
-        window.scrollTo({top:Math.ceil(sceneTop(scene)),behavior:'instant'});
-        lock();maybeUnlock();return;
-      }
-      // On the last scene, a downward gesture carries on into the next section.
-      if(down&&scene===last){event.preventDefault();glideTo(exitTop());maybeUnlock();return;}
-      // Above the first scene, input is the browser's.
-      if(!down&&scene===0&&window.scrollY<=sceneTop(0)+2)return;
-      event.preventDefault();
-      // Line and page wheels report small numbers; count them as one notch each.
-      const delta=event.deltaMode===0?event.deltaY:Math.sign(event.deltaY)*THRESHOLD;
-      if(Math.sign(delta)!==Math.sign(sum))sum=0;
-      sum+=delta;
-      if(Math.abs(sum)<THRESHOLD)return;
-      sum=0;
-      setScene(scene+(down?1:-1));
-      lock();maybeUnlock();
+      const started=performance.now();
+      const tick=(now:number)=>{
+        const progress=clampProgress((now-started)/handoffMs);
+        const eased=progress*progress*(3-2*progress);
+        scrollTo(Math.round(from+(top-from)*eased));
+        onScroll();
+        glideFrame=progress<1?requestAnimationFrame(tick):0;
+        if(!glideFrame)done?.();
+      };
+      glideFrame=requestAnimationFrame(tick);
     }
 
-    // Touch: one swipe, one scene. The page does not move under the finger inside the hero.
-    let touchY:number|null=null,touchOwned=false;
+    function step(direction:number,keyboardTarget?:HTMLElement|null){
+      cancelTouchReturn();
+      const y=window.scrollY;
+      if(y>lastTop+tolerance||(direction>0&&active===lastScene)){
+        const servicesTitle=section.nextElementSibling?.querySelector<HTMLElement>('h2');
+        const done=direction>0&&canvas.contains(keyboardTarget??null)
+          ?()=>servicesTitle?.focus({preventScroll:true})
+          :direction<0&&keyboardTarget===servicesTitle
+            ?()=>canvas.querySelector<HTMLElement>('[aria-current=step]')?.focus({preventScroll:true})
+            :undefined;
+        glideTo(direction>0?exit:lastTop,done);
+        return;
+      }
+      show(active+direction);
+    }
+
+    function onWheel(event:WheelEvent){
+      if(event.ctrlKey||event.defaultPrevented||Math.abs(event.deltaY)<=Math.abs(event.deltaX))return;
+      const direction=Math.sign(event.deltaY);
+      const now=performance.now();
+      // A slow frame can stretch one stream of deltas past the quiet threshold.
+      if(now>=wheelHoldUntil&&now-lastWheel>=wheelQuietMs){
+        wheelTravel=0;
+        wheelConsumed=false;
+      }
+      lastWheel=now;
+      if(!glideFrame&&!canStep(direction,window.scrollY)){
+        // Discard the tail of the gesture that just crossed into Services.
+        if(wheelConsumed&&Math.abs(window.scrollY-exit)<=tolerance)event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      if(glideFrame){
+        wheelConsumed=true;
+        return;
+      }
+      if(wheelConsumed)return;
+      const delta=event.deltaMode===0?event.deltaY:direction*wheelThreshold;
+      if(Math.sign(wheelTravel)!==direction)wheelTravel=0;
+      wheelTravel+=delta;
+      if(Math.abs(wheelTravel)<wheelThreshold)return;
+      wheelConsumed=true;
+      wheelHoldUntil=now+wheelHoldMs;
+      step(direction);
+    }
+
+    let touchStart:Touch|null=null,touchScrollStart=0;
+    let touchMode:'pending'|'controlled'|'native'='pending';
+    function clearTouch(){
+      touchStart=null;
+      touchMode='pending';
+    }
     function onTouchStart(event:TouchEvent){
-      touchY=event.touches.length===1?event.touches[0].clientY:null;touchOwned=false;
+      cancelTouchReturn();
+      clearTouch();
+      if(event.touches.length===1){
+        touchStart=event.touches[0];
+        touchScrollStart=window.scrollY;
+      }
     }
     function onTouchMove(event:TouchEvent){
-      if(touchY===null||!inside())return;
-      const dy=touchY-event.touches[0].clientY;
-      if(!touchOwned){
-        if(Math.abs(dy)<6)return;
-        const down=dy>0;
-        // Leaving the hero is a normal scroll.
-        if((down&&scene===last&&!locked)||(!down&&scene===0))return;
-        touchOwned=true;
+      if(!touchStart||event.touches.length!==1){
+        clearTouch();
+        return;
       }
-      event.preventDefault();
+      if(touchMode==='native')return;
+      const touch=event.touches[0];
+      if(touchMode==='pending'){
+        const dy=touchStart.clientY-touch.clientY;
+        const dx=touchStart.clientX-touch.clientX;
+        if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+        if(Math.abs(dy)<=Math.abs(dx)){
+          clearTouch();
+          return;
+        }
+        if(!event.cancelable||(!glideFrame&&!canStep(Math.sign(dy),touchScrollStart,touchReturnMargin))){
+          touchMode='native';
+          return;
+        }
+        touchMode='controlled';
+      }
+      if(event.cancelable)event.preventDefault();
     }
     function onTouchEnd(event:TouchEvent){
-      if(touchY===null)return;
-      const dy=touchY-(event.changedTouches[0]?.clientY??touchY);
-      const owned=touchOwned;
-      touchY=null;touchOwned=false;
-      if(!owned||locked||Math.abs(dy)<SWIPE)return;
-      setScene(scene+(dy>0?1:-1));
-      lock();lastWheel=performance.now()-GESTURE_GAP;maybeUnlock();
+      const dy=touchStart?touchStart.clientY-(event.changedTouches[0]?.clientY??touchStart.clientY):0;
+      if(touchMode==='controlled'&&!glideFrame&&Math.abs(dy)>=swipeThreshold)step(Math.sign(dy));
+      if(touchMode==='native'&&dy<=-swipeThreshold&&touchScrollStart>=lastTop)scheduleTouchReturn();
+      clearTouch();
     }
 
-    // Keyboard: the keys that scroll the page step through the scenes while inside the hero.
     function onKey(event:KeyboardEvent){
-      if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||!inside())return;
-      const target=event.target as HTMLElement|null;
-      if(target?.closest('input,textarea,select,[contenteditable=true]'))return;
-      const down=['ArrowDown','PageDown'].includes(event.key)||(event.key===' '&&!event.shiftKey);
-      const up=['ArrowUp','PageUp'].includes(event.key)||(event.key===' '&&event.shiftKey);
+      if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey)return;
+      const target=event.target instanceof HTMLElement?event.target:null;
+      if(target?.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+      if(event.key===' '&&target?.closest('button,a,summary,[role=button]'))return;
+      const down=event.key==='ArrowDown'||event.key==='PageDown'||(event.key===' '&&!event.shiftKey);
+      const up=event.key==='ArrowUp'||event.key==='PageUp'||(event.key===' '&&event.shiftKey);
       if(!down&&!up)return;
-      if((down&&scene===last)||(up&&scene===0))return;
+      const direction=down?1:-1;
+      if(!glideFrame&&!canStep(direction,window.scrollY))return;
       event.preventDefault();
-      if(locked&&performance.now()-lockedAt<DURATION)return;
-      setScene(scene+(down?1:-1));
+      if(!event.repeat&&!glideFrame)step(direction,target);
     }
 
-    // Anything else that moves the page (scrollbar, links, find, restored position) settles
-    // the scenes on the nearest one, still as a cut rather than a scrub.
-    function onScroll(){
-      if(!inside())return;
-      const nearest=Math.round((window.scrollY-sceneTop(0))/range()*last);
-      if(nearest!==scene)setScene(nearest,{jump:false});
-    }
-
-    // Start on whichever scene the page opened at.
-    scene=inside()?Math.min(last,Math.max(0,Math.round((window.scrollY-sceneTop(0))/range()*last))):window.scrollY>sceneTop(last)?last:0;
-    setActive({scene,direction:1});
-
+    measure();
+    const resize=new ResizeObserver(measure);
+    resize.observe(section);
+    resize.observe(canvas);
     window.addEventListener('wheel',onWheel,{passive:false});
     window.addEventListener('touchstart',onTouchStart,{passive:true});
     window.addEventListener('touchmove',onTouchMove,{passive:false});
     window.addEventListener('touchend',onTouchEnd,{passive:true});
+    window.addEventListener('touchcancel',clearTouch);
     window.addEventListener('keydown',onKey);
     window.addEventListener('scroll',onScroll,{passive:true});
     return ()=>{
-      cancelAnimationFrame(glide);window.clearTimeout(unlockTimer);
+      resize.disconnect();
+      cancelTouchReturn();
+      cancelAnimationFrame(glideFrame);
       window.removeEventListener('wheel',onWheel);
       window.removeEventListener('touchstart',onTouchStart);
       window.removeEventListener('touchmove',onTouchMove);
       window.removeEventListener('touchend',onTouchEnd);
+      window.removeEventListener('touchcancel',clearTouch);
       window.removeEventListener('keydown',onKey);
       window.removeEventListener('scroll',onScroll);
     };
   },[]);
 
-  return {hero,stage,...active,showScene,step,lastScene:last};
+  return {hero,stage,scene,showScene};
 }

@@ -54,8 +54,8 @@ export function HomeServices(){
     <div className="kn-services-track" ref={track} style={{'--count':count} as React.CSSProperties}>
       <div className="kn-services-stage" data-entered={entered?'':undefined}>
         <header className="kn-services-head">
-          <h2 id="kn-services-title">{services.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>
-          <p className="kn-services-lede" data-reveal="">{services.lede.map(line=><span key={line}>{line}</span>)}</p>
+          <h2 id="kn-services-title" tabIndex={-1}>{services.title.map(line=><span className="kn-mask" key={line}><span>{line}</span></span>)}</h2>
+          <p className="kn-services-lede">{services.lede.map(line=><span key={line}>{line}</span>)}</p>
         </header>
         {services.items.map((item,index)=><article key={item.label} id={'kn-service-'+index} className="kn-service" data-active={current===index} data-pos={index<current?'before':index>current?'after':'active'} aria-labelledby={'kn-service-title-'+index}>
           <div className="kn-service-media">
