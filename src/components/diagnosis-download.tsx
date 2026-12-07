@@ -8,6 +8,15 @@ import {downloadDiagnosis,type DiagnosisDocument} from '@/lib/diagnosis-document
 import {saveMemberReturn} from '@/lib/member-return';
 import {isDraftPreviewMode} from '@/lib/draft-preview-stage';
 import {encodeDiagnoses,decodeDiagnoses} from '@/lib/diagnosis-storage';
+import {playerHandoff} from '@/lib/player/document';
+import {PlayerReport} from './player/player-report';
+
+/** Re-open a saved PLAYER report as a new diagnosis; the saved record is never overwritten. */
+function PlayerRediagnose({record}:{record:DiagnosisDocument}){
+ const [failed,setFailed]=useState(false);
+ return <><button type="button" className="mp-secondary" onClick={()=>{try{playerHandoff(record);location.assign((process.env.NEXT_PUBLIC_BASE_PATH||'')+'/tools/player/');}catch{setFailed(true);}}}>다시 진단하기</button>{failed&&<p role="alert">브라우저 임시 저장 권한을 확인해 주세요.</p>}</>;
+}
+const playerLine=(r:DiagnosisDocument)=>{const s=r.player!;const g=s.results.goal,p=s.results.profit;return `PLAYER · ${day(r.createdAt)} · 현재 연매출 ${won(g.current)} · 목표 연매출 ${won(g.target)} · ${g.months}개월 · ${p.partial?'입력 비용 기준 ':''}이익률 ${p.profitRate===null?'—':num(p.profitRate)+'%'}`;};
 export function useSavedDiagnoses(){
  const [owner,setOwner]=useState<string>();
  const [saved,setSaved]=useState<DiagnosisDocument[]>([]),[signedIn,setSignedIn]=useState(false);
@@ -20,6 +29,7 @@ export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger
  useEffect(()=>{onCountChange?.(signedIn?saved.length:null);},[signedIn,saved.length,onCountChange]);
  const library=useRef<HTMLDialogElement>(null);
  const [view,setView]=useState<string>();
+ const [filter,setFilter]=useState<'all'|'starter'|'player'>('all');
  const detail=useRef<HTMLDialogElement>(null);
  const viewed=saved.find(r=>r.id===view);
  const lock=useRef(false);
@@ -59,19 +69,22 @@ export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger
  const collecting=report?.analysis?.ads?.status==='loading';
  useEffect(()=>{setView(undefined);detail.current?.close();setMessage('');},[owner]);
  if(!report&&!signedIn&&!libraryTrigger)return null;
- const savedList=<div className="sr-library"><h3>내 진단서 · 최대 3개</h3><p>지금까지 분석한 상품의 판매 계획을 확인하세요.</p>
- {saved.length===0&&<p>아직 저장된 진단서가 없습니다. <Link href="/tools/start/">상품 진단 시작하기 →</Link></p>}
- {[...saved].sort((a,b)=>(b.savedAt??b.createdAt).localeCompare(a.savedAt??a.createdAt)).map(r=><section key={r.id}>
- <strong>{r.name}</strong><p>{r.starter?'STARTER':'이전 진단'} · {day(r.createdAt)} · 판매가 {won(r.price??r.sales/r.quantity)} · {num(r.quantity)}개 · {r.months}개월 · 예상 이익 {won(r.profit)}</p>
+ const savedList=<div className="sr-library"><h3>내 진단서 · 최대 3개</h3><p>지금까지 분석한 상품과 사업의 기록을 확인하세요.</p>
+ {saved.length>0&&<div className="sr-filter" role="group" aria-label="진단 유형">{([['all','전체'],['starter','STARTER'],['player','PLAYER']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>}
+ {saved.length===0&&<p>아직 저장된 진단서가 없습니다. <Link href="/tools/start/">상품 진단 시작하기 →</Link> <Link href="/tools/player/">사업 성장 진단 시작하기 →</Link></p>}
+ {[...saved].sort((a,b)=>(b.savedAt??b.createdAt).localeCompare(a.savedAt??a.createdAt)).filter(r=>filter==='all'||(filter==='player'?!!r.player:!r.player)).map(r=><section key={r.id}>
+ <strong>{r.name}</strong>{r.player?<p>{playerLine(r)}</p>:<p>{r.starter?'STARTER':'이전 진단'} · {day(r.createdAt)} · 판매가 {won(r.price??r.sales/r.quantity)} · {num(r.quantity)}개 · {r.months}개월 · 예상 이익 {won(r.profit)}</p>}
  <div className="sr-actions"><button onClick={()=>{setView(r.id);detail.current?.showModal();}}>진단서 보기</button>
  <button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(r))}>PDF 다운로드</button>
  {r.starter&&<Rediagnose record={r}/>}
+ {r.player&&<PlayerRediagnose record={r}/>}
  <button disabled={busy} onClick={()=>{if(confirm(r.name+' 진단서를 삭제할까요?'))void run(()=>update(r.id));}}>삭제하기</button></div></section>)}
  <dialog className="sr-dialog" ref={detail} onClose={()=>setView(undefined)}><button onClick={()=>detail.current?.close()} data-diagnosis-back>닫기 ×</button>
- {viewed&&<StarterReport key={viewed.id} record={viewed}><button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(viewed))}>PDF 다운로드</button>{message&&<p>{message}</p>}</StarterReport>}</dialog>
+ {viewed?.player&&<PlayerReport key={viewed.id} s={viewed.player} createdAt={viewed.createdAt} consult={false} previous={(()=>{const older=saved.filter(r=>r.player&&r.id!==viewed.id&&r.createdAt<viewed.createdAt&&r.name.trim()===viewed.name.trim()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];return older?{snapshot:older.player!,createdAt:older.createdAt}:null;})()} actions={<div className="sr-actions"><button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(viewed))}>PDF 다운로드</button><PlayerRediagnose record={viewed}/>{message&&<p>{message}</p>}</div>}/>}
+ {viewed&&!viewed.player&&<StarterReport key={viewed.id} record={viewed}><button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(viewed))}>PDF 다운로드</button>{message&&<p>{message}</p>}</StarterReport>}</dialog>
  </div>;
  if(snapshot)return <div className="sr-save">
- <div className="sr-actions">{signedIn?<button className="mp-primary" disabled={busy||saved.some(r=>r.id===snapshot.id)} onClick={()=>void run(()=>update())}>{saved.some(r=>r.id===snapshot.id)?'저장 완료':'진단서 저장하기'}</button>:<Link className="mp-primary" href="/store/login/" onClick={event=>{try{handoff(snapshot,true);saveMemberReturn();}catch{event.preventDefault();setMessage('로그인 복귀를 위해 브라우저 임시 저장을 허용하세요.');}}}>진단서 저장하기</Link>}
+ <div className="sr-actions">{signedIn?<button className="mp-primary" disabled={busy||saved.some(r=>r.id===snapshot.id)} onClick={()=>void run(()=>update())}>{saved.some(r=>r.id===snapshot.id)?'저장 완료':'진단서 저장하기'}</button>:<Link className="mp-primary" href="/store/login/" onClick={event=>{try{if(snapshot.player)playerHandoff(snapshot,true);else handoff(snapshot,true);saveMemberReturn();}catch{event.preventDefault();setMessage('로그인 복귀를 위해 브라우저 임시 저장을 허용하세요.');}}}>진단서 저장하기</Link>}
  <button className="mp-secondary" disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(snapshot))}>PDF 다운로드</button></div>
  <p role="status">{busy?'처리 중…':message||(!signedIn?'저장하려면 로그인하세요. 현재 탭에서 30분 이내 복귀하면 결과가 복원됩니다.':'')}</p>
  {signedIn&&<details><summary>내 진단서</summary>{savedList}</details>}</div>;

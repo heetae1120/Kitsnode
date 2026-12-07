@@ -255,7 +255,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
    <h1 id="ds-choice-title" ref={choiceHeading} tabIndex={-1}>판매 진단 유형 선택</h1>
    <div className="ds-choice-grid">
     <Link href="/tools/start/" className="ds-choice-card ds-starter"><span className="ds-choice-art ds-art-target" aria-hidden="true"><i/><b/></span><span className="ds-card-title">스타터</span><span className="ds-card-description">첫 판매에 필요한 예산과 예상 이익을 계산해요.</span><span className="ds-card-action">첫 판매 준비 <ArrowUpRight size={25}/></span></Link>
-    <button type="button" className="ds-choice-card ds-player" onClick={()=>chooseMode('player')}><span className="ds-choice-art ds-art-star" aria-hidden="true">{[0,45,90,135].map(angle=><i key={angle} style={{transform:`rotate(${angle}deg)`}}/>)}</span><span className="ds-card-title">플레이어</span><span className="ds-card-description">상위노출과 ROAS, 내 판매에는 무엇이 남았을까요?</span><span className="ds-card-action">광고 성과 다시 보기 <ArrowUpRight size={25}/></span></button>
+    <Link href="/tools/player/" className="ds-choice-card ds-player"><span className="ds-choice-art ds-art-star" aria-hidden="true">{[0,45,90,135].map(angle=><i key={angle} style={{transform:`rotate(${angle}deg)`}}/>)}</span><span className="ds-card-title">플레이어</span><span className="ds-card-description">운영 방식부터 수익성, 광고 효율까지 사업의 다음 성장 조건을 진단해요.</span><span className="ds-card-action">사업 성장 진단 <ArrowUpRight size={25}/></span></Link>
    </div>
   </main>
  </div>;

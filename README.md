@@ -16,7 +16,7 @@
 | `/tools/` | 상품 진단 (`?view=ad-check`로 광고 점검 화면) | `src/components/marketing-planner.tsx` |
 | `/tools/start/` | 첫 판매 진단 소개 → `/tools/starter/`로 이동 | `src/app/tools/start/page.tsx` |
 | `/tools/starter/` | 첫 판매(Starter) 진단 | `marketing-planner.tsx` (`mode="starter"`) |
-| `/tools/player/` | 운영 중인 셀러(Player) 진단 | `marketing-planner.tsx` (`mode="player"`) |
+| `/tools/player/` | PLAYER 사업 성장 진단 (운영 방식 설문 20문항 → 성장 목표 → 사업 현황 → 수익성·성장 격차·검색 수요·광고 효율 → 종합 진단서) | `src/components/player/`, 계산은 `src/lib/player/` |
 | `/tools/keywords/` | 네이버 키워드 검색량 도구 | `src/lib/naver-keywords.ts` |
 | `/tools/market/` | 사업 진단 입력 | `src/components/business-intake.tsx` |
 | `/tools/about/` | 소개와 설문(`#survey`) | `src/components/about-gallery-hero.tsx` |
@@ -47,6 +47,23 @@
 ### 관리자
 
 - `/tools/admin/`: 접수된 상담·설문 목록 확인 (로그인 필요)
+
+## PLAYER 사업 성장 진단
+
+- **흐름**: 인트로 → 운영 방식 설문 20문항 → 성장 목표 → 사업 현황 → 성장 분석(수익성, 성장 격차, 네이버 검색 수요, 광고 효율) → 종합 진단서 → 선택형 상담.
+- **설문**: `src/lib/player/survey.ts`.
+  - 기획·전략 5문항은 기존 기획 문항(`source: 'original'`)입니다.
+  - 상품·브랜딩, 마케팅·판매, 자금·운영 15문항은 확장 문항(`source: 'extension'`)입니다. 아직 기획 확정 전이므로 화면에 '확장 문항'으로 표시합니다.
+  - 결과는 응답 개수를 문장으로만 정리합니다. 점수, 백분율, 유형은 만들지 않습니다.
+- **계산**: `src/lib/player/analysis.ts` (순수 함수, `PLAYER_LOGIC_VERSION`).
+  - 모르는 값은 `null`(미확인)로 두고 0으로 계산하지 않습니다.
+  - 일부 비용이 미확인이면 '입력 비용 기준'으로 표시합니다.
+- **교차 분석**: `src/lib/player/insights.ts`. 실제 수치에서 확인된 문제를 먼저 놓고, 근거가 된 설문 응답을 함께 보여 줍니다. 우선 점검 사항은 최대 3개입니다.
+- **시장 수요**: STARTER와 같은 키워드 서버와 키워드 선택 로직을 씁니다. 조회에 실패하면 '미확인'으로 기록하고 예시 데이터로 대체하지 않습니다.
+- **저장**: STARTER와 같은 '내 진단서'(Supabase `user_metadata`, 최대 3개 공유)에 `player` 스냅샷으로 저장합니다.
+  - 목록에서 전체/STARTER/PLAYER 필터, 보기, PDF, 다시 진단하기를 쓸 수 있습니다.
+  - 같은 사업명의 이전 PLAYER 진단서가 있으면 지표를 비교합니다.
+- **인트로 필름**: [docs/higgsfield-player-film.md](docs/higgsfield-player-film.md). 영상 파일이 없으면 실사 사진을 대신 보여 줍니다.
 
 ## 상담·설문 접수
 

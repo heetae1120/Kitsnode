@@ -3,13 +3,16 @@ import {PDFDocument,rgb,type PDFPage} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {diagnosisAnalysis} from './diagnosis-analysis';
 import type {DiagnosisDocument} from './diagnosis-document';
+import {won,pct,count,ceilCount,koreanAmount} from './player/analysis';
+import {SURVEY_PARTS,summarizePart,type SurveyPart} from './player/survey';
 
 /** Compose a selectable-text document from the calculated evidence, never a page image. */
 export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Array){
  const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
  const font=await doc.embedFont(fontBytes);
  doc.setTitle(`${r.name} · 판매 및 광고 운영 진단서`);doc.setAuthor('KITSNODE');
- const white=r.starter?rgb(.09,.09,.09):rgb(.96,.95,.92),muted=r.starter?rgb(.36,.35,.32):rgb(.74,.73,.7),orange=r.starter?rgb(.2,.28,.87):rgb(1,.353,.122),green=rgb(.28,.83,.58),red=r.starter?rgb(.71,.14,.2):rgb(1,.45,.48),black=r.starter?rgb(.96,.95,.92):rgb(.043,.043,.043),line=r.starter?rgb(.84,.82,.78):rgb(.21,.21,.21);
+ const paper=!!(r.starter||r.player);
+ const white=paper?rgb(.09,.09,.09):rgb(.96,.95,.92),muted=paper?rgb(.36,.35,.32):rgb(.74,.73,.7),orange=paper?rgb(.2,.28,.87):rgb(1,.353,.122),green=rgb(.28,.83,.58),red=paper?rgb(.71,.14,.2):rgb(1,.45,.48),black=paper?rgb(.96,.95,.92):rgb(.043,.043,.043),line=paper?rgb(.84,.82,.78):rgb(.21,.21,.21);
  const glyphWidths=new Map<string,number>();
  const width=595.28,height=841.89,margin=44;let page!:PDFPage,y=0;
  function newPage(label:string){page=doc.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:black});page.drawText('KITSNODE',{x:margin,y:height-46,size:17,font,color:white});page.drawText(label,{x:margin,y:height-70,size:9,font,color:muted});y=height-108;}
@@ -28,6 +31,53 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   if(current)output();
  }
  function section(label:string){y-=14;if(y<110)newPage('ANALYSIS / CONTINUED');page.drawLine({start:{x:margin,y},end:{x:width-margin,y},thickness:.6,color:line});y-=25;text(label,12,orange);y-=4;}
+ if(r.player){
+  const s=r.player,g=s.results.goal,p=s.results.profit,gap=s.results.gap,ad=s.results.ad,pos=rgb(.12,.42,.27);
+  const ko=(v:number)=>koreanAmount(v),wn=(v:number|null)=>v===null?'미확인':won(v),pc=(v:number|null)=>v===null?'—':pct(v);
+  const scope=p.partial?'입력 비용 기준 ':'';
+  doc.setTitle(s.goal.business+' · 사업 성장 종합 진단서');
+  newPage('PLAYER / BUSINESS GROWTH DIAGNOSTIC REPORT');
+  text('사업 성장 종합 진단서',21);
+  text(s.goal.business+' · 진단일 '+day(r.createdAt),13);
+  text(`분석 기준 최근 ${s.business.periodMonths}개월 월평균${s.business.scope==='product'?' · 대표 상품 기준':''} · 현재 연매출 ${ko(g.current)}${s.goal.basis==='annualized'?' (월평균 × 12)':''} · 목표 ${ko(g.target)} · ${g.months}개월`,9,muted);
+  section('01  GROWTH TARGET · 현재와 목표');
+  text(g.growthRate===null?`목표까지 연매출 ${ko(g.gap)} 증가`:`목표 성장률 ${pct(g.growthRate)}`,19);
+  text(`현재 연매출 ${won(g.current)}  /  목표 연매출 ${won(g.target)}  /  목표 기간 ${g.months}개월`,10);
+  text(`현재 월평균 ${won(gap.monthlyCurrent)}  /  목표 월매출 ${won(gap.monthlyTarget)}  /  추가 필요 월매출 ${won(Math.max(0,gap.monthlyGap))}`,10);
+  text(g.pathKind==='compound'?`매월 ${pct(g.monthlyCompound??0,2)}씩 일정하게 성장한다고 가정한 경로이며 예상 매출이 아닙니다.`:'현재 매출이 없어 같은 금액씩 늘어난다고 가정한 경로이며 예상 매출이 아닙니다.',9,muted);
+  section('02  BUSINESS DNA · 우리 사업의 운영 방식');
+  const parts=(Object.keys(SURVEY_PARTS) as SurveyPart[]).map(part=>summarizePart(part,s.answers)).filter(x=>x!==null);
+  if(!parts.length)text('설문 응답이 없습니다.',10);
+  parts.forEach(part=>{text(SURVEY_PARTS[part.part].label,11);text(part.sentence,10,muted);y-=4;});
+  text('설문은 운영 방식에 대한 응답이며 점수나 우열을 뜻하지 않습니다.',9,muted);
+  section('03  PROFITABILITY · 현재 사업의 수익 구조');
+  text(`${scope}월평균 이익 ${won(p.profit)}`,19,p.profit<0?red:pos);
+  text(`월평균 매출 ${won(p.sales)}  /  ${p.partial?'확인된 ':''}월평균 총비용 ${won(p.knownCosts)}  /  ${scope}이익률 ${pc(p.profitRate)}`,10);
+  text(p.lines.map(l=>`${l.label} ${wn(l.value)}`).join('  /  '),10,muted);
+  if(p.contribution!==null)text(`공헌이익(광고비 차감 전) ${won(p.contribution)} · 매출의 ${pc(p.contributionRate)}`,10);
+  if(p.partial)text(`미확인 비용: ${p.unknownLabels.join(', ')}. 0원으로 계산하지 않았습니다.`,9,muted);
+  text('세금과 입력하지 않은 비용은 반영하지 않아 순이익이 아닙니다.',9,muted);
+  newPage('PLAYER / 성장 조건과 우선 점검 사항');
+  section('04  GROWTH & MARKET · 다음 성장에 필요한 조건');
+  text(gap.additionalUnits!==null&&gap.additionalUnits>0?`매월 약 ${count(ceilCount(gap.additionalUnits))}개 추가 판매 필요`:gap.requiredUnits!==null?`목표 월 판매량 약 ${count(ceilCount(gap.requiredUnits))}개`:'판매량 기준 미확인',15);
+  if(gap.requiredUnits!==null)text(`목표 월 판매량 약 ${count(ceilCount(gap.requiredUnits))}개 · 일평균 약 ${count(ceilCount(gap.dailyUnits??0))}개 (30일 기준)`,10);
+  text(`대표 키워드 ${s.market?.term||'미확인'} · 월 검색량 ${s.market?.status==='found'&&s.market.volume?`${s.market.volume}회 (네이버 검색광고 키워드 도구, 조회일 ${s.market.date})`:s.market?.status==='failed'?'조회 실패 · 미확인':'미확인'}`,10);
+  text('현재 판매 단가 유지 가정. 검색량은 검색 횟수이며 구매 고객 수나 시장 점유율이 아닙니다.',9,muted);
+  section('05  MARKETING PERFORMANCE · 현재 광고 수익성');
+  if(ad.status==='none')text('광고 미운영',11);
+  else if(ad.status==='skipped')text('광고 분석 미진행',11);
+  else{
+   text(ad.contribution===null?'광고 공헌이익 미확인':`광고비 차감 후 공헌이익 ${won(ad.contribution)}`,15,ad.contribution!==null&&ad.contribution<0?red:white);
+   text(`월평균 광고비 ${wn(ad.spend)}  /  광고 매출 ${wn(ad.revenue)}  /  ROAS ${ad.roas===null?'미확인':pct(ad.roas)}  /  손익분기 ROAS ${ad.breakEvenRoas===null?(ad.rateNonPositive?'계산 불가':'미확인'):pct(ad.breakEvenRoas)}`,10);
+   if(ad.rateBasis==='business-average')text(`광고 상품의 공헌이익률을 사업 평균(${pct(ad.rate??0)})과 같다고 가정한 추정입니다.`,9,muted);
+  }
+  section('06  PRIORITY ACTION · 다음 성장을 위한 핵심 점검 사항');
+  if(!s.results.priorities.length)text('현재 입력한 데이터에서는 손실, 자금 부족, 광고 손실처럼 먼저 점검할 문제가 확인되지 않았습니다.',11);
+  s.results.priorities.forEach((f,i)=>{text(`${i+1}. ${f.title}${f.kind==='unverified'?' · 추가 확인 필요':''}`,12,orange);text('근거: '+[...f.evidence,...f.answers].join(' / '),10);text('확인할 내용: '+f.check,10,muted);y-=6;});
+  y-=8;text(`계산 로직 버전 ${s.logic} · 설문 버전 ${s.surveyVersion}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
+  const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
+  return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
+ }
  if(r.starter){
   doc.setTitle(r.name+' · 상품 판매 종합 진단서');
   newPage('STARTER / PRODUCT SALES DIAGNOSTIC REPORT');
