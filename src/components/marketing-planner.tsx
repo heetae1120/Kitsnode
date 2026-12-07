@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
-import { useDraftPreviewStage } from '@/lib/draft-preview-stage';
+import { useDraftPreviewStage, isDraftPreviewMode } from '@/lib/draft-preview-stage';
 import {AD_KEYWORD_LABEL,AdvertisingToolNavigation} from './public-categories';
 import {DiagnosisHeader} from './diagnosis-header';
 import {ArrowRight,ArrowUpRight,Check,TriangleAlert} from 'lucide-react';
@@ -21,6 +21,8 @@ import {plannerLiveCosts} from '@/lib/planner-live-costs';
 import {useDiagnosisInputGuide} from './use-diagnosis-input-guide';
 import {PlayerStory} from './player-story/player-story';
 import {StarterField} from './starter-field/starter-field';
+import {ResumeChoice,ProgressSaveBar} from './diagnosis-progress';
+import {loadProgress,saveProgress,clearProgress,type SavedProgress} from '@/lib/diagnosis-progress';
 import '@/app/tools/marketing-planner.css';
 import '@/app/tools/diagnosis-studio.css';
 import '@/app/tools/selling-diagnosis.css';
@@ -40,6 +42,21 @@ const extras=[
 ] as const;
 type Draft={months:string;name:string;available:string;price:string;cost:string;quantity:string;feePercent:string;logistics:string;packaging:string;returnRate:string;returnHandling:string;creativeCost:string;certification:string};
 const empty:Draft={months:'',name:'',available:'',price:'',cost:'',quantity:'',feePercent:'',logistics:'',packaging:'',returnRate:'',returnHandling:'',creativeCost:'',certification:''};
+type StarterProgress={draft:Draft;step:number;market:string;exampleFields:string[];report:{name:string;months:number;input:MarketingPlanInput;examples:string[]}|null};
+const STARTER_STEPS=['판매 조건','추가 비용','진단 결과','판매 준비'];
+const starterHasProgress=(p:Pick<StarterProgress,'draft'|'step'|'market'>)=>p.step>1||p.market!==''||Object.values(p.draft).some(v=>v!=='');
+/** Restore only known fields of the right type from saved JSON. */
+function cleanStarterProgress(raw:StarterProgress):StarterProgress|null{
+ if(!raw||typeof raw!=='object')return null;
+ const draft={...empty};
+ for(const key of Object.keys(empty) as (keyof Draft)[]){const v=(raw.draft as Record<string,unknown>|undefined)?.[key];if(typeof v==='string')draft[key]=v.slice(0,100);}
+ const r=raw.report,input=r?.input as Record<string,unknown>|undefined;
+ const validInput=!!input&&typeof input==='object'&&(['price','cost','quantity','available','feePercent','logistics','packaging','returns','certification','fixed'] as const).every(k=>typeof input[k]==='number'&&Number.isFinite(input[k]));
+ const report=r&&validInput&&typeof r.name==='string'&&typeof r.months==='number'?{name:r.name.slice(0,100),months:r.months,input:r.input,examples:Array.isArray(r.examples)?r.examples.filter((x):x is string=>typeof x==='string'):[]}:null;
+ let step=Number.isInteger(raw.step)?Math.min(4,Math.max(1,raw.step)):1;
+ if(step>=3&&!report)step=2;
+ return {draft,step,market:typeof raw.market==='string'?raw.market.slice(0,40):'',exampleFields:Array.isArray(raw.exampleFields)?raw.exampleFields.filter((x):x is string=>typeof x==='string'):[],report};
+}
 const sampleInput:MarketingPlanInput={price:30000,cost:12000,quantity:100,available:3000000,feePercent:5,logistics:3000,packaging:1000,returns:0,certification:0,fixed:0};
 const previewReport={name:'미리보기 예시',months:3,input:sampleInput,result:marketingPlan(sampleInput),examples:[]};
 const money=(value:number)=>`${Math.round(value).toLocaleString('ko-KR')}원`;
@@ -60,12 +77,26 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const [draft,setDraft]=useState<Draft>(empty);
  const [step,setStep]=useState(1);
  const [market,setMarket]=useState('');
+ const [pending,setPending]=useState<SavedProgress<StarterProgress>|null>(null);
+ const [progressReady,setProgressReady]=useState(false);
+ const [savedAt,setSavedAt]=useState<string|null>(null);
+ const [saveFailed,setSaveFailed]=useState(false);
  const [transfer,setTransfer]=useState<{record:import('@/lib/diagnosis-document').DiagnosisDocument;resume:boolean}>();
  useEffect(()=>{
   if(initialMode!=='starter')return;
   try{
    const raw=sessionStorage.getItem('starter-transfer');
-   if(!raw)return;
+   if(!raw){
+    // No hand-off: offer an unfinished diagnosis saved in this browser.
+    if(!isDraftPreviewMode()){
+     const saved=loadProgress<StarterProgress>('starter');
+     const clean=saved&&cleanStarterProgress(saved.data);
+     if(saved&&clean&&starterHasProgress(clean))setPending({...saved,data:clean});else if(saved)clearProgress('starter');
+    }
+    setProgressReady(true);
+    return;
+   }
+   setProgressReady(true);
    sessionStorage.removeItem('starter-transfer');
    const item=JSON.parse(raw),r=item.record,data=r?.starter;
    if(!data||Date.now()-item.at>1800000)return;
@@ -98,6 +129,26 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  let live:ReturnType<typeof plannerLiveCosts>|null=null;
  if(basicReady){try{live=plannerLiveCosts({price:Number(draft.price),cost:Number(draft.cost),quantity:Number(draft.quantity),available:Number(draft.available),feePercent:Number(draft.feePercent),logistics:Number(draft.logistics),packaging:Number(draft.packaging),returnRate:Number(draft.returnRate),returnHandling:Number(draft.returnHandling),fixed:Number(draft.creativeCost)+Number(draft.certification)});}catch{}}
  const [exampleFields,setExampleFields]=useState<string[]>([]);
+ const progressOn=initialMode==='starter'&&!previewStage&&progressReady&&!pending&&!isDraftPreviewMode();
+ function saveStarterNow(){
+  const data:StarterProgress={draft,step,market,exampleFields,report:report?{name:report.name,months:report.months,input:report.input,examples:report.examples}:null};
+  if(!starterHasProgress(data))return;
+  const at=saveProgress('starter',data,{step:STARTER_STEPS[step-1]??'',name:(report?.name??draft.name).trim()});
+  if(at){setSavedAt(at);setSaveFailed(false);}else setSaveFailed(true);
+ }
+ const saveRef=useRef(saveStarterNow);saveRef.current=saveStarterNow;
+ useEffect(()=>{if(!progressOn)return;const t=setTimeout(()=>saveRef.current(),400);return ()=>clearTimeout(t);},[progressOn,draft,step,market,exampleFields,report]);
+ function resumeStarter(p:SavedProgress<StarterProgress>){
+  const d=p.data;
+  setDraft(d.draft);setMarket(d.market);setExampleFields(d.exampleFields);
+  if(d.report)setReport({...d.report,result:marketingPlan(d.report.input)});
+  setSavedAt(p.savedAt);setPending(null);setDirection(1);setStep(d.step);
+  requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
+ }
+ function restartStarter(){
+  clearProgress('starter');setPending(null);setSavedAt(null);setDraft(empty);setMarket('');setExampleFields([]);setReport(null);setStep(1);
+  requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
+ }
  function applyExamples(){
   const examples={...plannerExamples,creativeCost:'0',certification:'0'};
   const keys=(Object.keys(examples) as (keyof typeof examples)[]).filter(key=>draft[key]===''&&(key!=='returnHandling'||draft.returnRate===''||Number(draft.returnRate)>0));
@@ -249,6 +300,10 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
    </>}</AdDiagnosisCheck>
   </main>
  </div>;
+ if(pending&&initialMode==='starter'&&!previewStage)return <div className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-starter-flow="" data-diagnosis-stage="resume">
+  <DiagnosisHeader mode="starter" onChoose={()=>{window.location.assign((process.env.NEXT_PUBLIC_BASE_PATH||'')+'/tools/');}}/>
+  <main className="mp-main"><ResumeChoice className="mp-resume" title="STARTER" nameLabel="상품명" step={pending.step} name={pending.name} savedAt={pending.savedAt} onResume={()=>resumeStarter(pending)} onRestart={restartStarter}/></main>
+ </div>;
  if(selectedMode===null&&(!previewStage||previewStage==='choice'))return <div className="finance-dashboard mp-shell diagnosis-studio selling-diagnosis" data-preview-stage="choice" data-diagnosis-stage="choose" data-kn="">
   <DiagnosisHeader/>
   <main className="ds-choice" aria-labelledby="ds-choice-title">
@@ -292,6 +347,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   </div>
   <main className="mp-main">
    {step<=3&&<ol className="mp-steps" aria-label="분석 진행 단계">{['판매 조건','추가 비용','진단 결과'].map((label,index)=><li key={label} aria-current={step===index+1?'step':undefined} data-complete={step>index+1||undefined}><span className="mp-step-number" aria-hidden="true">{step>index+1?<Check size={24}/>:index+1}</span><b>{label}</b></li>)}</ol>}
+   {initialMode==='starter'&&!previewStage&&<ProgressSaveBar className="mp-savebar" savedAt={savedAt} failed={saveFailed} onSave={saveStarterNow}/>}
    <section ref={focus} tabIndex={-1} className={`mp-workspace ${step>=3?'mp-workspace-report':'mp-ipad'}`} aria-label={step>=3?'수익성 평가 보고서':'수익성 분석 입력'}>
     {step<3&&<span className="mp-ipad-camera" aria-hidden="true"/>}
     {step<3?<AnimatePresence mode="wait" initial={false} custom={direction}><motion.form key={step} custom={direction} initial="enter" animate="center" exit="leave" variants={{enter:(d:number)=>({x:reducedMotion?0:d*80,opacity:reducedMotion?1:0,filter:reducedMotion?'none':'blur(4px)'}),center:{x:0,opacity:1,filter:'blur(0px)'},leave:(d:number)=>({x:reducedMotion?0:-d*60,opacity:reducedMotion?1:0,filter:reducedMotion?'none':'blur(3px)',pointerEvents:'none' as const})}} transition={{duration:reducedMotion?0:0.17,ease:[0.22,1,0.36,1]}} onSubmit={submit} noValidate>

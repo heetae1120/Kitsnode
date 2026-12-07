@@ -1,0 +1,30 @@
+/* Resume / restart choice and the autosave bar, shared by STARTER and PLAYER. Colours follow the page's own text colour. */
+.dp-resume { --dp-line: color-mix(in srgb, currentColor 18%, transparent); --dp-sub: color-mix(in srgb, currentColor 66%, transparent); width: min(100% - 40px, 760px); margin: clamp(32px, 7vw, 88px) auto clamp(48px, 8vw, 96px); display: grid; gap: 28px; }
+.dp-resume .dp-eyebrow { margin: 0; font-family: Arial, sans-serif; font-size: 12px; font-weight: 700; letter-spacing: .14em; color: var(--dp-sub); }
+.dp-resume h1 { margin: 0; font-size: clamp(30px, 4.4vw, 52px); font-weight: 760; line-height: 1.18; letter-spacing: -.055em; word-break: keep-all; outline: none; }
+.dp-resume .dp-summary { margin: 0; display: grid; border-top: 2px solid currentColor; }
+.dp-resume .dp-summary > div { display: grid; grid-template-columns: 120px 1fr; gap: 16px; padding: 15px 0; border-bottom: 1px solid var(--dp-line); }
+.dp-resume .dp-summary dt { color: var(--dp-sub); font-size: 14px; }
+.dp-resume .dp-summary dd { margin: 0; font-size: 17px; font-weight: 650; word-break: break-all; }
+.dp-resume .dp-actions { display: grid; gap: 12px; }
+.dp-resume .dp-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 12px 22px; font-size: 16px; font-weight: 700; cursor: pointer; }
+.dp-resume .dp-confirm { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--dp-line); }
+.dp-resume .dp-confirm p { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.dp-resume .dp-confirm > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dp-resume .dp-danger { color: #b42332; }
+.dp-resume .dp-note { margin: 0; color: var(--dp-sub); font-size: 13px; line-height: 1.6; word-break: keep-all; }
+
+.dp-savebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; }
+.dp-savebar p { margin: 0; color: color-mix(in srgb, currentColor 66%, transparent); font-size: 13px; }
+.dp-savebar .dp-save { min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; cursor: pointer; }
+.dp-savebar .dp-save:disabled { opacity: .45; cursor: default; }
+.dp-savebar .dp-save:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+@media (max-width: 520px) {
+  .dp-resume .dp-summary > div { grid-template-columns: 92px 1fr; }
+  .dp-resume .dp-confirm > div { grid-template-columns: 1fr; }
+  .dp-savebar { justify-content: space-between; }
+}
+
+.pl-root .pl-savebar { margin: -4px 0 4px; }
+.mp-main > .mp-savebar { margin: 0 0 10px; }

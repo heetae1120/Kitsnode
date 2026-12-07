@@ -11,6 +11,9 @@ import {cleanObservations,emptyObservations,type MarketEvidence,type Observation
 import {emptyScale,type BusinessScale} from '@/lib/player/strategies';
 import {cleanPlan,planSuggestions,type ActionPlan} from '@/lib/player/plan';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
+import {isDraftPreviewMode} from '@/lib/draft-preview-stage';
+import {loadProgress,saveProgress,clearProgress,type SavedProgress} from '@/lib/diagnosis-progress';
+import {ResumeChoice,ProgressSaveBar} from '../diagnosis-progress';
 import {PlayerIntro} from './player-intro';
 import {SurveyIntro,SurveyFlow} from './player-survey';
 import {StyleResult} from './player-style';
@@ -65,10 +68,23 @@ function formsFrom(s:PlayerSnapshot,resume:boolean):Omit<Draft,'stage'|'surveyIn
  };
 }
 
+/** Rebuild a draft from saved JSON, keeping only known fields. A saved report reopens at the plan step. */
+function restoreDraft(saved:Draft):Draft{
+ const stage=saved.stage==='report'?'plan':STAGES.includes(saved.stage)?saved.stage:'intro';
+ return {stage,surveyIndex:Number.isInteger(saved.surveyIndex)?Math.max(0,Math.min(saved.surveyIndex,activeSurveyItems().length-1)):0,answers:cleanAnswers(saved.answers),surveyPeriod:saved.surveyPeriod==='since-start'?'since-start':'recent-3m',goal:mergeStrings(emptyGoal,saved.goal),scale:cleanScale(saved.scale),business:mergeStrings(emptyBusiness,saved.business),observations:cleanObservations(saved.observations),ad:mergeStrings(emptyAd,saved.ad),market:saved.market&&typeof saved.market==='object'?saved.market:null,plan:cleanPlan(saved.plan),rediagnosis:saved.rediagnosis===true};
+}
+const STAGE_LABEL:Record<Stage,string>={intro:'인트로','survey-intro':'운영 스타일 설문 안내',survey:'운영 스타일 설문',style:'운영 스타일 결과',goal:'성장 목표',business:'사업 현황',profit:'수익성 분석',growth:'성장 격차 분석',market:'검색 수요',ads:'광고 효율',plan:'90일 실행 계획',report:'종합 진단서'};
+const stageLabel=(d:Draft)=>d.stage==='survey'?`운영 스타일 설문 ${d.surveyIndex+1} / ${activeSurveyItems().length}`:STAGE_LABEL[d.stage];
+const hasProgress=(d:Draft)=>d.stage!=='intro'||Object.keys(d.answers).length>0||d.goal.business!=='';
+
 export function PlayerApp({film}:{film:boolean}){
  const router=useRouter();
  const [d,setD]=useState<Draft>(initial);
  const [restored,setRestored]=useState(false);
+ /** Saved progress waiting for the visitor's choice; nothing is autosaved until they choose. */
+ const [pending,setPending]=useState<SavedProgress<Draft>|null>(null);
+ const [savedAt,setSavedAt]=useState<string|null>(null);
+ const [saveFailed,setSaveFailed]=useState(false);
  const [errors,setErrors]=useState<{goal:boolean;business:boolean}>({goal:false,business:false});
  /** The report document: fixed id and date while its inputs stay the same. */
  const [doc,setDoc]=useState<DiagnosisDocument|null>(null);
@@ -84,12 +100,16 @@ export function PlayerApp({film}:{film:boolean}){
    if(handoff.resume)setDoc(handoff.record);
    else setPrevious({snapshot:s,createdAt:handoff.record.createdAt});
   }else{
-   try{const raw=sessionStorage.getItem(DRAFT_KEY);if(raw){const saved=JSON.parse(raw) as Draft;if(saved&&typeof saved==='object'){const stage=saved.stage==='report'?'plan':STAGES.includes(saved.stage)?saved.stage:'intro';setD({stage,surveyIndex:Number.isInteger(saved.surveyIndex)?Math.max(0,Math.min(saved.surveyIndex,activeSurveyItems().length-1)):0,answers:cleanAnswers(saved.answers),surveyPeriod:saved.surveyPeriod==='since-start'?'since-start':'recent-3m',goal:mergeStrings(emptyGoal,saved.goal),scale:cleanScale(saved.scale),business:mergeStrings(emptyBusiness,saved.business),observations:cleanObservations(saved.observations),ad:mergeStrings(emptyAd,saved.ad),market:saved.market&&typeof saved.market==='object'?saved.market:null,plan:cleanPlan(saved.plan),rediagnosis:saved.rediagnosis===true});}}}catch{/* storage unavailable */}
+   // An unfinished diagnosis saved in this browser: ask whether to continue or start over.
+   let saved=isDraftPreviewMode()?null:loadProgress<Draft>('player');
+   try{const raw=sessionStorage.getItem(DRAFT_KEY);if(raw){sessionStorage.removeItem(DRAFT_KEY);if(!saved){const legacy=JSON.parse(raw) as Draft;if(legacy&&typeof legacy==='object'){const draft=restoreDraft(legacy);if(hasProgress(draft))saved={version:1,tool:'player',savedAt:new Date().toISOString(),step:stageLabel(draft),name:draft.goal.business,data:legacy};}}}}catch{/* storage unavailable */}
+   if(saved){try{const draft=restoreDraft(saved.data);if(hasProgress(draft))setPending({...saved,data:draft});else clearProgress('player');}catch{clearProgress('player');}}
   }
   setRestored(true);
  },[]);
- // Keep the draft in this tab only (sessionStorage), so a refresh or login round trip keeps progress.
- useEffect(()=>{if(restored)try{sessionStorage.setItem(DRAFT_KEY,JSON.stringify(d));}catch{/* ignore */}},[d,restored]);
+ // Autosave to this browser shortly after each change, so the visitor can leave and continue later.
+ const saveNow=useCallback((draft:Draft)=>{if(!hasProgress(draft))return;const at=saveProgress('player',draft,{step:stageLabel(draft),name:draft.goal.business.trim()});if(at){setSavedAt(at);setSaveFailed(false);}else setSaveFailed(true);},[]);
+ useEffect(()=>{if(!restored||pending||isDraftPreviewMode())return;const t=setTimeout(()=>saveNow(d),400);return ()=>clearTimeout(t);},[d,restored,pending,saveNow]);
 
  const goal=useMemo(()=>growthTarget(goalInput(d.goal)),[d.goal]);
  const profit=useMemo(()=>profitability(businessInput(d.business)),[d.business]);
@@ -131,9 +151,13 @@ export function PlayerApp({film}:{film:boolean}){
 
  return <div ref={root} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis pl-root" data-player-flow="" data-stage={stage}>
   <DiagnosisHeader mode="player" onChoose={()=>router.push('/tools/')}/>
-  {stage==='intro'?<PlayerIntro film={film} onStart={()=>go('survey-intro')}/>:
+  {pending?<main className="mp-main pl-main"><ResumeChoice className="pl-resume" title="PLAYER" nameLabel="사업명" step={pending.step} name={pending.name} savedAt={pending.savedAt}
+    onResume={()=>{const draft=pending.data;setPending(null);setSavedAt(pending.savedAt);go(draft.stage);setD(draft);}}
+    onRestart={()=>{clearProgress('player');setPending(null);setSavedAt(null);setD(initial);setDoc(null);setPrevious(null);window.scrollTo({top:0,behavior:'instant'});}}/></main>:
+  stage==='intro'?<PlayerIntro film={film} onStart={()=>go('survey-intro')}/>:
   <main className="mp-main pl-main">
    <PlayerSteps current={step}/>
+   {stage!=='report'&&<ProgressSaveBar className="pl-savebar" savedAt={savedAt} failed={saveFailed} onSave={()=>saveNow(d)}/>}
    {stage==='survey-intro'&&<SurveyIntro period={d.surveyPeriod} onPeriod={surveyPeriod=>patch({surveyPeriod})} rediagnosis={d.rediagnosis} onStart={()=>go('survey')} onBack={()=>go('intro')}/>}
    {stage==='survey'&&<SurveyFlow answers={d.answers} index={d.surveyIndex} onIndex={i=>patch({surveyIndex:i})} onAnswer={(id,a)=>setD(x=>({...x,answers:{...x.answers,[id]:a}}))} onDone={()=>go('style')} onExit={()=>go('survey-intro')}/>}
    {stage==='style'&&<StyleResult style={style} onNext={()=>go('goal')} onBack={()=>{patch({surveyIndex:items.length-1});go('survey');}}/>}
