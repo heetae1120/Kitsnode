@@ -3,10 +3,18 @@
 `/tools/player/` 인트로(`src/components/player/player-intro.tsx`)의 필름 자리에 들어갈 영상 메모입니다.
 
 **현재 상태 (2026-12-07)**
-- 이 작업 환경의 Higgsfield 커넥터는 **읽기 전용**입니다. 모델 목록과 크레딧(plus 플랜, 318.5)은 조회되지만 생성·업로드는 할 수 없습니다.
-- 그래서 **PLAYER 영상은 생성하지 않았습니다.**
-- 영상이 없는 동안에는 기존 실사 사진 `public/about-gallery/product-packaging.webp`를 임시 비주얼로 씁니다.
-- 생성하려면 전체 Higgsfield 커넥터가 필요합니다: https://higgsfield.ai/mcp?tab=claude
+- 전체 Higgsfield 커넥터로 **생성해 적용했습니다.**
+  - 모델: Seedance 2.5 (`auto` 기본 모델), 720p, 16:9, 8초, 오디오 없음. 56크레딧이 들었고 28크레딧이 캐시백으로 돌아왔습니다.
+  - 작업 ID: `0b9a72ed-63b4-480f-99be-b7e54a450916`
+  - 원본(1280×720, 약 1.6MB)을 H.264·무음·faststart로 다시 인코딩해 `public/player-media/player.mp4`(약 650KB)로 넣고, 첫 프레임으로 `player.webp` 포스터를 만들었습니다.
+- 장면: 리넨 테이블 위 도자기 컵 하나 → 두 손이 크라프트 상자를 준비 → 화면이 넓어지며 쌓인 배송 포장과 선반의 여러 색 컵 라인업이 드러납니다.
+  - 프레임을 확인한 결과 텍스트·숫자·로고·얼굴은 보이지 않습니다.
+  - 컵이 상자 안에 실제로 들어가는 장면은 없습니다.
+- 사용한 프롬프트:
+
+```text
+Natural-light live-action product film, ivory and warm neutral tones, soft daylight from a window, shallow depth of field, slow steady camera dolly. One continuous shot centered in frame: a single plain unbranded ceramic product sits on an ivory linen table; the camera slowly pulls back to reveal it being placed into a simple kraft paper box, then a neat lineup of several matching products in soft neutral colours on a wooden shelf, then wrapped parcels stacked and ready for shipping, ending on a calm minimal shop display shelf with the products arranged. Hands only, no faces. No text, no letters, no numbers, no logos, no labels, no charts, no money. Realistic, quiet, premium, editorial, seamless loop feeling.
+```
 
 ## 교체 방법
 1. 영상 두 파일을 넣습니다.
@@ -23,6 +31,6 @@
 - **구도**: 필름은 왼쪽 칸(데스크톱)과 카피 아래(모바일, 16:9)에 놓입니다. 피사체는 중앙에 둡니다.
 
 ## 확인 항목
-- [ ] 실제로 생성한 파일만 `public/player-media/`에 둡니다.
-- [ ] 1440px과 390px 화면에서 인트로 CTA가 영상보다 먼저 보이고 눌리는지 확인합니다.
-- [ ] 영상 대체 텍스트(`aria-label`)가 실제 장면과 맞는지 확인합니다.
+- [x] 실제로 생성한 파일만 `public/player-media/`에 둡니다.
+- [x] 1440px과 390px 화면에서 인트로 CTA가 보이고 눌리는지 확인했습니다. 동작 감소 설정에서는 영상 소스 없이 포스터만 보입니다.
+- [x] 영상 대체 텍스트(`aria-label`)가 실제 장면과 맞는지 확인합니다.

@@ -23,7 +23,7 @@ export function PlayerIntro({film,onStart}:{film:boolean;onStart:()=>void}){
     <p className="si-description">지금의 사업을 돌아보고,<br/>다음 성장에 필요한 조건을 확인합니다.<br/>운영 방식부터 매출, 수익성, 광고 효율까지.<br/>당신의 사업을 숫자로 진단합니다.</p>
    </div>
    {film
-    ?<video className="si-film" autoPlay muted loop playsInline preload="metadata" poster={base+'/player-media/player.webp'} aria-label="상품이 사업과 브랜드로 확장되는 과정을 담은 브랜드 필름"><source src={base+'/player-media/player.mp4'} type="video/mp4" media="(prefers-reduced-motion: no-preference)"/></video>
+    ?<video className="si-film" autoPlay muted loop playsInline preload="metadata" poster={base+'/player-media/player.webp'} aria-label="리넨 테이블 위 도자기 컵 하나 옆에서 두 손이 크라프트 상자를 준비하고, 화면이 넓어지며 쌓인 배송 포장과 선반에 진열된 여러 색의 컵 라인업이 드러나는 영상"><source src={base+'/player-media/player.mp4'} type="video/mp4" media="(prefers-reduced-motion: no-preference)"/></video>
     :<img className="si-film pl-still" src={base+'/about-gallery/product-packaging.webp'} alt="여러 상품과 패키지, 사용 설명서가 정돈된 제품 라인업" width={1920} height={860} decoding="async"/>}
    <div className="pl-intro-actions">
     <button type="button" className="si-start" onClick={onStart}>내 사업 진단하기 <span aria-hidden="true">→</span></button>
