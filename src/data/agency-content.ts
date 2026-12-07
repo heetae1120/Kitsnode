@@ -4,21 +4,19 @@
  */
 
 /**
- * The hero is three scenes, one per wheel gesture: midnight, dawn and morning. `at` is the
- * scene's place on the hero's clock, which runs from 00:00 (0) to 08:00 (2) in four-hour
- * steps; the moon at midnight turns into the sun of the morning along the way.
+ * The hero is three scenes, one per wheel gesture: 20:00, 02:00 and 09:00, from the last
+ * light of the evening through the deepest hour of the night into the morning. Each scene
+ * is one sentence and the staged time it belongs to; the light behind it is art direction
+ * only (see agency.css), and the words always lead.
  */
 export const heroMessages = [
-  {id:'discover',at:0,lines:['고객이 당신의 상품을','발견하는 시간은','정해져 있지 않습니다.']},
-  {id:'decide',at:1,lines:['당신이 잠든 순간에도,','고객은 검색하고 비교하며','구매를 결정합니다.']},
-  {id:'follow',at:2,lines:['시장은 24시간 움직입니다.','우리의 분석도','그 흐름을 따라갑니다.']},
+  {id:'dusk',time:'20:00',moment:'해질녘',lines:['하루가 저물어도,','고객의 탐색은','끝나지 않습니다.']},
+  {id:'night',time:'02:00',moment:'깊은 새벽',lines:['당신이 잠든 사이에도,','누군가는 당신의 상품을','찾고 있습니다.']},
+  {id:'morning',time:'09:00',moment:'아침',lines:['고객이 당신의 브랜드를','발견하는 시간은','24시간 계속됩니다.']},
 ] as const;
 
 /** The whole hero sentence, for the page's one heading. */
-export const heroHeading = '고객이 당신의 상품을 발견하는 시간은 정해져 있지 않습니다. 당신이 잠든 순간에도, 고객은 검색하고 비교하며 구매를 결정합니다. 시장은 24시간 움직입니다. 우리의 분석도 그 흐름을 따라갑니다.';
-
-/** Names of the moments the clock shows, one per scene: read to screen readers only. */
-export const heroMoments = ['자정','새벽','아침'] as const;
+export const heroHeading = heroMessages.map(item=>item.lines.join(' ')).join(' ');
 
 /**
  * What we look at in a client's product, in three steps, right after the hero's hours:

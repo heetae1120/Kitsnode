@@ -1,25 +1,17 @@
-/* Home: a pinned stage that moves from night to morning as the page scrolls. One large
-   body travels clockwise behind the copy and turns from moon to sun. Colours and
-   geometry arrive from use-agency-motion as --kn-hero-* on .kn-home; the values below
-   are the night defaults used before scripts run. */
+/* Home: a pinned hero of three hours, 20:00, 02:00 and 09:00. It shows no objects at all:
+   only light reaching into a dark room and the sentence it falls on. The words lead; the
+   light is staging. Five layers, back to front:
+     1. the black room (.kn-hero-stage)
+     2. each hour's ambient light (.kn-light-plate: a Higgsfield plate over a CSS fallback)
+     3. the directional key light that reaches the type (.kn-light-key)
+     4. white HTML type (.kn-hero-title)
+     5. a faint catch of that light on the letters' lit side (background-clip on each line)
+   Scene state comes from data-scene / data-pos set by use-agency-motion. */
 .kn-home{
-  --kn-hero-bg:#181c2d;
-  --kn-hero-bg2:#313a56;
-  --kn-hero-ink:#f5f1e8;
-  --kn-hero-sub:#b8bed4;
-  --kn-hero-line:#3a415e;
-  --kn-hero-glow:rgb(170 181 208 / .14);
-  --kn-hero-core:#c4cce0;
-  --kn-hero-edge:#929ebe;
-  --kn-hero-earth:#21273d;
-  --kn-hero-halo:rgb(170 181 208 / 0);
-  --kn-hero-rim:rgb(170 181 208 / .22);
-  --kn-hero-shade-opacity:1;
-  --kn-hero-shade-x:-113px;
-  --kn-hero-shade-y:41px;
-  --kn-hero-gx:6vw;
-  --kn-hero-gy:79vh;
-  --kn-hero-size:82vw;
+  --kn-hero-bg:#08090d;
+  --kn-hero-ink:#fff;
+  --kn-hero-sub:#a9adb8;
+  --kn-hero-line:#24272f;
   --kn-gutter:clamp(20px,4.6vw,76px);
   --kn-masthead:76px;
   background:var(--kn-hero-bg);
@@ -59,82 +51,113 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 .kn-masthead .as-header-signup{font-weight:500;opacity:.75}
 .kn-masthead [role=alert]{font-size:13px}
 
+
 /* Hero */
+/* The key light travels between hours as one light, so its position, spread, colour and
+   strength are animatable custom properties. */
+@property --kn-key-x{syntax:'<percentage>';inherits:true;initial-value:100%}
+@property --kn-key-y{syntax:'<percentage>';inherits:true;initial-value:80%}
+@property --kn-key-r{syntax:'<length-percentage>';inherits:true;initial-value:60%}
+@property --kn-key-tint{syntax:'<color>';inherits:true;initial-value:rgb(255 150 90)}
+@property --kn-key-power{syntax:'<number>';inherits:true;initial-value:.5}
+@property --kn-shade{syntax:'<number>';inherits:true;initial-value:.5}
+@property --kn-scrim{syntax:'<number>';inherits:true;initial-value:0}
+
 .kn-home-main{display:block;margin:0;padding:0;max-width:none;outline:none}
-.kn-hero{position:relative;height:420svh;margin:0}
-.kn-hero-stage{position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;background:linear-gradient(180deg,var(--kn-hero-bg) 30%,var(--kn-hero-bg2) 100%)}
-.kn-hero-sky,.kn-hero-sky i{position:absolute;inset:0;pointer-events:none}
-/* The body's light reaches the whole room, not just the area around it. */
-.kn-hero-glow{background:radial-gradient(130vmax 130vmax at var(--kn-hero-gx) var(--kn-hero-gy),var(--kn-hero-glow),transparent 62%)}
-
-/* The body: one disc, a shadow disc that slides off it, a halo and a rim. */
-.kn-daylight{
-  position:absolute;left:0;top:0;z-index:0;width:var(--kn-hero-size);height:var(--kn-hero-size);overflow:visible;pointer-events:none;
-  transform:translate(calc(var(--kn-hero-gx) - var(--kn-hero-size) / 2),calc(var(--kn-hero-gy) - var(--kn-hero-size) / 2));
+.kn-hero{position:relative;height:300svh;margin:0}
+.kn-hero-stage{
+  position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;background:var(--kn-hero-bg);
+  transition:--kn-key-x .95s var(--kn-light-ease),--kn-key-y .95s var(--kn-light-ease),--kn-key-r .95s var(--kn-light-ease),--kn-key-tint .8s ease,--kn-key-power .8s ease,--kn-shade .9s ease,--kn-scrim .9s ease;
+  --kn-light-ease:cubic-bezier(.45,0,.2,1);
 }
-.kn-daylight-stop-core{stop-color:var(--kn-hero-core)}
-.kn-daylight-stop-edge{stop-color:var(--kn-hero-edge)}
-.kn-daylight-halo-clear{stop-color:var(--kn-hero-halo);stop-opacity:0}
-.kn-daylight-halo-peak{stop-color:var(--kn-hero-halo)}
-.kn-daylight-halo{fill:url(#kn-daylight-halo)}
-.kn-daylight-earth{fill:var(--kn-hero-earth)}
-.kn-daylight-body{fill:url(#kn-daylight-body)}
-.kn-daylight-shade{fill:var(--kn-hero-earth);opacity:var(--kn-hero-shade-opacity);transform:translate(var(--kn-hero-shade-x),var(--kn-hero-shade-y))}
-.kn-daylight-rim{fill:none;stroke:var(--kn-hero-rim);stroke-width:3}
+/* 20:00 — the last sunset, low from the right; cobalt dark on the other side. */
+.kn-hero-stage[data-scene="0"]{--kn-key-x:104%;--kn-key-y:86%;--kn-key-r:62%;--kn-key-tint:rgb(211 75 25);--kn-key-power:.42;--kn-shade:.55;--kn-scrim:.12}
+/* 02:00 — a narrow, cold moonlight from the upper left; the darkest hour. */
+.kn-hero-stage[data-scene="1"]{--kn-key-x:-2%;--kn-key-y:-6%;--kn-key-r:48%;--kn-key-tint:rgb(150 180 230);--kn-key-power:.26;--kn-shade:.35;--kn-scrim:0}
+/* 09:00 — broad, clean morning light from the upper left, reaching the whole sentence. */
+.kn-hero-stage[data-scene="2"]{--kn-key-x:4%;--kn-key-y:-4%;--kn-key-r:92%;--kn-key-tint:rgb(246 236 214);--kn-key-power:.3;--kn-shade:.62;--kn-scrim:.5;--kn-clock-alpha:1}
 
-/* Night and dawn: a few small warm points, behind the sphere so it passes in front of them. */
-.kn-hero-stars{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:var(--kn-hero-stars,0)}
-/* Each point is a soft round falloff: a small bright core fading into warm air. */
-.kn-hero-stars i{
-  --star-box:calc(var(--star-size) * 4.5);
-  position:absolute;width:var(--star-box);height:var(--star-box);margin:calc(var(--star-box) / -2) 0 0 calc(var(--star-box) / -2);border-radius:50%;
-  background:radial-gradient(circle,var(--star-color) 0,var(--star-color) 9%,color-mix(in srgb,var(--star-color) 55%,transparent) 20%,color-mix(in srgb,var(--star-color) 12%,transparent) 42%,transparent 70%);
-  opacity:var(--star-glow);
+.kn-light,.kn-light-plate,.kn-light-key,.kn-light-shade,.kn-light-scrim{position:absolute;inset:0;pointer-events:none}
+.kn-light{z-index:0}
+.kn-light-plate{opacity:0;transition:opacity .55s ease}
+.kn-light-plate[data-pos=active]{opacity:1;transition:opacity .95s ease .08s}
+/* The same camera for every hour; only the light inside the frame breathes, very slowly. */
+.kn-light-img{position:absolute;inset:0;background:var(--kn-plate) var(--kn-plate-pos,50% 50%)/cover no-repeat;transform:scale(1.04);transform-origin:var(--kn-plate-origin,50% 50%);animation:kn-light-breathe 14s ease-in-out infinite alternate}
+@keyframes kn-light-breathe{from{transform:scale(1.04);filter:brightness(.97)}to{transform:scale(1.075) translate3d(-.6%,.4%,0);filter:brightness(1.05)}}
+/* CSS renderings of each plate's light: the room still has its hour if an image fails. */
+.kn-light-plate[data-at="0"]{--kn-plate-origin:100% 80%;background:
+  radial-gradient(60% 75% at 104% 92%,rgb(255 160 100 / .9),rgb(211 75 25 / .75) 22%,rgb(120 30 20 / .35) 45%,transparent 62%),
+  radial-gradient(90% 110% at 78% 20%,rgb(23 60 155 / .95),rgb(16 38 92 / .6) 45%,transparent 80%),
+  linear-gradient(90deg,#06070b 0%,#08090d 30%,#0b1636 100%)}
+.kn-light-plate[data-at="0"]{--kn-plate-pos:100% 70%}
+.kn-light-plate[data-at="1"]{--kn-plate-origin:0% 0%;background:
+  linear-gradient(152deg,rgb(212 229 255 / .32) 0%,rgb(41 70 129 / .38) 16%,rgb(16 29 61 / .4) 34%,transparent 55%),
+  #05060b}
+.kn-light-plate[data-at="1"]{--kn-plate-pos:0% 0%}
+.kn-light-plate[data-at="2"]{--kn-plate-origin:0% 0%;background:
+  radial-gradient(120% 120% at 0% 0%,rgb(246 242 233 / .75),rgb(215 198 162 / .45) 14%,rgb(181 207 225 / .38) 34%,rgb(60 78 92 / .3) 60%,transparent 85%),
+  #0a0a09}
+/* The morning's brightest point sits just past the frame's corner: the light arrives
+   from outside, and the time and the first line stay on readable ground. */
+.kn-light-plate[data-at="2"]{--kn-plate-pos:0% 0%}
+.kn-light-plate[data-at="2"] .kn-light-img{--kn-plate-origin:100% 100%;animation-name:kn-light-breathe-wide}
+@keyframes kn-light-breathe-wide{from{transform:scale(1.34);filter:brightness(.94)}to{transform:scale(1.38) translate3d(-.5%,.3%,0);filter:brightness(1)}}
+/* The key light: where the hour's light actually reaches into the room and onto the type. */
+.kn-light-key{
+  background:radial-gradient(var(--kn-key-r) calc(var(--kn-key-r) * 1.15) at var(--kn-key-x) var(--kn-key-y),var(--kn-key-tint),transparent 70%);
+  mix-blend-mode:screen;opacity:var(--kn-key-power);
 }
-.kn-hero-stars i[data-tone=gold]{--star-color:#f3c46f}
-.kn-hero-stars i[data-tone=amber]{--star-color:#e7b85a}
-.kn-hero-stars i[data-tone=pale]{--star-color:#ffd76a}
-/* A slow breath of brightness, never a blink. */
-.kn-hero-stars i[data-twinkle]{animation:kn-star-breathe var(--star-period) ease-in-out var(--star-delay) infinite alternate}
-@keyframes kn-star-breathe{from{opacity:var(--star-glow)}to{opacity:calc(var(--star-glow) * .4)}}
-
-/* The lit sphere (WebGL). When it is running the SVG body above steps aside. */
-.kn-sphere{position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none;display:block}
-.kn-home[data-sphere] :is(.kn-daylight,.kn-hero-glow){display:none}
+/* A soft falloff away from the light, so the room stays dark at its far side and behind
+   the lower lines of copy: depth, and a steady ground for white type. */
+.kn-light-shade{
+  background:radial-gradient(130% 120% at calc(100% - var(--kn-key-x)) calc(100% - var(--kn-key-y)),rgb(3 4 8 / .85),transparent 62%);
+  opacity:var(--kn-shade);
+}
+/* A quiet pool of shadow where the sentence sits, deepest in the brightest hour. */
+.kn-light-scrim{position:absolute;inset:0;pointer-events:none;background:radial-gradient(70% 55% at 28% 54%,rgb(4 5 9 / .9),transparent 75%),radial-gradient(300px 170px at calc(var(--kn-gutter) + 30px) calc(var(--kn-masthead) + 64px),rgb(4 5 9 / .95),rgb(4 5 9 / .5) 45%,transparent 80%);opacity:var(--kn-scrim)}
 /* A fine film grain over the whole room: felt up close, invisible at reading distance. */
 .kn-hero-grain{
-  position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.32;mix-blend-mode:soft-light;
+  position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.3;mix-blend-mode:soft-light;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.6 -.3'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 
-.kn-hero-copy{position:absolute;z-index:1;left:var(--kn-gutter);right:var(--kn-gutter);bottom:calc(104px + 6vh);top:calc(var(--kn-masthead) + 24px)}
-.kn-hero-scene{position:absolute;left:0;bottom:0;width:min(820px,58vw);pointer-events:none}
-.kn-hero-scene[data-side=end]{left:auto;right:0;width:min(760px,52vw)}
+/* The staged time: small, top left, far quieter than the sentence. */
+.kn-clock{position:absolute;z-index:1;left:var(--kn-gutter);top:calc(var(--kn-masthead) + clamp(28px,5.5vh,64px));display:grid;margin:0;pointer-events:none;overflow:hidden;
+  font-size:clamp(15px,1.15vw,19px);font-weight:600;line-height:1.2;letter-spacing:.06em;color:rgb(255 255 255 / var(--kn-clock-alpha,.74));font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.kn-clock::after{content:"";display:block;width:28px;height:1px;margin-top:12px;background:rgb(255 255 255 / .38)}
+.kn-clock-time{grid-area:1/1;transform:translateY(105%);opacity:0;transition:transform .25s cubic-bezier(.55,0,.75,.2),opacity .2s ease}
+.kn-clock-time[data-pos=before]{transform:translateY(-105%)}
+.kn-clock-time[data-pos=active]{transform:none;opacity:1;transition:transform .42s cubic-bezier(.2,.75,.12,1) .12s,opacity .3s ease .12s}
+
+/* The sentence: one left edge and one vertical position for every hour. */
+.kn-hero-copy{position:absolute;z-index:1;left:var(--kn-gutter);right:var(--kn-gutter);top:50%;display:grid;transform:translateY(-46%)}
+.kn-hero-scene{grid-area:1/1;max-width:min(1240px,100%);pointer-events:none}
 .kn-hero-scene[data-active=true]{pointer-events:auto}
-.kn-hero-title{margin:0;font-size:clamp(38px,5.1vw,86px);font-weight:720;line-height:1.12;letter-spacing:-.055em;color:var(--kn-hero-ink);text-wrap:balance}
-.kn-hero-mask{display:block;overflow:hidden;padding-bottom:.08em;margin-bottom:-.08em}
-/* Leaving copy clears quickly; arriving copy waits for it, so two scenes never cross. */
-.kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform .42s cubic-bezier(.55,0,.75,.2)}
+.kn-hero-title{margin:0;font-size:clamp(40px,6.9vw,118px);font-weight:780;line-height:1.13;letter-spacing:-.055em;color:var(--kn-hero-ink)}
+.kn-hero-mask{display:block;overflow:hidden;padding-bottom:.1em;margin-bottom:-.1em}
+/* Leaving copy clears quickly; arriving copy rises out of its mask right behind it, so the
+   whole change reads in about 550ms and two sentences never cross. */
+.kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform .2s cubic-bezier(.55,0,.75,.2)}
 .kn-hero-scene[data-pos=before] .kn-hero-line{transform:translateY(-105%)}
-.kn-hero-scene[data-pos=active] .kn-hero-line{transform:none;transition:transform .9s cubic-bezier(.2,.75,.12,1);transition-delay:calc(300ms + var(--line) * 70ms)}
-.kn-hero-note{margin:clamp(22px,3.4vh,36px) 0 0 .15em;max-width:34ch;font-size:clamp(17px,1.35vw,21px);line-height:1.55;font-weight:500;letter-spacing:-.015em;color:var(--kn-hero-sub);opacity:0;transition:opacity .25s ease}
-.kn-hero-scene[data-active=true] .kn-hero-note{opacity:1;transition:opacity .5s ease .55s}
-
-.kn-hero-cta{
-  display:inline-flex;align-items:center;gap:10px;margin:clamp(24px,4vh,40px) 0 0 .15em;min-height:56px;padding:0 26px 0 28px;border-radius:999px;
-  background:var(--kn-hero-ink);color:var(--kn-hero-bg);font-size:17px;font-weight:650;letter-spacing:-.01em;text-decoration:none;
-  opacity:0;transform:translateY(12px);transition:opacity .25s ease,transform .3s ease,background-color .25s;
+.kn-hero-scene[data-pos=active] .kn-hero-line{transform:none;transition:transform .4s cubic-bezier(.2,.75,.12,1);transition-delay:calc(170ms + var(--line) * 50ms)}
+/* Layer 5: the letters stay white; only their lit side takes a trace of the hour's light. */
+@supports (background-clip:text) or (-webkit-background-clip:text){
+  .kn-hero-line{color:transparent;-webkit-background-clip:text;background-clip:text;background-image:linear-gradient(var(--kn-catch-angle),#fff var(--kn-catch-from),var(--kn-catch) 100%)}
+  .kn-hero-scene[data-at="0"]{--kn-catch-angle:100deg;--kn-catch-from:72%;--kn-catch:#ffeadb}
+  .kn-hero-scene[data-at="1"]{--kn-catch-angle:290deg;--kn-catch-from:78%;--kn-catch:#e8f0ff}
+  .kn-hero-scene[data-at="2"]{--kn-catch-angle:300deg;--kn-catch-from:74%;--kn-catch:#fdf7ec}
 }
-.kn-hero-scene[data-active=true] .kn-hero-cta{opacity:1;transform:none;transition:opacity .5s ease .6s,transform .6s cubic-bezier(.2,.75,.12,1) .6s,background-color .25s}
-.kn-hero-cta svg{transition:transform .3s cubic-bezier(.2,.75,.12,1)}
-.kn-hero-cta:hover svg{transform:translate(3px,-3px)}
-.kn-home .kn-hero-cta:focus-visible{outline-offset:5px;border-radius:999px}
+/* The last line of the last hour is the conclusion of all three. */
+.kn-hero-scene[data-at="2"] .kn-hero-mask:last-child .kn-hero-line{--kn-catch-from:100%}
 
-.kn-hero-time{position:absolute;z-index:1;right:var(--kn-gutter);bottom:clamp(24px,4.4vh,44px);display:flex}
-.kn-hero-controls{display:flex;gap:8px}
-.kn-hero-controls button{display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid color-mix(in srgb,var(--kn-hero-ink) 35%,transparent);background:color-mix(in srgb,var(--kn-hero-bg) 60%,transparent);color:var(--kn-hero-ink);cursor:pointer;transition:background-color .25s,border-color .25s}
-.kn-hero-controls button:hover{border-color:var(--kn-hero-ink)}
-.kn-hero-controls button[aria-disabled=true]{opacity:.35;cursor:default}
+/* Progress: three marks, bottom left on the same edge as the copy. */
+.kn-hero-progress{position:absolute;z-index:1;left:var(--kn-gutter);bottom:clamp(26px,5vh,52px)}
+.kn-hero-progress ol{display:flex;gap:6px;margin:0;padding:0;list-style:none}
+.kn-hero-progress button{display:grid;align-items:center;width:44px;height:32px;padding:0;border:0;background:none;cursor:pointer}
+.kn-hero-progress button i{display:block;width:100%;height:2px;background:rgb(255 255 255 / .26);transform-origin:left;transition:background-color .4s ease}
+.kn-hero-progress button[aria-current=step] i{background:#fff}
+.kn-hero-progress button:hover i{background:rgb(255 255 255 / .6)}
+.kn-hero-progress button[aria-current=step]:hover i{background:#fff}
 
 @media (max-width:760px){
   .kn-home{--kn-masthead:64px}
@@ -144,21 +167,21 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   .kn-masthead .public-categories a{font-size:14px}
   .kn-masthead .as-header-login{min-height:36px;padding:0 12px;font-size:13px}
   .kn-masthead .as-header-signup{display:none}
-  .kn-hero-copy{bottom:calc(84px + 3vh)}
-  .kn-hero-scene,.kn-hero-scene[data-side=end]{left:0;right:auto;width:100%}
-  .kn-hero-title{font-size:clamp(29px,8.4vw,44px);line-height:1.18;letter-spacing:-.05em}
-  .kn-hero-note{font-size:16px}
-  .kn-hero-controls button{width:40px;height:40px}
-}
-@media (max-width:760px){
-  /* Phones keep the upper sky only, above the copy, and fewer points. */
-  .kn-hero-stars i:is(:nth-child(2),:nth-child(5),:nth-child(10),:nth-child(11),:nth-child(12)){display:none}
+  .kn-clock{top:calc(var(--kn-masthead) + 24px);font-size:14px}
+  .kn-hero-copy{transform:translateY(-42%)}
+  .kn-hero-title{font-size:clamp(30px,8.6vw,46px);line-height:1.2;letter-spacing:-.05em}
+  /* Portrait crops keep each hour's light in frame. */
+  .kn-light-img{background-image:var(--kn-plate-sm)}
+  .kn-light-plate[data-at="0"]{--kn-plate-pos:86% 70%}
+  .kn-light-plate:is([data-at="1"],[data-at="2"]){--kn-plate-pos:8% 0%}
+  .kn-hero-stage[data-scene="0"]{--kn-key-x:110%;--kn-key-y:92%;--kn-key-r:80%}
+  .kn-hero-stage[data-scene="2"]{--kn-key-r:120%}
 }
 @media (max-width:360px){.kn-masthead .public-categories a{font-size:13px}.kn-masthead-mark{font-size:19px}}
 
 @media (prefers-reduced-motion:reduce){
-  .kn-hero-line,.kn-hero-note,.kn-hero-cta,.kn-hero-cta svg,.kn-masthead .public-categories a::after{transition:none!important;transition-delay:0s!important}
-  .kn-hero-line{transform:none}
-  .kn-hero-stars i{animation:none!important}
-  .kn-hero-scene:not([data-active=true]){visibility:hidden}
+  .kn-hero-stage,.kn-light-plate,.kn-clock-time,.kn-hero-line,.kn-masthead .public-categories a::after{transition:none!important;transition-delay:0s!important}
+  .kn-light-img{animation:none}
+  .kn-hero-line,.kn-clock-time[data-pos=active]{transform:none}
+  .kn-hero-scene:not([data-active=true]),.kn-clock-time:not([data-pos=active]){visibility:hidden}
 }

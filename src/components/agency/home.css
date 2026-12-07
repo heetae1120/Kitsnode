@@ -44,37 +44,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-home[data-reveal-ready] [data-reveal=""]{opacity:0;transform:translateY(18px);transition:opacity .8s ease .15s,transform 1s var(--kn-ease) .15s}
 .kn-home[data-reveal-ready] [data-reveal=""][data-shown]{opacity:1;transform:none}
 
-/* ── 24 hours: the clock and the city ─────────────────────────────────── */
-.kn-hero{height:300svh}
-/* Scene cuts: the outgoing line clears in 200ms, the next rises out of its mask right
-   behind it, so a whole change reads in about 450ms together with the clock and the room. */
-.kn-home .kn-hero-line{transition:transform .2s cubic-bezier(.55,0,.75,.2)}
-.kn-home .kn-hero-scene[data-pos=active] .kn-hero-line{transition:transform .38s cubic-bezier(.2,.75,.12,1);transition-delay:calc(170ms + var(--line) * 45ms)}
-.kn-clock{position:absolute;z-index:1;left:var(--kn-gutter);top:calc(var(--kn-masthead) + clamp(20px,4vh,48px));display:grid;gap:14px;color:var(--kn-hero-ink);pointer-events:none}
-.kn-clock-digits{font-size:clamp(64px,9.6vw,168px);font-weight:250;line-height:.9;letter-spacing:-.045em;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
-.kn-clock-colon{display:inline-block;margin:0 .02em;transform:translateY(-.06em);opacity:.55}
-.kn-clock-day{position:relative;display:block;width:min(340px,28vw);height:1px;background:color-mix(in srgb,var(--kn-hero-ink) 28%,transparent)}
-.kn-clock-day i{position:absolute;inset:0 auto 0 0;width:calc(var(--kn-hero-progress,0) * 100%);height:1px;background:var(--kn-orange)}
-.kn-clock-day::after{content:"";position:absolute;top:-3px;left:calc(var(--kn-hero-progress,0) * 100%);width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--kn-orange)}
-.kn-hero-note span{display:block}
-.kn-hero-time{align-items:center;gap:16px}
-
-.kn-city{position:absolute;z-index:0;left:0;right:0;bottom:0;height:clamp(150px,30vh,340px);pointer-events:none;overflow:hidden}
-.kn-city svg{position:absolute;inset:0;width:100%;height:100%;transform-origin:50% 100%}
-.kn-city-far{transform:translateX(calc(var(--kn-hero-progress,0) * -2.5%)) scale(1.06)}
-.kn-city-near{transform:translateX(calc(var(--kn-hero-progress,0) * -5%)) scale(1.1)}
-.kn-city-far .kn-city-mass{fill:var(--kn-city-far,#1f2438)}
-.kn-city-near .kn-city-mass{fill:var(--kn-city-near,#0d0f1a)}
-/* Ten buckets of windows light one after another as the evening fills the city. */
-.kn-city-windows{fill:#f5bd72;opacity:clamp(0,calc(var(--kn-city-lit,.3) * 10 - var(--bucket)),1)}
-.kn-city-far .kn-city-windows{fill:#e9b678;opacity:calc(clamp(0,calc(var(--kn-city-lit,.3) * 10 - var(--bucket)),1) * .6)}
-.kn-city-street{stroke:var(--kn-hero-line);stroke-width:1}
-.kn-city-traffic{fill:none;stroke-width:2;stroke-linecap:round;opacity:var(--kn-city-traffic,.4)}
-.kn-city-traffic.is-head{stroke:#fff0d2;stroke-dasharray:3 60 2 90 4 140;animation:kn-traffic 14s linear infinite}
-.kn-city-traffic.is-tail{stroke:#e0583a;stroke-dasharray:2 70 3 110;animation:kn-traffic-back 11s linear infinite}
-@keyframes kn-traffic{to{stroke-dashoffset:-598}}
-@keyframes kn-traffic-back{to{stroke-dashoffset:370}}
-
 /* ── What we do ───────────────────────────────────────────────────────── */
 .kn-services{background:#111320;color:var(--kn-moon)}
 /* The heading sits in the gallery's upper left, over the same night ground the hero ends on. */
@@ -248,21 +217,23 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-ti-note{font-size:10px;fill:#8d8a83;text-anchor:end;letter-spacing:.04em}
 
 /* ── Diagnosis: one question, one way forward ─────────────────────────── */
-.kn-diagnosis{background:var(--kn-ivory);color:var(--kn-ink);scroll-margin-top:var(--kn-masthead)}
-.kn-diagnosis-inner{display:grid;gap:clamp(40px,7vh,80px);padding-top:clamp(24px,6vh,72px);padding-bottom:clamp(120px,20vh,220px)}
-.kn-diagnosis-title{margin:0;font-size:clamp(48px,8.2vw,148px);font-weight:760;line-height:1.02;letter-spacing:-.06em}
-.kn-diagnosis-foot{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:32px 48px;padding-top:clamp(28px,4vh,40px);border-top:1px solid var(--kn-rule)}
-.kn-diagnosis-foot p{margin:0;font-size:clamp(17px,1.5vw,22px);line-height:1.6;color:var(--kn-sub)}
+/* Black and white, like the hero it answers. Scoped to the home page only: the Starter and
+   Player screens keep their own system. */
+.kn-diagnosis{--kn-dg-ground:#08090d;--kn-dg-ink:#fff;--kn-dg-sub:#a9adb8;--kn-dg-rule:#2a2c33;background:var(--kn-dg-ground);color:var(--kn-dg-ink);border-top:1px solid #16171c;scroll-margin-top:var(--kn-masthead)}
+.kn-diagnosis-inner{display:grid;gap:clamp(40px,7vh,80px);padding-top:clamp(96px,16vh,180px);padding-bottom:clamp(120px,20vh,220px)}
+.kn-diagnosis-title{margin:0;font-size:clamp(48px,8.2vw,148px);font-weight:760;line-height:1.02;letter-spacing:-.06em;color:var(--kn-dg-ink)}
+.kn-diagnosis-foot{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:32px 48px;padding-top:clamp(28px,4vh,40px);border-top:1px solid var(--kn-dg-rule)}
+.kn-diagnosis-foot p{margin:0;font-size:clamp(17px,1.5vw,22px);line-height:1.6;color:var(--kn-dg-sub)}
 .kn-diagnosis-foot p span{display:block}
-/* One action, in the signature orange; hover turns it to ink and sends the arrow on its way. */
-.kn-diagnosis-cta{display:inline-flex;align-items:center;gap:18px;min-height:76px;padding:0 14px 0 36px;border-radius:999px;background:var(--kn-orange);color:var(--kn-ink);font-size:clamp(19px,1.6vw,23px);font-weight:720;letter-spacing:-.02em;text-decoration:none;transition:background-color .35s ease,color .35s ease}
-.kn-diagnosis-arrow{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--kn-ink);color:var(--kn-ivory);overflow:hidden;transition:background-color .35s ease,color .35s ease}
+/* One action, white on black; hover inverts it and sends the arrow on its way. */
+.kn-diagnosis-cta{display:inline-flex;align-items:center;gap:18px;min-height:76px;padding:0 14px 0 36px;border:1px solid var(--kn-dg-ink);border-radius:999px;background:var(--kn-dg-ink);color:var(--kn-dg-ground);font-size:clamp(19px,1.6vw,23px);font-weight:720;letter-spacing:-.02em;text-decoration:none;transition:background-color .35s ease,color .35s ease}
+.kn-diagnosis-arrow{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--kn-dg-ground);color:var(--kn-dg-ink);overflow:hidden;transition:background-color .35s ease,color .35s ease}
 .kn-diagnosis-arrow svg{transition:transform .45s var(--kn-ease)}
-.kn-diagnosis-cta:is(:hover,:focus-visible){background:var(--kn-ink);color:var(--kn-ivory)}
-.kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow{background:var(--kn-orange);color:var(--kn-ink)}
+.kn-diagnosis-cta:is(:hover,:focus-visible){background:var(--kn-dg-ground);color:var(--kn-dg-ink)}
+.kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow{background:var(--kn-dg-ink);color:var(--kn-dg-ground)}
 .kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow svg{transform:translate(3px,-3px) rotate(0deg);animation:kn-arrow-out .5s var(--kn-ease)}
 @keyframes kn-arrow-out{0%{transform:none}45%{transform:translate(26px,-26px)}46%{transform:translate(-26px,26px)}100%{transform:translate(3px,-3px)}}
-.kn-home .kn-diagnosis-cta:focus-visible{outline:3px solid var(--kn-ink);outline-offset:4px;border-radius:999px}
+.kn-home .kn-diagnosis-cta:focus-visible{outline:3px solid var(--kn-dg-ink);outline-offset:4px;border-radius:999px}
 /* Leaving for /tools/: the page settles out before the choice page arrives. */
 .kn-home[data-leaving] .kn-home-main{opacity:0;transform:translateY(-12px);transition:opacity .22s ease,transform .24s ease}
 
@@ -278,12 +249,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 
 /* ── Phones: their own reading order, not a smaller desktop ──────────── */
 @media (max-width:760px){
-  .kn-clock{top:calc(var(--kn-masthead) + 18px);gap:10px}
-  .kn-clock-digits{font-size:clamp(54px,17vw,84px)}
-  .kn-clock-day{width:44vw}
-  .kn-city{height:clamp(120px,22vh,200px)}
-  /* On phones the copy stands on the skyline, not in front of its windows. */
-  .kn-hero-copy{bottom:calc(clamp(120px,22vh,200px) + 12px)}
   .kn-display{font-size:clamp(36px,10.4vw,52px);line-height:1.14}
   .kn-services-head{position:static;padding:88px var(--kn-gutter) 40px}
   .kn-services-head h2{font-size:clamp(32px,9vw,44px)}
@@ -333,7 +298,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 }
 
 @media (prefers-reduced-motion:reduce){
-  .kn-city-traffic{animation:none!important}
   .kn-home[data-reveal-ready] [data-reveal]>span,.kn-home[data-reveal-ready] [data-reveal=""]{transform:none!important;opacity:1!important;transition:none!important}
   .kn-service-media,.kn-service-media img,.kn-service-copy>*,.kn-service-copy .kn-mask>span,.kn-diagnosis-cta,.kn-diagnosis-arrow,.kn-diagnosis-arrow svg,.kn-masthead,.kn-svc-zoom,.kn-cs-visual,.kn-cs-drawing *,.kn-cs-cta,.kn-growth *{transition:none!important;animation:none!important}
   .kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow svg{animation:none}

@@ -1,14 +1,11 @@
 "use client";
 import {useEffect,useRef} from 'react';
 import Link from 'next/link';
-import {ChevronLeft,ChevronRight} from 'lucide-react';
-import {heroHeading,heroMessages,heroMoments} from '@/data/agency-content';
+import {heroHeading,heroMessages} from '@/data/agency-content';
 import {useAgencyMotion} from './use-agency-motion';
 import {MemberMenu} from './member-menu';
 import {PublicCategories} from '../public-categories';
 import {BrandWordmark} from '../brand-wordmark';
-import {DaylightMark} from './daylight-mark';
-import {CityLine} from './city-line';
 import {HomeServices} from './home-services';
 import {HomeGrowth} from './home-growth';
 import {HomeCaseStudy} from './home-case-study';
@@ -23,25 +20,9 @@ function StoryTitle({lines,id}:{lines:readonly string[];id:string}){
   </p>;
 }
 
-/**
- * A few warm points of light for the night scenes, placed clear of the copy and the
- * header. Positions are percentages of the stage; size in px; only some twinkle.
- */
-const stars=[
-  {x:8,y:18,size:2.2,glow:.9,tone:'gold'},
-  {x:24,y:14,size:1.4,glow:.6,tone:'amber',twinkle:7},
-  {x:37,y:26,size:1.6,glow:.7,tone:'pale'},
-  {x:46,y:12,size:2.4,glow:.85,tone:'gold',twinkle:9},
-  {x:58,y:22,size:1.3,glow:.55,tone:'amber'},
-  {x:66,y:34,size:1.8,glow:.7,tone:'pale',twinkle:11},
-  {x:78,y:15,size:2.1,glow:.8,tone:'gold'},
-  {x:89,y:28,size:1.4,glow:.6,tone:'amber',twinkle:8},
-  {x:94,y:12,size:1.2,glow:.5,tone:'pale'},
-  {x:30,y:44,size:1.2,glow:.45,tone:'gold'},
-] as const;
-
-/** The copy sits on the side of the screen the light has not reached. */
-const sides=['end','start','start'] as const;
+const base=process.env.NEXT_PUBLIC_BASE_PATH||'';
+/** One lighting plate per scene, made with Higgsfield: light only, no objects, no text. */
+const plates=['2000','0200','0900'] as const;
 
 /**
  * Keeps the fixed masthead readable over whichever section is under it. Inside the hero
@@ -86,7 +67,7 @@ function useReveal(root:React.RefObject<HTMLDivElement|null>){
 }
 
 export function AgencyHome(){
-  const {hero,stage,hours,minutes,scene,step,lastScene}=useAgencyMotion();
+  const {hero,stage,scene,showScene}=useAgencyMotion();
   const root=useMastheadTone();
   useReveal(root);
   // Copy already passed waits above its mask, copy still to come below it.
@@ -101,34 +82,37 @@ export function AgencyHome(){
     <main className="kn-home-main" id="main-content" tabIndex={-1}>
       <section className="kn-hero" ref={hero} aria-label="24시간, 브랜드가 발견되는 시간">
         <div className="kn-hero-stage" ref={stage} data-scene={scene}>
-          <div className="kn-hero-sky" aria-hidden="true"><i className="kn-hero-glow"/></div>
-          <div className="kn-hero-stars" aria-hidden="true">
-            {stars.map((star,index)=><i key={index} data-tone={star.tone} data-twinkle={'twinkle' in star?'':undefined}
-              style={{left:star.x+'%',top:star.y+'%','--star-size':star.size+'px','--star-glow':star.glow,'--star-period':('twinkle' in star?star.twinkle:0)+'s','--star-delay':-(index*1.7)+'s'} as React.CSSProperties}/>)}
+          {/* Layers 2 and 3: each hour's ambient light, then the directional key light that
+              reaches the type. Each plate is a background over a CSS rendering of the same
+              light, which is what remains if the image fails to load. */}
+          <div className="kn-light" aria-hidden="true">
+            {plates.map((plate,index)=><div key={plate} className="kn-light-plate" data-at={index} data-pos={position(index)}>
+              <i className="kn-light-img" style={{'--kn-plate':`url(${base}/hero-light/light-${plate}.webp)`,'--kn-plate-sm':`url(${base}/hero-light/light-${plate}-sm.webp)`} as React.CSSProperties}/>
+            </div>)}
+            <i className="kn-light-key"/>
+            <i className="kn-light-shade"/>
+            <i className="kn-light-scrim"/>
           </div>
-          <DaylightMark/>
-          <canvas className="kn-sphere" aria-hidden="true"/>
-          <CityLine/>
           <i className="kn-hero-grain" aria-hidden="true"/>
-          {/* A staged clock: it shows the scene's time, not the time where the visitor is. */}
-          <div className="kn-clock" aria-hidden="true">
-            <span className="kn-clock-digits"><span ref={hours}>00</span><span className="kn-clock-colon">:</span><span ref={minutes}>00</span></span>
-            <span className="kn-clock-day"><i/></span>
-          </div>
+          {/* A staged time: the scene's hour, not the time where the visitor is. */}
+          <p className="kn-clock" aria-hidden="true">
+            {heroMessages.map((item,index)=><span key={item.id} className="kn-clock-time" data-pos={position(index)}>{item.time}</span>)}
+          </p>
           <h1 className="kn-sr">{heroHeading}</h1>
           <div className="kn-hero-copy">
             {heroMessages.map((item,index)=>(
-              <section key={item.id} className="kn-hero-scene" data-side={sides[index]} data-pos={position(index)} data-active={position(index)==='active'} inert={position(index)!=='active'} aria-labelledby={`kn-hero-title-${index}`}>
+              <section key={item.id} className="kn-hero-scene" data-at={index} data-pos={position(index)} data-active={position(index)==='active'} inert={position(index)!=='active'} aria-labelledby={`kn-hero-title-${index}`}>
                 <StoryTitle id={`kn-hero-title-${index}`} lines={item.lines}/>
               </section>
             ))}
           </div>
-          <nav className="kn-hero-time" aria-label="시간대 이동">
-            <span className="kn-sr">현재 시간대: {heroMoments[scene]}</span>
-            <div className="kn-hero-controls">
-              <button type="button" onClick={()=>step(-1)} aria-disabled={scene===0} aria-label="이전 시간대"><ChevronLeft size={20} aria-hidden="true"/></button>
-              <button type="button" onClick={()=>step(1)} aria-disabled={scene===lastScene} aria-label="다음 시간대"><ChevronRight size={20} aria-hidden="true"/></button>
-            </div>
+          <nav className="kn-hero-progress" aria-label="시간대 이동">
+            <span className="kn-sr" aria-live="polite">현재 시간대: {heroMessages[scene].time} {heroMessages[scene].moment}</span>
+            <ol>
+              {heroMessages.map((item,index)=><li key={item.id}>
+                <button type="button" onClick={()=>showScene(index)} aria-current={index===scene?'step':undefined} aria-label={`${item.time} ${item.moment}`}><i/></button>
+              </li>)}
+            </ol>
           </nav>
         </div>
       </section>

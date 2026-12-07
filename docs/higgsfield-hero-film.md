@@ -1,5 +1,7 @@
 # 24 HOURS 히어로 필름 — Higgsfield 제작 지시서
 
+> **폐기됨 (2026-12-07).** 도시·해·달 구성은 제거되었습니다. 현재 히어로(20:00 → 02:00 → 09:00, 빛과 타이포그래피)는 [`docs/hero-24h/README.md`](hero-24h/README.md)를 참고하세요.
+
 이 문서는 메인 히어로(`src/components/agency/agency-home.tsx`)에 넣을 도시 영상의 제작 지시서입니다.
 
 **현재 상태**
