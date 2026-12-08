@@ -1,5 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {validAdvertiserPreferences} from './advertiser-request-http.mjs';
+import {isManagedAutobidStandingEvidence} from './autobid-managed-connection-policy.mjs';
 import {validProductDraft} from './autobid-product-draft-http.mjs';
 import {fingerprintPerformanceBinding} from './autobid-performance-report.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -108,6 +109,15 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
           return {ok:true,generation:c.delegation_generation,revision:same?toRevision(row.revision):0,[field]:same?row[field]:null};
         });
       },
+      ...(draft?{async list(input={}){
+        if(!uuid(input.connectionId)||!Number.isSafeInteger(input.actor?.expiresAtMs))return null;
+        return transaction(input.actor,async(client,actor)=>{
+          const c=await guard(client,actor,input.connectionId,'read');if(!c)return null;
+          const row=(await client.query('SELECT kitsnode_autobid_admin.registered_product_overview($1,$2,$3,$4) AS value',[actor.id,actor.sessionId,actor.expiresAtMs,input.connectionId])).rows[0]?.value;
+          if(!row||row.ok!==true||!Array.isArray(row.items)||row.items.length>1000||!await current(client,c))return null;
+          return row;
+        });
+      }}:{}),
       async save(input={}){
         input={...input,actor:{...input.actor}};
         const connectionId=draft?input.connectionId:input.scopeId,value=input[field];
@@ -150,6 +160,32 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
     },
     administratorState({actorId,sessionId,expiresAtMs}={}){return transaction({id:actorId,sessionId,expiresAtMs},async (client,actor)=>{const registry=await lockAdministrator(client,actor,trustedAdminActorId);return registry?{active:true,generation:authorityGeneration(registry)}:{active:false};});},
     authorize({actorId,sessionId,connectionId,expiresAtMs}={}){return transaction({id:actorId,sessionId,expiresAtMs},async (client,actor)=>{const c=await guard(client,actor,connectionId,'read');return c?binding(c):null;});},
+    groupBidSetup({actor,connectionId,productId,context,action,operationId,sourceId,expectedBid}={}){
+      if(!uuid(connectionId)||!product(productId)||!['pending','begin','verify','finish'].includes(action)||!context)return Promise.resolve(null);
+      return transaction(actor,async(client,actor)=>{
+        const c=await guard(client,actor,connectionId,'write');if(!c||!c.read_allowed||!c.configure_allowed)return null;
+        const current=(await client.query("SELECT kitsnode_autobid_admin.rule_preparation($1,$2,$3,$4,$5,'context','{}'::jsonb) AS context",[actor.id,actor.sessionId,actor.expiresAtMs,connectionId,productId])).rows[0]?.context;
+        if(!current||json(current)!==json(context))return null;
+        const pending=(await client.query(`SELECT o.id,o.payload FROM kitsnode_autobid_admin.operations o WHERE o.connection_id=$1 AND o.kind='product' AND o.payload->>'action'='individual_bid_begin' AND o.payload->>'productId'=$2 AND NOT EXISTS(SELECT FROM kitsnode_autobid_admin.operations a WHERE a.connection_id=o.connection_id AND a.kind='product' AND a.payload->>'action'='individual_bid_finish' AND a.payload->>'sourceId'=o.id::text AND a.result->>'status'='verified') ORDER BY o.created_at LIMIT 2`,[connectionId,productId])).rows;
+        if(action==='pending')return pending.map(o=>({sourceId:o.id,expectedBid:o.payload.expectedBid,context:o.payload.context}));
+        if(action==='begin'){
+          if(pending.length||!uuid(operationId)||!Number.isInteger(expectedBid)||expectedBid<context.settings.minBid||expectedBid>context.settings.maxBid||expectedBid%10||(await client.query('SELECT enabled FROM kitsnode_autobid_execution.gate WHERE singleton')).rows[0]?.enabled!==true)return null;
+          const result=await client.query("INSERT INTO kitsnode_autobid_admin.operations(id,actor_id,session_id,connection_id,kind,payload,result) VALUES($1,$2,$3,$4,'product',$5::jsonb,jsonb_build_object('status','sending')) ON CONFLICT(id) DO NOTHING RETURNING id",[operationId,actor.id,actor.sessionId,connectionId,json({action:'individual_bid_begin',productId,context,expectedBid})]);
+          return result.rows.length===1?{sourceId:operationId,expectedBid,context}:null;
+        }
+        const record=pending.length===1&&pending[0].id===sourceId?pending[0]:null;
+        if(!record||json(record.payload.context)!==json(context)||record.payload.expectedBid!==expectedBid)return null;
+        if(action==='verify')return (await client.query('SELECT enabled FROM kitsnode_autobid_execution.gate WHERE singleton')).rows[0]?.enabled===true?{ok:true}:null;
+        if(!uuid(operationId))return null;
+        await client.query("INSERT INTO kitsnode_autobid_admin.operations(id,actor_id,session_id,connection_id,kind,payload,result) VALUES($1,$2,$3,$4,'product',$5::jsonb,jsonb_build_object('status','verified'))",[operationId,actor.id,actor.sessionId,connectionId,json({action:'individual_bid_finish',productId,sourceId,expectedBid})]);
+        return {ok:true};
+      });
+    },
+    executionAuthorization({actor,connectionId}={}){return transaction(actor,async(client,actor)=>{
+      const c=await guard(client,actor,connectionId,'write');if(!c||!c.read_allowed||!c.configure_allowed)return null;
+      const evidence={reference:c.evidence_ref,termsVersion:c.terms_version,scope:c.delegation_scope,expiresAt:new Date(c.delegation_expires_at).toISOString()};
+      return isManagedAutobidStandingEvidence(evidence)?{...evidence,expiresAtMs:Date.parse(evidence.expiresAt),revision:toRevision(c.revision),generation:c.delegation_generation}:null;
+    });},
     // Request-local actor must come from verifiedSession, never a body field.
     resolveConnection(expected,{actor}={}){expected={...expected};return transaction(actor,async (client,actor)=>{const c=await guard(client,actor,expected.connectionId,'read');if(!c)return null;const actual=binding(c);return Object.keys(actual).every(k=>actual[k]===expected[k])?{...actual,adAccountId:c.ad_account_id}:null;});},
     resolveReportTarget(input={}){

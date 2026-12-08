@@ -8,3 +8,10 @@ export const managedConnectionStandingPolicy=Object.freeze({
  termsVersion:'managed-read-v1',scope:'READ_ONLY',expiresAt:'9999-12-31T23:59:59.999Z'
 });
 export function createManagedConnectionStandingEvidence(){return {...managedConnectionStandingPolicy};}
+
+export const managedAutobidStandingPolicy=Object.freeze({
+ reference:'program-managed:existing-kitsnode-advertiser',
+ termsVersion:'managed-autobid-standing-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:'9999-12-31T23:59:59.999Z'
+});
+export function createManagedAutobidStandingEvidence(){return {...managedAutobidStandingPolicy};}
+export function isManagedAutobidStandingEvidence(e){return !!e&&Object.keys(e).length===4&&Object.keys(managedAutobidStandingPolicy).every(k=>e[k]===managedAutobidStandingPolicy[k]);}

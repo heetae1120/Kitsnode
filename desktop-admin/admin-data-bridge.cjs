@@ -19,7 +19,7 @@ function installAdminDataBridge({enabled=false,ipcMain,webContents,getSession,su
   let active=true,epoch=0;const unsubscribe=subscribeSession(()=>{epoch++;});
   if(typeof unsubscribe!=='function')throw Error('invalid_configuration');
   const senderOK=event=>active&&event?.sender===webContents&&event.senderFrame===webContents.mainFrame&&event.senderFrame?.url==='kitsadmin://ui/index.html'&&!webContents.isDestroyed();
-  try{ipcMain.handle('admin-accounts:list',async(event,...args)=>{
+  const list=async(event,...args)=>{
     if(args.length||!senderOK(event))return {status:'unavailable'};
     const ticket=epoch;
     try{
@@ -31,11 +31,13 @@ function installAdminDataBridge({enabled=false,ipcMain,webContents,getSession,su
       const data=await boundedJson(response),after=await getSession();
       if(ticket!==epoch||!senderOK(event)||!valid(after)||after.actorId!==before.actorId||after.sessionId!==before.sessionId||after.token!==before.token)return {status:'unavailable'};
       if(!exact(data,['ok','items','nextCursor'])||data.ok!==true||data.nextCursor!==null||!Array.isArray(data.items)||data.items.length>100
-        ||data.items.some(x=>!(exact(x,['connectionId','accountSuffix'])||exact(x,['connectionId','accountSuffix','delegationExpired'])&&x.delegationExpired===true)||!uuid(x.connectionId)||(x.accountSuffix!==null&&!/^\d{4}$/.test(x.accountSuffix)))
+        ||data.items.some(x=>!(exact(x,['connectionId','accountSuffix'])||exact(x,['connectionId','accountSuffix','delegationExpired'])&&x.delegationExpired===true||exact(x,['connectionId','accountSuffix','adAccountId','customerId'])||exact(x,['connectionId','accountSuffix','adAccountId','customerId','delegationExpired'])&&x.delegationExpired===true)||Object.hasOwn(x,'adAccountId')&&(!/^[1-9][0-9]{0,15}$/.test(x.adAccountId)||!/^[1-9][0-9]{0,15}$/.test(x.customerId))||!uuid(x.connectionId)||(x.accountSuffix!==null&&!/^\d{4}$/.test(x.accountSuffix)))
         ||new Set(data.items.map(x=>x.connectionId)).size!==data.items.length)return {status:'unavailable'};
-      return {status:'ready',actorId:before.actorId,sessionId:before.sessionId,items:data.items.map(x=>({scopeId:x.connectionId,name:(x.accountSuffix===null?'광고계정':`광고계정 · ${x.accountSuffix}`)+(x.delegationExpired===true?' · 권한 만료':'')}))};
+      return {status:'ready',actorId:before.actorId,sessionId:before.sessionId,items:data.items.map(x=>({scopeId:x.connectionId,...(x.adAccountId?{adAccountId:x.adAccountId,customerId:x.customerId}:{}),name:(x.accountSuffix===null?'광고계정':`광고계정 · ${x.accountSuffix}`)+(x.delegationExpired===true?' · 권한 만료':'')}))};
     }catch{return {status:'unavailable'};}
-  });}catch(error){active=false;try{unsubscribe();}catch{}throw error;}
-  return()=>{if(!active)return;active=false;try{unsubscribe();}catch{}ipcMain.removeHandler('admin-accounts:list');};
+  };
+  try{ipcMain.handle('admin-accounts:list',list);}catch(error){active=false;try{unsubscribe();}catch{}throw error;}
+  const dispose=()=>{if(!active)return;active=false;try{unsubscribe();}catch{}ipcMain.removeHandler('admin-accounts:list');};
+  dispose.read=list;return dispose;
 }
 module.exports={installAdminDataBridge};

@@ -32,9 +32,9 @@ export async function verifyWindowsReleaseSmoke({releaseRoot,expectedSha256,play
  try{
   app=await playwright._electron.launch({executablePath:inside(manifest.launchPaths.desktop),env:cleanEnvironment()});
   const page=await app.firstWindow();page.setDefaultTimeout(10000);
-  await page.getByText('관리자와 광고주 정보가 연결되지 않아 요청사항을 편집할 수 없습니다.').waitFor();
+  await page.getByText('로그인 후 광고주를 연결하세요.').waitFor();
   if(await page.evaluate(()=>typeof window.adminSession)!=='undefined')throw Error('release_authentication_unexpected');
-  await page.getByRole('button',{name:'자동입찰 설정',exact:true}).click();
+  await page.locator('button[data-section="bidding"]').click();
   await page.getByText('관리자와 광고주 상품 정보가 연결되지 않아 자동입찰 설정을 확인하거나 변경할 수 없습니다.').waitFor();
   await app.close();app=null;
  }finally{await app?.close().catch(()=>{});}

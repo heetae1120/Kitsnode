@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import pg from 'pg';
+import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-guard.mjs';
+import {createAutobidCampaignBudgetStore} from './autobid-campaign-budget-store.mjs';
+
+test('two restricted connections with identical campaign IDs cannot exchange budget bindings or unresolved fences',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
+ const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:5});await assertIsolatedAutobidPool(pool);t.after(()=>pool.end());
+ await pool.query(await readFile(new URL('../../supabase/migrations/20261204021657_autobid_campaign_budget_intents.sql',import.meta.url),'utf8'));
+ const actorId=randomUUID(),sessionId=randomUUID(),A=randomUUID(),B=randomUUID(),generation=randomUUID(),role='multi_budget_'+randomUUID().replaceAll('-','');
+ await pool.query(`CREATE ROLE ${role} LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION;GRANT kitsnode_autobid_config_server TO ${role}`);
+ const url=new URL(process.env.KITS_AUTOBID_TEST_DB_URL);url.username=role;const runtime=new pg.Pool({connectionString:url.href,max:3});t.after(()=>runtime.end());
+ await pool.query('INSERT INTO auth.users(id) VALUES($1)',[actorId]);await pool.query("INSERT INTO auth.sessions(id,user_id,not_after) VALUES($1,$2,clock_timestamp()+interval '1 hour')",[sessionId,actorId]);await pool.query('INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES($1)',[actorId]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true,version=version+1');
+ for(const [connectionId,customerId] of [[A,'111'],[B,'222']])await pool.query("INSERT INTO kitsnode_autobid_admin.connections(id,owner_id,customer_id,ad_account_id,revision,connection_generation,delegation_generation,active,read_allowed,configure_allowed,write_allowed,evidence_ref,terms_version,delegation_scope,delegation_expires_at) VALUES($1,$2,$3,$3,1,$4,$4,true,true,true,true,'synthetic','fixture','CONFIGURE_AND_EXECUTE',clock_timestamp()+interval '1 hour')",[connectionId,actorId,customerId,generation]);
+ const actor={id:actorId,sessionId,expiresAtMs:Date.now()+3600000},store=createAutobidCampaignBudgetStore({enabled:true,pool:runtime,trustedAdminActorId:actorId});
+ const scopeA={actor,connectionId:A,campaignId:'cmp-identical'},scopeB={actor,connectionId:B,campaignId:'cmp-identical'},bindingA=await store.resolveBinding(scopeA),bindingB=await store.resolveBinding(scopeB);
+ assert.equal(bindingA.customerId,'111');assert.equal(bindingB.customerId,'222');
+ const intent=(scope,binding,budget)=>({...scope,binding,operationId:randomUUID(),requestFingerprint:'a'.repeat(64),expectedBudget:{useDailyBudget:true,dailyBudget:budget},desiredBudget:{useDailyBudget:true,dailyBudget:budget+1000}});
+ const a=intent(scopeA,bindingA,10000),b=intent(scopeB,bindingB,20000);
+ assert.equal((await store.journal.reserve(a)).ok,true);assert.equal((await store.journal.consume(a)).consumed,true);assert.equal((await store.journal.finish({...a,outcome:'unknown',reason:'write_result_unknown'})).ok,true);
+ assert.equal((await store.journal.reserve({...a,operationId:randomUUID()})).reason,'campaign_unresolved');
+ assert.equal((await store.journal.reserve({...b,binding:bindingA})).ok,false,'A authority cannot be replayed for B');
+ assert.equal((await store.journal.reserve({...b,operationId:a.operationId})).ok,false,'operation identity is not transferable');
+ assert.equal((await store.journal.reserve(b)).ok,true,'A unknown write does not fence B');
+ assert.equal((await store.journal.consume({...b,binding:bindingA})).ok,false);assert.equal((await store.journal.consume(b)).consumed,true);
+ assert.equal((await store.journal.finish({...b,outcome:'applied',observedBudget:b.desiredBudget})).ok,true);
+ const states=(await pool.query('SELECT connection_id,state,expected_budget,desired_budget FROM kitsnode_autobid_admin.campaign_budget_intents ORDER BY connection_id')).rows;
+ assert.equal(states.length,2);assert.equal(states.find(x=>x.connection_id===A).state,'unknown');assert.equal(states.find(x=>x.connection_id===B).state,'applied');assert.equal(states.find(x=>x.connection_id===A).desired_budget.dailyBudget,11000);assert.equal(states.find(x=>x.connection_id===B).desired_budget.dailyBudget,21000);
+ await assert.rejects(runtime.query('SELECT * FROM kitsnode_autobid_admin.campaign_budget_intents'),error=>error.code==='42501');
+});

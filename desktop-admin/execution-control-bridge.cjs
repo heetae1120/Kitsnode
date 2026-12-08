@@ -21,21 +21,24 @@ function validExecutionControlState(x,time){
  if(!uuid(x.ruleId)||!revisions(x.ruleVersion)||!revisions(x.controlVersion)||!hash(x.settingsFingerprint)||!validSettings(x.settings)||x.dailyBudgetWon===null)return false;
  return !x.startAllowed||!x.running&&!x.inFlight&&x.blockReason==='none'&&x.settings.singleWriterAgreement&&x.spendWon!==null&&x.spendWon<x.dailyBudgetWon;
 }
+function validSavedSettings(s){return exact(s,['minBid','maxBid','maxChange','dailyBudget','windows'])&&Number.isSafeInteger(s.dailyBudget)&&s.dailyBudget>0&&s.dailyBudget<=1000000000&&validSettings({minBid:s.minBid,maxBid:s.maxBid,maxChange:s.maxChange,windows:s.windows,singleWriterAgreement:true});}
 function validControlInput(x,action,time){
- const base=['connectionId','productId'],fields=action==='status'?base:action==='start'?[...base,'operationId','review']:[...base,'operationId','ruleId'];
- if(!exact(x,fields)||!uuid(x.connectionId)||typeof x.productId!=='string'||!/^nad-[A-Za-z0-9-]{1,100}$/.test(x.productId)||(action!=='status'&&!uuid(x.operationId)))return false;
+ const base=['connectionId','productId'],fields=action==='status'?base:action==='start_saved'?[...base,'operationId','expectedRevision','settings']:action==='start'?[...base,'operationId','review']:[...base,'operationId','ruleId'];
+ const guardedStop=action==='stop'&&exact(x,[...fields,'expectedRuleVersion','expectedControlVersion'])&&revisions(x.expectedRuleVersion)&&revisions(x.expectedControlVersion);
+ if(!(exact(x,fields)||guardedStop)||!uuid(x.connectionId)||typeof x.productId!=='string'||!/^nad-[A-Za-z0-9-]{1,100}$/.test(x.productId)||(action!=='status'&&!uuid(x.operationId)))return false;
+ if(action==='start_saved')return revisions(x.expectedRevision)&&x.expectedRevision>0&&validSavedSettings(x.settings);
  if(action==='stop')return uuid(x.ruleId);
  if(action==='status')return true;
  const r=x.review;return exact(r,reviewFields)&&uuid(r.ruleId)&&revisions(r.ruleVersion)&&revisions(r.controlVersion)&&hash(r.settingsFingerprint)&&r.date===day(time)&&Number.isSafeInteger(r.spendWon)&&r.spendWon>=0&&stamp(r.observedAtMs)&&r.observedAtMs<=time&&day(r.observedAtMs)===r.date;
 }
 async function boundedJson(response,signal){
- if(response?.status!==200||!response.body?.getReader)throw Error('unavailable');
+ if(![200,409].includes(response?.status)||!response.body?.getReader)throw Error('unavailable');
  const reader=response.body.getReader(),chunks=[];let size=0;
  const cancel=()=>{try{Promise.resolve(reader.cancel()).catch(()=>{});}catch{}};signal.addEventListener('abort',cancel,{once:true});
  try{for(;;){if(signal.aborted)throw Error('cancelled');const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>16384)throw Error('unavailable');chunks.push(value);}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}
  finally{signal.removeEventListener('abort',cancel);cancel();try{reader.releaseLock();}catch{}}
 }
-function installExecutionControlBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=10000}={}){
+function installExecutionControlBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=10000,onState}={}){
  if(enabled!==true)return()=>{};
  if(typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||![getSession,subscribeSession,transport,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('invalid_configuration');
  for(const origin of [serverOrigin,requestOrigin]){let u;try{u=new URL(origin);}catch{throw Error('invalid_configuration');}if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw Error('invalid_configuration');}
@@ -52,18 +55,21 @@ function installExecutionControlBridge({enabled=false,ipcMain,webContents,getSes
   const time=clock();if(time===null||!validControlInput(args[0],action,time))return unavailable();
   const input=structuredClone(args[0]),ticket=epoch,generation=++serial;
   for(const c of controllers)c.abort();const controller=new AbortController();controllers.add(controller);
-  const timer=setTimeout(()=>controller.abort(),timeoutMs),cancelled=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
+  const timer=setTimeout(()=>controller.abort(),action==='start_saved'?45000:timeoutMs),cancelled=new Promise((_,reject)=>controller.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
   const current=()=>sender(event)&&ticket===epoch&&generation===serial&&!controller.signal.aborted;
   const call=fn=>Promise.race([Promise.resolve().then(()=>{if(!current())throw Error('cancelled');return fn();}),cancelled]);
   try{
    const original=await call(()=>getSession());if(!current()||!sessionOK(original,clock()))return unavailable();const session={actorId:original.actorId,sessionId:original.sessionId,token:original.token,expiresAtMs:original.expiresAtMs};
    const response=await call(()=>transport(serverOrigin+'/api/admin/execution-control',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify({action,...input}),redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal}));
    const value=await call(()=>boundedJson(response,controller.signal)),after=await call(()=>getSession()),time=clock();
-   if(!current()||!sessionOK(after,time)||!same(after,session)||!exact(value,['ok','state'])||value.ok!==true||!validExecutionControlState(value.state,time))return unavailable();
+   if(!current()||!sessionOK(after,time)||!same(after,session))return unavailable();
+   if(action==='start_saved'&&response.status===409&&exact(value,['ok','reason'])&&value.ok===false&&['individual_bid_setup_unavailable','product_observation_unavailable','individual_bid_setup_unconfirmed','current_bid_outside_bounds'].includes(value.reason))return {status:'unavailable',reason:value.reason};
+   if(response.status!==200||!exact(value,['ok','state'])||value.ok!==true||!validExecutionControlState(value.state,time))return unavailable();
+   try{if(onState)Promise.resolve(onState({session:{...session},input:structuredClone(input),action,state:structuredClone(value.state)})).catch(()=>{});}catch{}
    return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,productId:input.productId,state:structuredClone(value.state)};
   }catch{return unavailable();}finally{controller.abort();clearTimeout(timer);controllers.delete(controller);}
  };
- const registered=[];try{for(const action of ['status','start','stop']){const name=`execution-control:${action}`;ipcMain.handle(name,handler(action));registered.push(name);}}catch(error){active=false;invalidate();unsubscribe();for(const name of registered)ipcMain.removeHandler(name);throw error;}
+ const registered=[];try{for(const action of ['status','start','stop','start_saved']){const name=`execution-control:${action}`;ipcMain.handle(name,handler(action));registered.push(name);}}catch(error){active=false;invalidate();unsubscribe();for(const name of registered)ipcMain.removeHandler(name);throw error;}
  return()=>{if(!active)return;active=false;invalidate();try{unsubscribe();}catch{}for(const name of registered)ipcMain.removeHandler(name);};
 }
 module.exports={installExecutionControlBridge,validExecutionControlState,validControlInput};

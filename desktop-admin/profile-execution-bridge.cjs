@@ -1,0 +1,37 @@
+'use strict';
+const {validExecutionControlState}=require('./execution-control-bridge.cjs');
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
+const id=(x,p)=>typeof x==='string'&&new RegExp(`^${p}-[A-Za-z0-9-]{1,100}$`).test(x);
+const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
+function installProfileExecutionBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=180000,onStarted,armAdvertisingSchedule}={}){
+ if(!enabled)return()=>{};if(![getSession,subscribeSession,transport,now].every(x=>typeof x==='function')||typeof ipcMain?.handle!=='function'||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>180000)throw Error('invalid_configuration');
+ for(const origin of [serverOrigin,requestOrigin]){const u=new URL(origin);if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw Error('invalid_configuration');}
+ const validSession=s=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&Number.isSafeInteger(s.expiresAtMs)&&s.expiresAtMs>now();
+ let active=true,epoch=0;const pending=new Set(),controllers=new Set();const off=subscribeSession(()=>{epoch++;for(const c of controllers)c.abort();});
+ const sender=e=>active&&e?.sender===webContents&&e.senderFrame===webContents.mainFrame&&e.senderFrame?.url==='kitsadmin://ui/index.html'&&!webContents.isDestroyed();
+ ipcMain.handle('profile-execution:start',async(e,input,...rest)=>{
+  const fail=(reason='unavailable')=>({status:'unavailable',reason});
+  const fields=['connectionId','campaignId','groupId','productId','profileId','expectedProfileRevision','operationId'];
+  if(rest.length||!sender(e)||!(exact(input,fields)||exact(input,[...fields,'manageAdvertising'])&&input.manageAdvertising===true)||!uuid(input.connectionId)||!uuid(input.profileId)||!uuid(input.operationId)||!id(input.campaignId,'cmp')||!id(input.groupId,'grp')||!id(input.productId,'nad')||!Number.isSafeInteger(input.expectedProfileRevision)||input.expectedProfileRevision<1)return fail();
+  if(input.manageAdvertising===true&&typeof armAdvertisingSchedule!=='function')return fail('schedule_not_ready');
+  input=structuredClone(input);const key=input.connectionId+':'+input.groupId,ticket=epoch;if(pending.has(key))return fail('busy');pending.add(key);const controller=new AbortController();controllers.add(controller);let timer;
+  try{const work=async()=>{const initial=await getSession();if(!sender(e)||ticket!==epoch||!validSession(initial))return fail();const s={...initial};
+    const body=Object.fromEntries(fields.map(k=>[k,input[k]]));
+    const response=await transport(serverOrigin+'/api/autobid-profile-execution',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${s.token}`,'content-type':'application/json'},body:JSON.stringify({action:'start',...body}),signal:controller.signal,redirect:'error',credentials:'omit',cache:'no-store'});const reader=response.body?.getReader();if(!reader)return fail();let size=0;const chunks=[];try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>32768)throw Error('oversize');chunks.push(r.value);}}finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))),after=await getSession();if(!sender(e)||controller.signal.aborted||ticket!==epoch||!validSession(after)||after.actorId!==s.actorId||after.sessionId!==s.sessionId||after.token!==s.token||after.expiresAtMs!==s.expiresAtMs)return fail('start_unconfirmed');
+    if(response.status!==200||data.ok!==true)return fail(typeof data.reason==='string'&&/^[a-z_]{1,80}$/.test(data.reason)?data.reason:'start_unconfirmed');
+    if(!exact(data,['ok','profileId','profileRevision','state','automationState','advertisingChanged'])||data.profileId!==input.profileId||data.profileRevision!==input.expectedProfileRevision||data.automationState!=='awaiting_observations'||data.advertisingChanged!==false||!validExecutionControlState(data.state,now())||data.state.running!==true)return fail('start_unconfirmed');
+    const ready={status:'ready',actorId:s.actorId,sessionId:s.sessionId,connectionId:input.connectionId,productId:input.productId,profileId:data.profileId,profileRevision:data.profileRevision,state:data.state,automationState:'awaiting_observations',advertisingChanged:false};
+    try{onStarted?.({session:structuredClone(s),input:structuredClone(body),response:structuredClone(ready)});}catch{}
+    if(input.manageAdvertising===true){
+     let armed=false,schedulePhase;try{const arm=await armAdvertisingSchedule({session:structuredClone(s),input:structuredClone(input),response:structuredClone(ready)});armed=arm?.ok===true;if(['running','off_confirmed','hold','disarmed'].includes(arm?.phase))schedulePhase=arm.phase;}catch{}
+     const current=await getSession();if(controller.signal.aborted||ticket!==epoch||!validSession(current)||current.actorId!==s.actorId||current.sessionId!==s.sessionId||current.token!==s.token||current.expiresAtMs!==s.expiresAtMs)return fail('start_unconfirmed');
+     return {...ready,advertisingScheduleArmed:armed,...(schedulePhase?{advertisingSchedulePhase:schedulePhase}:{})};
+    }
+    return ready;};
+   const expired=new Promise(resolve=>{timer=setTimeout(()=>{resolve(fail('start_unconfirmed'));controller.abort();},timeoutMs);controller.signal.addEventListener('abort',()=>resolve(fail('start_unconfirmed')),{once:true});});return await Promise.race([work(),expired]);
+  }catch{return fail('start_unconfirmed');}finally{clearTimeout(timer);controller.abort();controllers.delete(controller);pending.delete(key);}
+ });
+ return()=>{active=false;epoch++;for(const c of controllers)c.abort();off?.();ipcMain.removeHandler('profile-execution:start');};
+}
+module.exports={installProfileExecutionBridge};

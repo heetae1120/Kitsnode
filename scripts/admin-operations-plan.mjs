@@ -4,8 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { verifyWindowsRelease } from './windows-release-manifest.mjs';
 
 const featureNames = Object.freeze(['performanceReportsEnabled', 'performanceHistoryEnabled', 'performanceCollectionEnabled', 'dailyBudgetEnabled', 'executionControlEnabled', 'rulePreparationEnabled', 'executionWorkerEnabled']);
-const clientFields = Object.freeze(['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256', 'performanceCollectionEnabled','administratorLogin']);
-const serverFields = Object.freeze(['port', 'publicOrigin', 'requestOrigin', 'projectRef', 'publishableKey', 'administratorId', 'certificatePath', 'privateKeyPath', 'databaseCertificatePath', 'databaseCertificateSha256', 'retentionEnabled', ...featureNames, 'workerEstimatePolicy', 'workerDeviceBindingPolicy', 'workerMaxRefreshTargets']);
+const operationNames=['groupAdvertisingEnabled','groupAdvertisingWriteEnabled','advertisingProfilesEnabled','campaignBudgetEnabled','campaignBudgetWriteEnabled','crossExclusionsEnabled','crossExclusionsWriteEnabled','rankObservationsEnabled'];
+const clientOperationNames=['shoppingRankCollectorEnabled','rankObservationPublishingEnabled'];
+const clientFields = Object.freeze(['serverOrigin', 'requestOrigin', 'supabaseOrigin', 'trustedProjectRef', 'publishableKey', 'trustedAdminActorId', 'serverCertificatePath', 'serverCertificateSha256', 'performanceCollectionEnabled','administratorLogin','rankCollectorSource',...clientOperationNames]);
+const serverFields = Object.freeze(['port', 'publicOrigin', 'requestOrigin', 'projectRef', 'publishableKey', 'administratorId', 'certificatePath', 'privateKeyPath', 'databaseCertificatePath', 'databaseCertificateSha256', 'retentionEnabled', ...featureNames,...operationNames, 'workerEstimatePolicy', 'workerDeviceBindingPolicy', 'workerMaxRefreshTargets','rankCollectorSource']);
 const checkIds = Object.freeze(['settings_files', 'public_settings_schema', 'project_binding', 'administrator_binding', 'publishable_key_binding', 'loopback_origin_binding', 'tls_configuration_binding', 'database_ca_configuration', 'feature_flag_types', 'feature_dependencies', 'foreground_collection_binding', 'separate_maintenance_disabled', 'worker_policy', 'local_execution_worker_disabled']);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value);
@@ -51,28 +53,30 @@ export function createAdminOperationsPlan({ serverSettings, clientSettings, file
     const hasCaPath = server.databaseCertificatePath !== undefined && server.databaseCertificatePath !== null;
     const hasCaHash = server.databaseCertificateSha256 !== undefined && server.databaseCertificateSha256 !== null;
     set('database_ca_configuration', hasCaPath === hasCaHash && (!hasCaPath || absolute(server.databaseCertificatePath) && hash(server.databaseCertificateSha256)));
-    set('feature_flag_types', featureNames.every(name => !has(server, name) || typeof server[name] === 'boolean') && (!has(client, 'performanceCollectionEnabled') || typeof client.performanceCollectionEnabled === 'boolean') && (!has(server, 'retentionEnabled') || typeof server.retentionEnabled === 'boolean'));
+    set('feature_flag_types',operationNames.every(name=>!has(server,name)||typeof server[name]==='boolean')&&clientOperationNames.every(name=>!has(client,name)||typeof client[name]==='boolean')&&featureNames.every(name => !has(server, name) || typeof server[name] === 'boolean') && (!has(client, 'performanceCollectionEnabled') || typeof client.performanceCollectionEnabled === 'boolean') && (!has(server, 'retentionEnabled') || typeof server.retentionEnabled === 'boolean'));
     // Same dependency order as Set-KitsnodePerformanceEnvironment. No flag is enabled here.
-    set('feature_dependencies', (!features.performanceHistoryEnabled || features.performanceReportsEnabled === true) &&
+    set('feature_dependencies',(!server.groupAdvertisingWriteEnabled||server.groupAdvertisingEnabled===true)&&(!server.campaignBudgetWriteEnabled||server.campaignBudgetEnabled===true)&&(!server.crossExclusionsWriteEnabled||server.crossExclusionsEnabled===true)&&(!(server.crossExclusionsEnabled||server.rankObservationsEnabled)||server.advertisingProfilesEnabled===true)&&(!client.rankObservationPublishingEnabled||client.shoppingRankCollectorEnabled===true&&server.rankObservationsEnabled===true)&&(!features.performanceHistoryEnabled || features.performanceReportsEnabled === true) &&
       (!features.performanceCollectionEnabled || features.performanceHistoryEnabled === true) &&
       (!features.dailyBudgetEnabled || features.performanceCollectionEnabled === true) &&
       (!features.executionControlEnabled || features.dailyBudgetEnabled === true) &&
       (!features.rulePreparationEnabled || features.executionControlEnabled === true) &&
       (!features.executionWorkerEnabled || features.rulePreparationEnabled === true));
-    set('foreground_collection_binding', (client.performanceCollectionEnabled === true) === (features.performanceCollectionEnabled === true));
+    const serverRankSource=has(server,'rankCollectorSource')?server.rankCollectorSource:'desktop-isolated-pc-v1',clientRankSource=has(client,'rankCollectorSource')?client.rankCollectorSource:'desktop-isolated-pc-v1';
+    set('foreground_collection_binding', (client.performanceCollectionEnabled === true) === (features.performanceCollectionEnabled === true)&&['desktop-isolated-pc-v1','chrome-existing-pc-v1'].includes(serverRankSource)&&serverRankSource===clientRankSource);
     set('separate_maintenance_disabled', server.retentionEnabled !== true);
     const binding = server.workerDeviceBindingPolicy === undefined || server.workerDeviceBindingPolicy === null ? 'provider_echo' : server.workerDeviceBindingPolicy;
     const capacity = server.workerMaxRefreshTargets === undefined || server.workerMaxRefreshTargets === null ? 5 : server.workerMaxRefreshTargets;
-    const workerPolicyValid = server.workerEstimatePolicy === 'naver_average_position_bid_v1' && ['provider_echo', 'reviewed_request_contract'].includes(binding) && Number.isInteger(capacity) && capacity >= 1 && capacity <= 100;
+    const observedPolicy=server.workerEstimatePolicy==='observed_keyword_rank_pc_v1';
+    const workerPolicyValid = (server.workerEstimatePolicy === 'naver_average_position_bid_v1'||observedPolicy&&server.advertisingProfilesEnabled===true&&server.rankObservationsEnabled===true&&client.shoppingRankCollectorEnabled===true&&client.rankObservationPublishingEnabled===true) && ['provider_echo', 'reviewed_request_contract'].includes(binding) && Number.isInteger(capacity) && capacity >= 1 && capacity <= 100;
     set('worker_policy', features.executionWorkerEnabled !== true || workerPolicyValid);
-    if (features.executionWorkerEnabled === true && workerPolicyValid) worker = { enabled: true, estimatePolicy: 'naver_average_position_bid_v1', deviceBindingPolicy: binding, maxRefreshTargets: capacity };
+    if (features.executionWorkerEnabled === true && workerPolicyValid) worker = { enabled: true, estimatePolicy: server.workerEstimatePolicy, deviceBindingPolicy: binding, maxRefreshTargets: capacity };
     checks.local_execution_worker_disabled = features.executionWorkerEnabled === true ? 'review_required' : features.executionWorkerEnabled === false ? 'passed' : 'failed';
   } else checks.public_settings_schema = 'failed';
   const blocked = Object.values(checks).some(status => status === 'failed');
   return {
     schemaVersion: 1, ok: !blocked, phase: blocked ? 'blocked' : Object.values(features).some(value => value === true) ? 'requires_review' : 'configured_only',
     readOnly: true, startsProgram: false, changesSettings: false, requestsExternalServices: false,
-    checks, features, worker, policies: policies(),
+    checks, features, worker,...(object(serverSettings)&&operationNames.some(k=>has(serverSettings,k))?{keywordOperations:Object.fromEntries([...operationNames.map(k=>[k,serverSettings[k]===true]),...clientOperationNames.map(k=>[k,clientSettings?.[k]===true])])}:{}), policies: policies(),
     release: { status: 'unverified', reviewedDigestProvided: false },
     unverified: ['database_schema_and_receipts', 'administrator_registry_and_gate', 'database_role_and_vault_binding', 'expiry_deletion_schedule', 'tls_certificate_bytes_and_validity', 'active_process_configuration', 'auth_login_and_session', 'naver_permission_and_api_responses', 'approved_rules_and_current_day_cost', 'uncertain_request_settlement'],
   };

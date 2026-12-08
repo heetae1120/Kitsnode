@@ -7,12 +7,21 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 const execute=promisify(execFile);
 
+// Release builds must regenerate renderer assets before their bytes are
+// inventoried and copied. A prior developer build is not a source of truth.
+export async function buildReleaseDesktopUi({repoRoot,nodePath,env}={}){
+ const script=path.join(repoRoot,'desktop-admin','build-ui.cjs');
+ await regularSource(script);
+ await execute(nodePath,[script],{cwd:repoRoot,env,timeout:120000,windowsHide:true});
+}
+
 const root=fileURLToPath(new URL('../',import.meta.url));
 import {validateReleasePath,regularSource,inventory,inventoryDigest,verifyWindowsRelease,writeWindowsReleaseManifest} from './windows-release-manifest.mjs';
 export {validateReleasePath,regularSource,inventory,inventoryDigest} from './windows-release-manifest.mjs';
-export function validateRuntimeSourcePath(file){validateReleasePath(file);if(!/^(?:scripts\/|keyword-api\/|src\/lib\/|supabase\/|desktop-admin\/)/.test(file)||! /\.(?:mjs|ts|cjs|ps1|cmd|cs|js|css|html|sql)$/.test(file)||/\.(?:test|spec)\./.test(file)||/\/(?:node_modules|secrets|settings|dist|tests?)\//i.test(file))throw Error('unexpected_runtime_source');return file;}
-const scripts=Object.freeze(['autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection','install-connection-authorization']);
-const supportScripts=Object.freeze(['admin-performance-settings.ps1','admin-settings-guard.ps1','admin-settings-write-lease.ps1','manage-admin-settings-windows.ps1','manage-admin-settings-windows.cmd','autostart-job.cs',
+export const chromeRankExtensionFiles=Object.freeze(['manifest.json','background.mjs','source-controller.mjs','ad-rank-page.mjs'].map(x=>'browser-extension/chrome-rank-source/'+x));
+export function validateRuntimeSourcePath(file){validateReleasePath(file);if(chromeRankExtensionFiles.includes(file)||file==='browser-extension/shopping-capture/ad-rank-page.mjs')return file;if(!/^(?:scripts\/|keyword-api\/|src\/lib\/|supabase\/|desktop-admin\/)/.test(file)||! /\.(?:mjs|ts|cjs|ps1|cmd|cs|js|css|html|sql)$/.test(file)||/\.(?:test|spec)\./.test(file)||/\/(?:node_modules|secrets|settings|dist|tests?)\//i.test(file))throw Error('unexpected_runtime_source');return file;}
+const scripts=Object.freeze(['autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection','install-connection-authorization','update-standing-connection','update-online-enrollment','update-supervision-cloud','update-registered-overview','install-keyword-operations','manage-rule-maintenance']);
+const supportScripts=Object.freeze(['update-chrome-rank-extension-windows.ps1','install-chrome-rank-source-windows.ps1','provision-rank-source-windows.ps1','install-keyword-operations-windows.ps1','install-keyword-operations-windows.cmd','update-standing-connection-windows.ps1','update-online-enrollment-windows.ps1','update-supervision-cloud-windows.ps1','update-registered-overview-windows.ps1','admin-performance-settings.ps1','admin-settings-guard.ps1','admin-settings-write-lease.ps1','manage-admin-settings-windows.ps1','manage-admin-settings-windows.cmd','autostart-job.cs',
  'read-admin-runtime-credential.ps1','read-admin-worker-credential.ps1','update-admin-naver-windows.ps1','update-admin-naver-windows.cmd','set-admin-password-windows.ps1','set-admin-password-windows.cmd','install-managed-connection-windows.ps1','install-managed-connection-windows.cmd','install-connection-authorization-windows.ps1','install-connection-authorization-windows.cmd','provision-admin-standalone-windows.ps1',
  'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','observe-installed-reboot-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
 export const immutableSql=Object.freeze([
@@ -70,14 +79,15 @@ export async function buildWindowsRelease({repoRoot=root,nodePath,powershellRoot
  const require=createRequire(path.join(repoRoot,'package.json')),desktopRequire=createRequire(path.join(repoRoot,'desktop-admin','package.json'));
  const {build}=desktopRequire('esbuild'),{packager}=desktopRequire('@electron/packager');
  const desktopBuilder=require('./desktop-admin/build.cjs'),desktopManifest=require('./desktop-admin/package.json');
+ await buildReleaseDesktopUi({repoRoot,nodePath,env:neutralEnv});
  const entries=['keyword-api/admin-server.mjs',...scripts.map(name=>`scripts/${name}.mjs`)];
  const traced=await build({absWorkingDir:repoRoot,entryPoints:entries,bundle:true,packages:'external',platform:'node',format:'esm',outdir:'unused',write:false,metafile:true,logLevel:'silent'});
  for(const output of Object.values(traced.metafile.outputs))for(const item of output.imports??[]){
   if(item.external&&!item.path.startsWith('node:')&&!['pg','@supabase/supabase-js'].includes(item.path))throw Error('unexpected_external_dependency');
  }
- const sourceFiles=new Set([...Object.keys(traced.metafile.inputs),...immutableSql,'supabase/migrations/20261202105356_autobid_managed_connection.sql','supabase/migrations/20261202163832_autobid_connection_authorization.sql',...supportScripts.map(x=>'scripts/'+x),
+ const sourceFiles=new Set([...Object.keys(traced.metafile.inputs),...immutableSql,'supabase/migrations/20261208013308_autobid_supervision_cloud.sql','supabase/migrations/20261207161807_autobid_online_advertiser_enrollment.sql','supabase/migrations/20261202105356_autobid_managed_connection.sql','supabase/migrations/20261202163832_autobid_connection_authorization.sql','supabase/migrations/20261203022617_autobid_standing_connection.sql','supabase/migrations/20261203033651_autobid_registered_product_overview.sql','supabase/migrations/20261204021355_autobid_advertising_profiles.sql','supabase/migrations/20261204021657_autobid_campaign_budget_intents.sql','supabase/migrations/20261204023528_autobid_cross_exclusion_plans.sql','supabase/migrations/20261204023703_autobid_rank_observation_source.sql','supabase/migrations/20261204030306_autobid_profile_start_guard.sql','supabase/migrations/20261204030938_autobid_group_advertising_intents.sql','supabase/migrations/20261204075802_autobid_campaign_advertising_intents.sql','supabase/migrations/20261204162847_autobid_scheduled_advertising_control.sql',...supportScripts.map(x=>'scripts/'+x),
   'scripts/windows-release-manifest.mjs',
-  ...desktopBuilder.files.map(file=>'desktop-admin/'+file)]);
+  ...desktopBuilder.files.map(file=>'desktop-admin/'+file),...chromeRankExtensionFiles,'browser-extension/shopping-capture/ad-rank-page.mjs']);
  for(const file of sourceFiles){validateRuntimeSourcePath(file);await regularSource(path.join(repoRoot,file));}
  const packages=await productionPackages(repoRoot);
  let existing=outputParent;

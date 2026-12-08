@@ -62,10 +62,10 @@ function connectionFailure(error){
 /** Explicit server-side diagnostic only. No login, advertiser reads, migrations,
  * grants, scheduler, or retention work. Success is a point-in-time minimum
  * prerequisite check, never authority to start real-account tests. */
-export async function inspectAdminReadiness({pool,trustedAdminActorId,runtimeOperationId}={}){
+export async function inspectAdminReadiness({pool,trustedAdminActorId,runtimeOperationId,allowExecution=false}={}){
  const status=Object.fromEntries(ids.map(id=>[id,false]));
- const report=code=>({ready:!code&&Object.values(status).every(Boolean),checks:ids.map(id=>({id,ok:status[id]})),...(code?{code}:{})});
- if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||runtimeOperationId!==undefined&&(!uuid(runtimeOperationId)||runtimeOperationId!==runtimeOperationId.toLowerCase()))return report('invalid_configuration');
+ const report=code=>({ready:!code&&Object.values(status).every(Boolean),checks:ids.map(id=>({id:id==='execution_disabled'&&allowExecution===true?'execution_gate_valid':id,ok:status[id]})),...(code?{code}:{})});
+ if(typeof allowExecution!=='boolean'||typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||runtimeOperationId!==undefined&&(!uuid(runtimeOperationId)||runtimeOperationId!==runtimeOperationId.toLowerCase()))return report('invalid_configuration');
  let client,begun=false;
  try{
   client=await pool.connect();await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');begun=true;
@@ -134,7 +134,7 @@ export async function inspectAdminReadiness({pool,trustedAdminActorId,runtimeOpe
     AND kitsnode_autobid_admin.subject_health($1) AS ok FROM kitsnode_autobid_admin.registry_snapshot() r`,[trustedAdminActorId])).rows[0]?.ok===true;
   }
   if(status.schema_contract&&byName.get(`${execution}.gate`)?.can_select===true){
-   status.execution_disabled=(await client.query('SELECT count(*)=1 AND bool_and(singleton AND NOT enabled) AS ok FROM kitsnode_autobid_execution.gate')).rows[0]?.ok===true;
+   status.execution_disabled=(await client.query('SELECT count(*)=1 AND bool_and(singleton AND (NOT enabled OR $1::boolean)) AS ok FROM kitsnode_autobid_execution.gate',[allowExecution])).rows[0]?.ok===true;
   }
   await client.query('ROLLBACK');begun=false;
   return report();

@@ -7,7 +7,7 @@ async function fixture(t,{serverLifetime=0,desktopLifetime=1200,initialFailure=f
  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'kits-installed-launch-'));t.after(()=>{assert.equal(path.dirname(temporary),os.tmpdir());assert.match(path.basename(temporary),/^kits-installed-launch-/);fs.rmSync(temporary,{recursive:true,force:true,maxRetries:5,retryDelay:100});});
  const settings=path.join(temporary,'settings'),install=path.join(temporary,'program'),stage=path.join(temporary,'stage');fs.mkdirSync(settings);fs.mkdirSync(stage);
  const put=(relative,value)=>{const target=path.join(stage,relative);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,value);};
- put('runtime/node/node.exe','');fs.unlinkSync(path.join(stage,'runtime/node/node.exe'));fs.linkSync(process.execPath,path.join(stage,'runtime/node/node.exe'));
+ put('runtime/node/node.exe','');fs.unlinkSync(path.join(stage,'runtime/node/node.exe'));require('./test-runtime-file.cjs')(path.join(stage,'runtime/node/node.exe'));
  put('runtime/powershell/pwsh.exe','fixture-placeholder-never-executed');put('desktop/KitsnodeAdmin.exe','fixture-desktop-info-uses-local-node');
  put('app/scripts/run-admin-installed-windows.ps1',fs.readFileSync(source));put('app/scripts/autostart-job.cs',fs.readFileSync(path.join(root,'scripts/autostart-job.cs')));
  put('app/scripts/admin-settings-guard.ps1',fs.readFileSync(path.join(root,'scripts/admin-settings-guard.ps1')));
@@ -44,6 +44,18 @@ test('installed preview verifies a current release without reading credentials o
 test('installed preview refuses a tampered payload and an escaped current pointer',async t=>{
  const f=await fixture(t),{previewInstalledLaunch}=await import('../../scripts/windows-installed-launch.mjs');fs.appendFileSync(path.join(f.release,'runtime/powershell/pwsh.exe'),'TAMPER');await assert.rejects(previewInstalledLaunch({installRoot:f.install,settingsDirectory:f.settings}),/release_integrity_failed/);
  fs.writeFileSync(path.join(f.install,'current.json'),JSON.stringify({schemaVersion:1,aggregateSha256:f.sha,relativeRoot:'../outside',previousSha256:null}));await assert.rejects(previewInstalledLaunch({installRoot:f.install,settingsDirectory:f.settings}),/installed_launch_unavailable/);
+});
+
+test('desktop Chrome secret routing is explicit, independent and clears inherited source credentials',{skip:process.platform!=='win32',timeout:15000},async t=>{
+ const f=await fixture(t),command=`$ErrorActionPreference='Stop';. $env:KITS_FIXTURE_SUPERVISOR -InstallRoot $env:KITS_FIXTURE_INSTALL -ExpectedSha256 $env:KITS_FIXTURE_SHA;
+$secret=ConvertTo-SecureString ('B'*42+'A') -AsPlainText -Force;
+$chrome=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable (Join-Path $env:KITS_FIXTURE_INSTALL 'unused.exe') -ClientConfig (Join-Path $env:KITS_FIXTURE_SETTINGS 'admin-client.json') -RankCollectorSecret $secret -RankCollectorSource 'CHROME-EXISTING-PC-V1';
+if($chrome.Environment.ContainsKey('KITS_ADMIN_RANK_COLLECTOR_SECRET') -or $chrome.Environment['KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET'] -cne ('B'*42+'A') -or $chrome.Environment.ContainsKey('KITS_ADMIN_RANK_COLLECTOR_SOURCE')){throw 'wrong Chrome source environment'};
+$legacy=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable (Join-Path $env:KITS_FIXTURE_INSTALL 'unused.exe') -ClientConfig (Join-Path $env:KITS_FIXTURE_SETTINGS 'admin-client.json') -RankCollectorSecret $secret;
+if($legacy.Environment.ContainsKey('KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET') -or $legacy.Environment['KITS_ADMIN_RANK_COLLECTOR_SECRET'] -cne ('B'*42+'A')){throw 'wrong isolated source environment'};
+Write-Output 'PASS'`;
+ const result=run(command,{...f.env,KITS_ADMIN_RANK_COLLECTOR_SECRET:'INHERITED-SYNTHETIC',KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET:'INHERITED-SYNTHETIC',KITS_ADMIN_RANK_COLLECTOR_SOURCE:'unreviewed'});
+ assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),'PASS');
 });
 
 test('installed PowerShell verifier locks the pointer and every payload file, rejects extras and clears inherited secrets',{skip:process.platform!=='win32',timeout:30000},async t=>{

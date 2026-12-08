@@ -1,3 +1,31 @@
+import {createSupervisionDocumentsStore,createSupervisionDocumentsHttp} from './autobid-supervision-documents.mjs';
+import {createKeywordPerformanceHttp} from './autobid-keyword-performance.mjs';
+import {createAutobidCrossExclusionStore} from './autobid-cross-exclusion-store.mjs';
+import {createNaverCrossExclusionProvider} from './autobid-cross-exclusion-provider.mjs';
+import {createAutobidCrossExclusionCohortResolver} from './autobid-cross-exclusion-cohort.mjs';
+import {createAutobidCrossExclusionHttp} from './autobid-cross-exclusion-http.mjs';
+import {createAutobidRankObservationStore} from './autobid-rank-observation-store.mjs';
+import {createAutobidRankObservationHttp} from './autobid-rank-observation-http.mjs';
+import {createRankCollectorEnvelopeVerifier} from './autobid-rank-collector-auth.mjs';
+import {createAutobidCampaignBudgetStore} from './autobid-campaign-budget-store.mjs';
+import {createNaverCampaignBudgetProvider} from './autobid-campaign-budget-provider.mjs';
+import {createAutobidCampaignBudgetHttp} from './autobid-campaign-budget-http.mjs';
+import {createAutobidIndividualBidSetup} from './autobid-individual-bid-setup.mjs';
+import {createAutobidSavedSettingsStart} from './autobid-saved-settings-start.mjs';
+import {createAutobidProfileStart} from './autobid-profile-execution.mjs';
+import {createRankCollectorSourceRegistry,isolatedRankCollectorId} from './autobid-rank-source-config.mjs';
+import {createAutobidProfileExecutionHttp} from './autobid-profile-execution-http.mjs';
+import {createAutobidGroupAdvertisingStore} from './autobid-group-advertising-store.mjs';
+import {createNaverGroupAdvertisingProvider} from './autobid-group-advertising-provider.mjs';
+import {createAutobidGroupAdvertisingHttp} from './autobid-group-advertising-http.mjs';
+import {createAutobidCampaignAdvertisingStore} from './autobid-campaign-advertising-store.mjs';
+import {createNaverCampaignAdvertisingProvider} from './autobid-campaign-advertising-provider.mjs';
+import {createAutobidCampaignAdvertisingHttp} from './autobid-campaign-advertising-http.mjs';
+import {createAutobidRegisteredProductObservation} from './autobid-registered-product-observation.mjs';
+import {createAutobidExactTargetRefresh,createAutobidExactTargetRefreshHttp} from './autobid-exact-target-refresh.mjs';
+import {createAutobidRegisteredProductObservationHttp} from './autobid-registered-product-observation-http.mjs';
+import {createAutobidAdvertisingProfilesStore} from './autobid-advertising-profiles.mjs';
+import {createAutobidAdvertisingProfilesHttp} from './autobid-advertising-profiles-http.mjs';
 import {createAutobidExecutionHostHttp} from './autobid-execution-host-http.mjs';
 import {createAutobidManagedConnectionStore} from './autobid-managed-connection-store.mjs';
 import {createAutobidManagedConnectionHttp} from './autobid-managed-connection-http.mjs';
@@ -33,9 +61,9 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
  * Every HTTP request owns its session context; concurrent calls cannot replace
  * the actor used to resolve a catalog binding. */
 export function createAutobidPersistentAdminService({enabled=false,pool,authClient,origin,
-  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false,dailyBudgetEnabled=false,executionControlEnabled=false,rulePreparationEnabled=false,getExecutionHostStatus=()=>({enabled:false,state:'disabled'})}={}) {
+  trustedAdminActorId,getOperatorCredentials,fetcher,now=Date.now,performanceReportsEnabled=false,performanceHistoryEnabled=false,performanceCollectionEnabled=false,dailyBudgetEnabled=false,executionControlEnabled=false,rulePreparationEnabled=false,advertisingProfilesEnabled=false,campaignBudgetEnabled=false,campaignBudgetWriteEnabled=false,crossExclusionsEnabled=false,crossExclusionsWriteEnabled=false,rankObservationsEnabled=false,observedRankExecutionEnabled=false,groupAdvertisingEnabled=false,groupAdvertisingWriteEnabled=false,rankCollectorId=isolatedRankCollectorId,getRankCollectorSecret=async()=>null,getExecutionHostStatus=()=>({enabled:false,state:'disabled'})}={}) {
   if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
-  if(typeof rulePreparationEnabled!=='boolean'||rulePreparationEnabled&&!executionControlEnabled||typeof executionControlEnabled!=='boolean'||executionControlEnabled&&!dailyBudgetEnabled||typeof dailyBudgetEnabled!=='boolean'||dailyBudgetEnabled&&!performanceCollectionEnabled||typeof performanceCollectionEnabled!=='boolean'||performanceCollectionEnabled&&!performanceHistoryEnabled||typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
+  if(typeof advertisingProfilesEnabled!=='boolean'||typeof rulePreparationEnabled!=='boolean'||rulePreparationEnabled&&!executionControlEnabled||typeof executionControlEnabled!=='boolean'||executionControlEnabled&&!dailyBudgetEnabled||typeof dailyBudgetEnabled!=='boolean'||dailyBudgetEnabled&&!performanceCollectionEnabled||typeof performanceCollectionEnabled!=='boolean'||performanceCollectionEnabled&&!performanceHistoryEnabled||typeof performanceReportsEnabled!=='boolean'||typeof performanceHistoryEnabled!=='boolean'||performanceHistoryEnabled&&!performanceReportsEnabled||!uuid(trustedAdminActorId)||typeof pool?.query!=='function'||typeof authClient?.auth?.getUser!=='function'
     ||![getOperatorCredentials,fetcher,now,getExecutionHostStatus].every(x=>typeof x==='function'))throw TypeError('invalid_configuration');
   const store=createAutobidAdminPostgresStore({enabled:true,pool,trustedAdminActorId,allowReadOnlyDraftEditing:true});
   const active=createActiveSessionVerifier({authClient,now,isActive:async({userId,sessionId})=>
@@ -52,12 +80,43 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   };
   const verifyOperator=async id=>id.toLowerCase()===trustedAdminActorId.toLowerCase();
   const dependencies={enabled:true,origin,verifySession,verifyOperator,allowRequest:store.allowRequest};
+  const supervisionDocuments=createSupervisionDocumentsHttp({...dependencies,store:createSupervisionDocumentsStore({pool,trustedAdminActorId})});
+  // Registered bid reporting has the same delegated READ scope as the catalog.
+  // Resolve the server-owned target and prove its exact hierarchy afresh; do
+  // not make a report depend on catalog proof registration or write readiness.
+  const productObservation=createAutobidRegisteredProductObservation({enabled:true,resolveTarget:input=>store.resolveBudgetTarget(input),getOperatorCredentials,fetcher,now});
+  const productObservationHttp=createAutobidRegisteredProductObservationHttp({...dependencies,observer:productObservation,now});
+  if(typeof campaignBudgetEnabled!=='boolean'||typeof campaignBudgetWriteEnabled!=='boolean'||campaignBudgetWriteEnabled&&!campaignBudgetEnabled)throw TypeError('invalid_configuration');
+  const campaignBudgetStore=createAutobidCampaignBudgetStore({enabled:campaignBudgetEnabled,pool,trustedAdminActorId,now});
+  const campaignBudgetProvider=createNaverCampaignBudgetProvider({enabled:campaignBudgetEnabled,writeEnabled:campaignBudgetWriteEnabled,getOperatorCredentials,fetcher,now,resolveBinding:campaignBudgetStore.resolveBinding,journal:campaignBudgetStore.journal});
+  const campaignBudgetHttp=createAutobidCampaignBudgetHttp({...dependencies,enabled:campaignBudgetEnabled,provider:campaignBudgetProvider,now});
+  if(typeof groupAdvertisingEnabled!=='boolean'||typeof groupAdvertisingWriteEnabled!=='boolean'||groupAdvertisingWriteEnabled&&!groupAdvertisingEnabled)throw TypeError('invalid_configuration');
+  const groupAdvertisingStore=createAutobidGroupAdvertisingStore({enabled:groupAdvertisingEnabled,pool,trustedAdminActorId,now});
+  const groupAdvertisingProvider=createNaverGroupAdvertisingProvider({enabled:groupAdvertisingEnabled,writeEnabled:groupAdvertisingWriteEnabled,resolveBinding:groupAdvertisingStore.resolveBinding,journal:groupAdvertisingStore.journal,getOperatorCredentials,fetcher,now});
+  // Both explicit advertising switches use the existing lifecycle permission.
+  // Campaign changes have their own durable journal and campaign-wide fence.
+  const campaignAdvertisingStore=createAutobidCampaignAdvertisingStore({enabled:groupAdvertisingEnabled,pool,trustedAdminActorId,now});
+  const campaignAdvertisingProvider=createNaverCampaignAdvertisingProvider({enabled:groupAdvertisingEnabled,writeEnabled:groupAdvertisingWriteEnabled,resolveBinding:campaignAdvertisingStore.resolveBinding,journal:campaignAdvertisingStore.journal,getOperatorCredentials,fetcher,now});
+  const campaignAdvertisingHttp=createAutobidCampaignAdvertisingHttp({...dependencies,enabled:groupAdvertisingEnabled,provider:campaignAdvertisingProvider,now});
+  if(typeof crossExclusionsEnabled!=='boolean'||typeof crossExclusionsWriteEnabled!=='boolean'||crossExclusionsWriteEnabled&&!crossExclusionsEnabled||crossExclusionsEnabled&&!advertisingProfilesEnabled||typeof rankObservationsEnabled!=='boolean'||typeof getRankCollectorSecret!=='function'||rankObservationsEnabled&&!advertisingProfilesEnabled)throw TypeError('invalid_configuration');
+  let crossProvider,crossStore;
+  const cohort=createAutobidCrossExclusionCohortResolver({enabled:crossExclusionsEnabled,resolveBinding:(...args)=>crossStore.resolveBinding(...args),getOperatorCredentials,fetcher,now});
+  crossStore=createAutobidCrossExclusionStore({enabled:crossExclusionsEnabled,pool,trustedAdminActorId,readGroup:(...args)=>crossProvider.readGroup(...args),resolveCohort:cohort,now});
+  crossProvider=createNaverCrossExclusionProvider({enabled:crossExclusionsEnabled,writeEnabled:crossExclusionsWriteEnabled,resolveBinding:crossStore.resolveBinding,resolvePlan:crossStore.resolvePlan,journal:crossStore.journal,getOperatorCredentials,fetcher,now});
+  const crossHttp=createAutobidCrossExclusionHttp({...dependencies,enabled:crossExclusionsEnabled,store:crossStore,provider:crossProvider,now});
+  const rankCollectorRegistry=createRankCollectorSourceRegistry({collectorId:rankCollectorId,getCollectorSecret:getRankCollectorSecret});
+  const verifyCollectorEnvelope=createRankCollectorEnvelopeVerifier({getCollectorSecret:rankCollectorRegistry.getSecret,now});
+  if(typeof observedRankExecutionEnabled!=='boolean'||observedRankExecutionEnabled&&!(advertisingProfilesEnabled&&rankObservationsEnabled&&crossExclusionsEnabled&&rulePreparationEnabled&&executionControlEnabled))throw TypeError('invalid_configuration');
+  const rankSourceStore=createAutobidRankObservationStore({enabled:rankObservationsEnabled,pool,trustedAdminActorId,now,isCollectorRegistered:rankCollectorRegistry.isRegistered,verifyCollectorEnvelope});
+  const rankSourceHttp=createAutobidRankObservationHttp({...dependencies,enabled:rankObservationsEnabled,store:rankSourceStore});
   const managedConnections=createAutobidManagedConnectionHttp({...dependencies,now,
-    store:createAutobidManagedConnectionStore({enabled:true,pool,trustedAdminActorId,now}),
+    store:createAutobidManagedConnectionStore({enabled:true,pool,trustedAdminActorId,now,onlineEnrollment:true}),
     discoverAccounts:createAutobidOperatorAccountDiscovery({enabled:true,getOperatorCredentials,fetcher,now})});
   const executionHost=createAutobidExecutionHostHttp({...dependencies,getStatus:getExecutionHostStatus,now});
   const requests=createAdvertiserRequestHttp({...dependencies,store:store.preferences});
   const drafts=createAutobidProductDraftHttp({...dependencies,store:store.productDrafts});
+  const profilesStore=createAutobidAdvertisingProfilesStore({enabled:advertisingProfilesEnabled,pool,trustedAdminActorId});
+  const profiles=createAutobidAdvertisingProfilesHttp({...dependencies,enabled:advertisingProfilesEnabled,store:profilesStore});
   const resolveTarget=input=>store.resolveReportTarget(input);
   const history=performanceHistoryEnabled?createAutobidPerformanceHistoryStore({enabled:true,pool,trustedAdminActorId}):undefined;
   const reportDependencies={...dependencies,enabled:performanceReportsEnabled,resolveTarget,
@@ -65,14 +124,47 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const prepareReportTarget=createAutobidPerformanceTargetPreparer({resolveTarget,resolveStaleTarget:input=>store.resolveBudgetTarget(input),
     authorize:input=>store.authorize(input),resolveConnection:(binding,context)=>store.resolveConnection(binding,context),recordCatalogTargets:input=>store.recordCatalogTargets(input),
     verifySession,getOperatorCredentials,fetcher,now});
-  const reports=createAutobidPerformanceHttp({...reportDependencies,timeoutMs:null,prepareTarget:prepareReportTarget}),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify'});
+  const keywordPerformance=createKeywordPerformanceHttp({...dependencies,enabled:performanceReportsEnabled,prepareTarget:prepareReportTarget,resolveTarget,getOperatorCredentials,fetcher,now});
+  const exactTargetRefresh=createAutobidExactTargetRefresh({resolveTarget:input=>store.resolveBudgetTarget(input),resolveFreshTarget:resolveTarget,recordCatalogTargets:input=>store.recordCatalogTargets(input),getOperatorCredentials,fetcher,now});
+  const exactTargetRefreshHttp=createAutobidExactTargetRefreshHttp({...dependencies,refresh:exactTargetRefresh,now});
+  const groupAdvertisingHttp=createAutobidGroupAdvertisingHttp({...dependencies,enabled:groupAdvertisingEnabled,provider:groupAdvertisingProvider,prepareTarget:prepareReportTarget,now});
+  const reports=createAutobidPerformanceHttp({...reportDependencies,timeoutMs:null,prepareTarget:prepareReportTarget}),verifyReport=createAutobidPerformanceHttp({...reportDependencies,mode:'verify',prepareTarget:async({actor,connectionId,productId,signal})=>{const target=await store.resolveBudgetTarget({actor,connectionId,productId});return !!target&&exactTargetRefresh({actor,connectionId,campaignId:target.campaignId,groupId:target.groupId,productId},{signal});}});
   const collection=createAutobidPerformanceCollectionService({...reportDependencies,enabled:performanceCollectionEnabled});
   const budgetStore=createAutobidDailyBudgetStore({enabled:dailyBudgetEnabled,pool,trustedAdminActorId});
   const budgetMonitor=createAutobidDailyBudgetMonitor({enabled:dailyBudgetEnabled,store:budgetStore,now,
     readerForTarget:createBoundDailySpendReaderFactory({enabled:dailyBudgetEnabled,resolveTarget,getOperatorCredentials,fetcher,now})});
   const budgetHttp=createAutobidDailyBudgetHttp({...dependencies,enabled:dailyBudgetEnabled,store:budgetStore,now,resolveTarget:input=>store.resolveBudgetTarget(input)});
-  const executionControl=createAutobidExecutionControlHttp({...dependencies,enabled:executionControlEnabled,now,store:createAutobidExecutionControlStore({enabled:executionControlEnabled,pool,trustedAdminActorId,now})});
-  const rulePreparation=createAutobidRulePreparationHttp({...dependencies,enabled:rulePreparationEnabled,now,store:createAutobidRulePreparationStore({enabled:rulePreparationEnabled,pool,trustedAdminActorId,now}),readObservation:createAutobidRulePreparationReader({enabled:rulePreparationEnabled,getOperatorCredentials,fetcher,now})});
+  const controlStore=createAutobidExecutionControlStore({enabled:executionControlEnabled,pool,trustedAdminActorId,now});
+  const preparationStore=createAutobidRulePreparationStore({enabled:rulePreparationEnabled,pool,trustedAdminActorId,now});
+  const readPreparation=createAutobidRulePreparationReader({enabled:rulePreparationEnabled,getOperatorCredentials,fetcher,now});
+  const savedStartOptions={drafts:store.productDrafts,authorize:input=>store.executionAuthorization(input),preparation:preparationStore,readObservation:readPreparation,control:controlStore,prepareTarget:prepareReportTarget,now,
+    ensureIndividual:createAutobidIndividualBidSetup({readObservation:createAutobidRulePreparationReader({enabled:rulePreparationEnabled,getOperatorCredentials,fetcher,now,allowGroupBid:true}),journal:input=>store.groupBidSetup(input),getOperatorCredentials,fetcher,now}),
+    refreshBudget:async input=>{const target=await store.resolveBudgetTarget(input);if(!target)return;await budgetMonitor.check({actor:input.actor,target,signal:input.signal,refresh:()=>prepareReportTarget(input)});}};
+  const startSaved=createAutobidSavedSettingsStart(savedStartOptions);
+  const rankSourceReady=async()=>{const registered=await rankCollectorRegistry.ready(),host=getExecutionHostStatus();return observedRankExecutionEnabled&&registered&&host?.enabled===true&&['idle','running'].includes(host.state);};
+  const startProfileSaved=createAutobidSavedSettingsStart({...savedStartOptions,beforeStart:async input=>{
+    const p=input.profileContext;if(!p||!observedRankExecutionEnabled||!await rankSourceReady())return false;
+    const current=await profilesStore.call({actor:input.actor,input:{action:'read',connectionId:p.connectionId,campaignId:p.campaignId,groupId:p.groupId,productId:p.productId,profileId:p.profileId}});
+    if(current?.ok!==true||current.item?.id!==p.profileId||current.item.revision!==p.profileRevision||current.item.selected!==true)return false;
+    return (await crossStore.verifyAppliedProfile({actor:input.actor,...p}))?.ok===true;
+  }});
+  const profileStart=createAutobidProfileStart({enabled:observedRankExecutionEnabled,profiles:profilesStore,drafts:store.productDrafts,prepareTarget:prepareReportTarget,resolveTarget:input=>store.resolveBudgetTarget(input),startSaved:startProfileSaved,control:controlStore,verifyCrossProfile:input=>crossStore.verifyAppliedProfile(input),refreshBudget:savedStartOptions.refreshBudget,rankSourceReady,now});
+  const profileExecutionHttp=createAutobidProfileExecutionHttp({...dependencies,enabled:observedRankExecutionEnabled,start:profileStart,now});
+  const guardedStart=async input=>{
+    if(input.action==='start_saved'&&!rulePreparationEnabled)return null;
+    if(advertisingProfilesEnabled){
+      // Named keyword profiles must not silently fall back to the old product
+      // average-position estimate. Rank observation is a separate capability.
+      if(input.action==='start_saved'&&!await prepareReportTarget(input))return null;
+      const target=await store.resolveBudgetTarget(input);if(!target)return null;
+      const result=await profilesStore.call({actor:input.actor,input:{action:'overview',connectionId:input.connectionId}});
+      if(result?.ok!==true)return null;
+      if(result.items.some(p=>p.groupId===target.groupId))return {error:'actual_rank_verification_required'};
+    }
+    return input.action==='start_saved'?startSaved(input):controlStore.control(input);
+  };
+  const executionControl=createAutobidExecutionControlHttp({...dependencies,enabled:executionControlEnabled,timeoutMs:40000,now,store:{control:input=>['start_saved','start'].includes(input.action)?guardedStart(input):controlStore.control(input)}});
+  const rulePreparation=createAutobidRulePreparationHttp({...dependencies,enabled:rulePreparationEnabled,now,store:preparationStore,readObservation:readPreparation});
   const periodic=createAutobidPeriodicCollection({enabled:performanceCollectionEnabled,verifySession,now,
     ...(dailyBudgetEnabled?{checkBudget:input=>budgetMonitor.check(input)}:{}),
     listTargets:input=>store.listCollectionTargets(input),isDue:input=>store.collectionDue(input),collect:collection.collect,
@@ -110,9 +202,20 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const handle=async request=>{
     let target;try{target=new URL(request.url);}catch{return reply(404,{ok:false});}
     if(target.search||target.hash)return reply(404,{ok:false});
+    if(target.pathname==='/api/autobid-keyword-performance')return keywordPerformance(request);
+    if(target.pathname==='/api/autobid-cross-exclusions')return crossHttp(request);
+    if(target.pathname==='/api/autobid-rank-observations')return rankSourceHttp(request);
+    if(target.pathname==='/api/autobid-campaign-budget')return campaignBudgetHttp(request);
     if(target.pathname==='/api/admin/connections')return managedConnections(request);
     if(target.pathname==='/api/advertiser-requests')return requests(request);
     if(target.pathname==='/api/autobid-product-drafts')return drafts(request);
+    if(target.pathname==='/api/autobid-supervision-documents')return supervisionDocuments(request);
+    if(target.pathname==='/api/autobid-advertising-profiles')return profiles(request);
+    if(target.pathname==='/api/autobid-profile-execution')return profileExecutionHttp(request);
+    if(target.pathname==='/api/autobid-group-advertising')return groupAdvertisingHttp(request);
+    if(target.pathname==='/api/autobid-campaign-advertising')return campaignAdvertisingHttp(request);
+    if(target.pathname==='/api/autobid-product-observation')return productObservationHttp(request);
+    if(target.pathname==='/api/autobid-target-refresh')return exactTargetRefreshHttp(request);
     if(target.pathname==='/api/admin/performance-report')return reports(request);
     if(target.pathname==='/api/admin/performance-report-verify')return verifyReport(request);
     if(target.pathname==='/api/admin/performance-collection')return periodicHttp(request);
@@ -151,7 +254,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
       // Account labels remain available for explicit renewal review. Actual
       // catalog, document, rule and worker authority still checks live expiry.
       const items=rows.items.filter(row=>row.active===true&&row.read_allowed===true&&Number.isFinite(Date.parse(row.delegation_expires_at)))
-        .map(row=>({connectionId:row.id,accountSuffix:String(row.ad_account_id).padStart(4,'0').slice(-4),...(Date.parse(row.delegation_expires_at)<=finalTime?{delegationExpired:true}:{})}));
+        .map(row=>({connectionId:row.id,adAccountId:String(row.ad_account_id),customerId:String(row.customer_id),accountSuffix:String(row.ad_account_id).padStart(4,'0').slice(-4),...(Date.parse(row.delegation_expires_at)<=finalTime?{delegationExpired:true}:{})}));
       if(items.length>100||items.some(row=>!uuid(row.connectionId)))return reply(409,{ok:false});
       return reply(200,{ok:true,items,nextCursor:null});
     }catch{return reply(503,{ok:false});}

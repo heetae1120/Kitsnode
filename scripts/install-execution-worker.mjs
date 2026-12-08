@@ -11,6 +11,7 @@ import {readCleanupSource,inspectCronEngine,inspectPerformanceCleanupInstallatio
 import {readDailyBudgetSource,inspectDailyBudgetInstallation} from './install-daily-budget.mjs';
 import {readAdminControlSources,inspectAdminControlInstallation} from './install-admin-controls.mjs';
 import {readRulePreparationSource,inspectRulePreparationInstallation} from './install-rule-preparation.mjs';
+import {inspectReviewedRankSource} from '../keyword-api/src/autobid-observed-source-readiness.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url)),sha=x=>createHash('sha256').update(x).digest('hex');
 const hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x),uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 export const executionWorkerSource='supabase/migrations/20261202012142_autobid_execution_worker.sql';
@@ -30,6 +31,7 @@ export async function inspectExecutionWorkerInstallation(db,{sourceSha256,lock=f
  if(!presence.receipt&&!presence.objects)return {valid:true,installed:false};if(!presence.receipt||!presence.objects)return {valid:false,installed:false};
  const rows=(await db.query('SELECT singleton,source_sha256,schema_sha256 FROM kitsnode_member_private.execution_worker_installation'+(lock?' FOR SHARE':''))).rows;
  if(rows.length!==1||rows[0].singleton!==true||rows[0].source_sha256!==sourceSha256||!hash(rows[0].schema_sha256))return {valid:false,installed:false};
+ const rankSource=await inspectReviewedRankSource(db);if(!rankSource.valid)return {valid:false,installed:false};
  const shape=(await db.query(`SELECT
  EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname='kitsnode_autobid_execution_worker' AND NOT r.rolcanlogin AND r.rolinherit AND NOT(r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication) AND r.rolconfig IS NULL AND NOT EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid))
  AND NOT has_database_privilege('kitsnode_autobid_execution_worker',current_database(),'CREATE')
@@ -38,9 +40,9 @@ export async function inspectExecutionWorkerInstallation(db,{sourceSha256,lock=f
  AND (SELECT count(*)=2 AND bool_and(pg_has_role(current_user,p.proowner,'USAGE') AND p.proconfig @> ARRAY['search_path=pg_catalog'] AND p.prosecdef=(p.proname='worker_action') AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner AND NOT(p.proname='worker_action' AND a.grantee=(SELECT oid FROM pg_roles WHERE rolname='kitsnode_autobid_execution_worker')))) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='kitsnode_autobid_admin' AND p.proname IN('worker_rule','worker_action'))
  AND has_function_privilege('kitsnode_autobid_execution_worker','kitsnode_autobid_admin.worker_action(uuid,text,jsonb)','EXECUTE')
  AND NOT has_function_privilege('kitsnode_autobid_execution_worker','kitsnode_autobid_admin.worker_rule(uuid,uuid,boolean,bigint)','EXECUTE')
- AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_execution','kitsnode_autobid_admin') AND has_schema_privilege('kitsnode_autobid_execution_worker',n.oid,'USAGE') AND has_function_privilege('kitsnode_autobid_execution_worker',p.oid,'EXECUTE') AND NOT(n.nspname='kitsnode_autobid_admin' AND p.proname='worker_action'))
+ AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_execution','kitsnode_autobid_admin') AND has_schema_privilege('kitsnode_autobid_execution_worker',n.oid,'USAGE') AND has_function_privilege('kitsnode_autobid_execution_worker',p.oid,'EXECUTE') AND NOT(n.nspname='kitsnode_autobid_admin' AND (p.proname='worker_action' OR $1::boolean AND p.proname='rank_observation_worker')))
  AND NOT EXISTS(SELECT 1 FROM unnest(ARRAY['anon','authenticated','service_role','kitsnode_autobid_config_server','kitsnode_autobid_runtime']) r WHERE has_function_privilege(r,'kitsnode_autobid_admin.worker_action(uuid,text,jsonb)','EXECUTE') OR has_function_privilege(r,'kitsnode_autobid_admin.worker_rule(uuid,uuid,boolean,bigint)','EXECUTE'))
- AND EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='kitsnode_member_private.execution_worker_installation'::regclass AND c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner) AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)) AS ok`)).rows[0]?.ok===true;
+ AND EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='kitsnode_member_private.execution_worker_installation'::regclass AND c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner) AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)) AS ok`,[rankSource.available])).rows[0]?.ok===true;
  const valid=shape&&rows[0].schema_sha256===await fingerprint(db);return {valid,installed:valid};
 }
 export async function installExecutionWorker({pool,trustedAdminActorId,runtimeOperationId,apply=false,expectedSourceSha256,loadSource=readExecutionWorkerSource,probeCron=inspectCronEngine}={}){

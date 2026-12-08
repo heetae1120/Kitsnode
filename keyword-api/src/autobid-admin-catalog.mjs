@@ -51,12 +51,12 @@ export function createAutobidAdminCatalog({enabled=false,verifySession,authorize
    const cmp=await list('campaigns');
    if(cmp.some(x=>!x||!id(x.nccCampaignId,'cmp')||rowCustomer(x.customerId)!==before.customerId)||!unique(cmp,'nccCampaignId'))return fail('invalid_response');
    let items;
-   if(q.action==='campaigns')items=cmp.map(x=>({id:x.nccCampaignId,name:label(x.name),status:status(x.status),type:status(x.campaignTp)}));
+   if(q.action==='campaigns')items=cmp.map(x=>({id:x.nccCampaignId,name:label(x.name),status:status(x.status),...(status(x.statusReason)?{statusReason:status(x.statusReason)}:{}),type:status(x.campaignTp)}));
    else{
     if(!cmp.some(x=>x.nccCampaignId===q.campaignId))return fail('not_found');
     const groups=await list('adgroups',q.campaignId);
     if(groups.some(x=>!x||!id(x.nccAdgroupId,'grp')||rowCustomer(x.customerId)!==before.customerId||x.nccCampaignId!==q.campaignId)||!unique(groups,'nccAdgroupId'))return fail('invalid_response');
-    if(q.action==='groups')items=groups.map(x=>({id:x.nccAdgroupId,name:label(x.name),status:status(x.status),type:status(x.adgroupType),bid:bid(x.bidAmt)}));
+    if(q.action==='groups')items=groups.map(x=>({id:x.nccAdgroupId,name:label(x.name),status:status(x.status),...(status(x.statusReason)?{statusReason:status(x.statusReason)}:{}),type:status(x.adgroupType),bid:bid(x.bidAmt)}));
     else{
      const group=groups.find(x=>x.nccAdgroupId===q.groupId);if(!group)return fail('not_found');
      if(q.action==='products'&&group.adgroupType!=='SHOPPING'||q.action==='keywords'&&group.adgroupType!=='WEB_SITE')return fail('not_found');
@@ -64,7 +64,7 @@ export function createAutobidAdminCatalog({enabled=false,verifySession,authorize
      const rows=q.action==='products'?data.filter(x=>x?.type==='SHOPPING_PRODUCT_AD'):data;
      const key=q.action==='products'?'nccAdId':'nccKeywordId',prefix=q.action==='products'?'nad':'nkw';
      if(rows.some(x=>!x||!id(x[key],prefix)||rowCustomer(x.customerId)!==before.customerId||x.nccAdgroupId!==q.groupId)||!unique(rows,key))return fail('invalid_response');
-     items=rows.map(x=>{const attr=q.action==='products'?x.adAttr:x,usesGroup=groupFlag(attr?.useGroupBidAmt),individualBid=usesGroup===false?bid(attr?.bidAmt):null,groupBid=usesGroup===true?bid(group.bidAmt):null;return {id:x[key],name:label(q.action==='products'?(x.referenceData?.productName??x.referenceData?.productTitle):x.keyword),status:status(x.status),useGroupBid:usesGroup,individualBid,groupBid,effectiveBid:usesGroup===true?groupBid:usesGroup===false?individualBid:null}});
+     items=rows.map(x=>{const attr=q.action==='products'?x.adAttr:x,usesGroup=groupFlag(attr?.useGroupBidAmt),individualBid=usesGroup===false?bid(attr?.bidAmt):null,groupBid=usesGroup===true?bid(group.bidAmt):null;return {id:x[key],name:label(q.action==='products'?(x.referenceData?.productName??x.referenceData?.productTitle):x.keyword),status:status(x.status),...(status(x.statusReason)?{statusReason:status(x.statusReason)}:{}),useGroupBid:usesGroup,individualBid,groupBid,effectiveBid:usesGroup===true?groupBid:usesGroup===false?individualBid:null}});
     }
    }
    if(items.length>1000)return fail('too_many_results');

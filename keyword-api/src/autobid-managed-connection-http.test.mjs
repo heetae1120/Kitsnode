@@ -40,7 +40,7 @@ test('authorize review and apply each independently rediscover the exact OWNER o
 });
 test('authorize requires fixed explicit evidence with a future expiry no longer than 24 hours',async()=>{
  const input=authorizationInput();for(const delta of [1,86400000])assert.equal(validManagedConnectionInput({...input,evidence:{...writeEvidence,expiresAt:new Date(time+delta).toISOString()}},time),true);
- for(const invalid of [{...input,ownerId:id},{...input,connectionId:undefined},{...input,adAccountId:undefined},{...input,customerId:undefined},{...input,evidence:undefined},{...input,evidence:{...writeEvidence,termsVersion:'managed-read-v1'}},{...input,evidence:{...writeEvidence,scope:'READ_ONLY'}},{...input,evidence:{...writeEvidence,reference:' '}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time).toISOString()}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time+86400001).toISOString()}},{...input,evidence:{...writeEvidence,token:'SECRET'}}]){
+ for(const invalid of [{...input,ownerId:id},{...input,connectionId:undefined},{...input,adAccountId:undefined},{...input,customerId:undefined},{...input,evidence:{...writeEvidence,termsVersion:'managed-read-v1'}},{...input,evidence:{...writeEvidence,scope:'READ_ONLY'}},{...input,evidence:{...writeEvidence,reference:' '}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time).toISOString()}},{...input,evidence:{...writeEvidence,expiresAt:new Date(time+86400001).toISOString()}},{...input,evidence:{...writeEvidence,token:'SECRET'}}]){
   const f=authorizeFixture();assert.equal((await f.request(invalid)).status,400);assert.equal(f.calls.length,0);assert.equal(f.applied.length,0);
  }
 });
@@ -61,4 +61,11 @@ test('authorize retains origin, administrator, rate, stale-session and deadline 
  const wrongOrigin=authorizeFixture();assert.equal((await wrongOrigin.request(authorizationInput(),{headers:{origin:'https://other.invalid',authorization:'Bearer SYNTHETIC','content-type':'application/json'}})).status,403);assert.equal(wrongOrigin.applied.length,0);
  let count=0;const stale=authorizeFixture({verifySession:async()=>({...actor,generation:++count>1?sessionId:id})});assert.equal((await stale.request({action:'apply',operationId:id,review:authorizationReview()})).status,401);assert.equal(stale.applied.length,0);
  let release,entered;const begun=new Promise(resolve=>entered=resolve),late=authorizeFixture({timeoutMs:10,discoverAccounts:async()=>{entered();await new Promise(resolve=>release=resolve);return discovery;}}),pending=late.request({action:'apply',operationId:id,review:authorizationReview()});await begun;assert.equal((await pending).status,503);release();await new Promise(resolve=>setImmediate(resolve));assert.equal(late.applied.length,0);
+});
+
+test('minimal authorization gets the fixed standing policy from the server, without renderer memo or expiry',async()=>{
+ const policy={reference:'program-managed:existing-kitsnode-advertiser',termsVersion:'managed-autobid-standing-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:'9999-12-31T23:59:59.999Z'};
+ let received;const f=authorizeFixture({store:{review:async input=>{received=input;return {...authorizationReview(),evidence:policy};},apply:async()=>null}});
+ const {evidence:ignored,...minimal}=authorizationInput();const result=await f.request(minimal);assert.equal(result.status,200);assert.deepEqual(received.evidence,policy);
+ assert.equal(validManagedConnectionInput({...minimal,evidence:{...policy,reference:'forged'}},time),false);
 });

@@ -12,6 +12,7 @@ import {inspectPerformanceHistory} from './src/autobid-performance-history-readi
 import {inspectRulePreparationReadiness} from './src/autobid-rule-preparation-readiness.mjs';
 import {inspectAdminControlsReadiness} from './src/autobid-admin-controls-readiness.mjs';
 import {inspectDailyBudgetReadiness} from './src/autobid-daily-budget-readiness.mjs';
+import {readRankCollectorSourceConfig} from './src/autobid-rank-source-config.mjs';
 import {createExecutionWorkerService} from './src/autobid-worker-server.mjs';
 
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -51,11 +52,13 @@ export async function closeAdminServices({workerService,maintenance,handle,serve
 }
 export async function startAdminServer({env=process.env,transport=fetch,createPool=options=>new pg.Pool(options),inspectReadiness=inspectAdminReadiness}={}) {
   const config=readAdminServerConfig(env);if(!config)return null;
+  const rankSource=readRankCollectorSourceConfig(env);
   const pool=createPool(createAdminDatabasePoolConfig(config));let workerService,server,handle;
   try{
     const authFetch=(input,init={})=>transport(input,{...init,signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
     const authClient=createClient(`https://${config.trustedProjectRef}.supabase.co`,config.publishableKey,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:authFetch}});
-    handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',rulePreparationEnabled:env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft',getExecutionHostStatus:()=>workerService?.status()??{enabled:false,state:'disabled'},
+    handle=createAutobidPersistentAdminService({...config,enabled:true,pool,authClient,fetcher:transport,advertisingProfilesEnabled:env.KITS_ADMIN_ADVERTISING_PROFILES==='saved_profiles',campaignBudgetEnabled:['read_only','reviewed_write'].includes(env.KITS_ADMIN_CAMPAIGN_BUDGET),campaignBudgetWriteEnabled:env.KITS_ADMIN_CAMPAIGN_BUDGET==='reviewed_write',groupAdvertisingEnabled:['read_only','reviewed_write'].includes(env.KITS_ADMIN_GROUP_ADVERTISING),groupAdvertisingWriteEnabled:env.KITS_ADMIN_GROUP_ADVERTISING==='reviewed_write',crossExclusionsEnabled:['read_only','reviewed_write'].includes(env.KITS_ADMIN_CROSS_EXCLUSIONS),crossExclusionsWriteEnabled:env.KITS_ADMIN_CROSS_EXCLUSIONS==='reviewed_write',rankObservationsEnabled:env.KITS_ADMIN_RANK_OBSERVATIONS==='signed_desktop',rankCollectorId:rankSource.collectorId,getRankCollectorSecret:rankSource.getCollectorSecret,performanceReportsEnabled:env.KITS_ADMIN_PERFORMANCE_REPORTS==='read_only',performanceHistoryEnabled:env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days',performanceCollectionEnabled:env.KITS_ADMIN_PERFORMANCE_COLLECTION==='foreground_hourly',dailyBudgetEnabled:env.KITS_ADMIN_DAILY_BUDGET==='reported_stop',executionControlEnabled:env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules',rulePreparationEnabled:env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft',getExecutionHostStatus:()=>workerService?.status()??{enabled:false,state:'disabled'},
+      observedRankExecutionEnabled:env.KITS_ADMIN_WORKER_ESTIMATE_POLICY==='observed_keyword_rank_pc_v1'&&env.KITS_ADMIN_EXECUTION_WORKER==='approved_rules'&&env.KITS_ADMIN_RANK_OBSERVATIONS==='signed_desktop'&&env.KITS_ADMIN_ADVERTISING_PROFILES==='saved_profiles'&&env.KITS_ADMIN_RULE_PREPARATION==='reviewed_draft'&&env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules'&&['read_only','reviewed_write'].includes(env.KITS_ADMIN_CROSS_EXCLUSIONS),
       getOperatorCredentials:async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID})});
     let tls;
     if(config.certificatePath){
@@ -65,7 +68,7 @@ export async function startAdminServer({env=process.env,transport=fetch,createPo
     server=createAutobidNodeServer({handle,publicOrigin:config.publicOrigin,healthEnabled:true,executionEnabled:env.KITS_ADMIN_EXECUTION_WORKER==='approved_rules',healthCheck:()=>!workerService||workerService.status().state==='running',...(tls?{tls}:{})});
     // A privileged installer connection must not become the application pool.
     // This probe is read-only and never initializes authority or starts work.
-    const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId});
+    const readiness=await inspectReadiness({pool,trustedAdminActorId:config.trustedAdminActorId,allowExecution:env.KITS_ADMIN_EXECUTION_WORKER==='approved_rules'&&env.KITS_ADMIN_EXECUTION_CONTROL==='reviewed_rules'});
     if(readiness?.ready!==true)throw Error('server_readiness_failed');
     if(env.KITS_ADMIN_PERFORMANCE_HISTORY==='persist_365_days'&&(await inspectPerformanceHistory({pool})).ready!==true)throw Error('performance_history_not_ready');
     if(env.KITS_ADMIN_DAILY_BUDGET==='reported_stop'&&(await inspectDailyBudgetReadiness({pool})).ready!==true)throw Error('daily_budget_not_ready');

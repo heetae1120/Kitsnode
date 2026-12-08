@@ -5,9 +5,9 @@ const numeric=v=>typeof v==='string'&&/^[1-9][0-9]{0,15}$/.test(v);
 const account=v=>(typeof v==='string'&&numeric(v)||Number.isSafeInteger(v)&&v>0)?String(v):null;
 const secret=v=>typeof v==='string'&&/^[\x21-\x7e]{1,8192}$/.test(v);
 /** GET-only provider proof. Never accepts renderer credentials or a bid value. */
-export function createAutobidRulePreparationReader({enabled=false,getOperatorCredentials,fetcher,now=Date.now,timeoutMs=8000}={}){
+export function createAutobidRulePreparationReader({enabled=false,getOperatorCredentials,fetcher,now=Date.now,timeoutMs=8000,allowGroupBid=false}={}){
  if(enabled!==true)return async()=>null;
- if(![getOperatorCredentials,fetcher,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>8000)throw TypeError('invalid_dependencies');
+ if(typeof allowGroupBid!=='boolean'||![getOperatorCredentials,fetcher,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>8000)throw TypeError('invalid_dependencies');
  return async({context,signal:external}={})=>{
   if(!context||!numeric(context.customerId)||!numeric(context.adAccountId)||!/^nad-[A-Za-z0-9-]{1,100}$/.test(context.productId)||!/^grp-[A-Za-z0-9-]{1,100}$/.test(context.groupId)||!/^cmp-[A-Za-z0-9-]{1,100}$/.test(context.campaignId))return null;
   const binding=structuredClone(Object.fromEntries(preparationBindingKeys.map(k=>[k,context[k]]))),controller=new AbortController(),relay=()=>controller.abort(),timer=setTimeout(()=>controller.abort(),timeoutMs);
@@ -32,8 +32,10 @@ export function createAutobidRulePreparationReader({enabled=false,getOperatorCre
    const group=await call('/ncc/adgroups/'+binding.groupId,binding.customerId);
    if(!group||account(group.customerId)!==binding.customerId||group.nccAdgroupId!==binding.groupId||group.nccCampaignId!==binding.campaignId)return null;
    const ad=await call('/ncc/ads/'+binding.productId,binding.customerId),observedAtMs=now();
-   if(!ad||account(ad.customerId)!==binding.customerId||ad.nccAdId!==binding.productId||ad.nccAdgroupId!==binding.groupId||ad.type!=='SHOPPING_PRODUCT_AD'||ad.adAttr?.useGroupBidAmt!==false||!Number.isSafeInteger(ad.adAttr.bidAmt)||ad.adAttr.bidAmt<50||ad.adAttr.bidAmt>100000||ad.adAttr.bidAmt%10||!Number.isSafeInteger(observedAtMs)||observedAtMs<0||signal.aborted)return null;
-   return {binding,bid:ad.adAttr.bidAmt,observedAtMs,useGroupBid:false,source:'naver_searchad'};
+   if(!ad||account(ad.customerId)!==binding.customerId||ad.nccAdId!==binding.productId||ad.nccAdgroupId!==binding.groupId||ad.type!=='SHOPPING_PRODUCT_AD'||typeof ad.adAttr?.useGroupBidAmt!=='boolean'||ad.adAttr.useGroupBidAmt&&!allowGroupBid||!Number.isSafeInteger(observedAtMs)||observedAtMs<0||signal.aborted)return null;
+   if(ad.adAttr.useGroupBidAmt&&(group.adgroupType!=='SHOPPING'||group.status!=='ELIGIBLE'||group.userLock!==false||group.autobidStrategy?.isAutobidActive!==false||ad.status!=='ELIGIBLE'||ad.userLock!==false))return null;
+   const bid=ad.adAttr.useGroupBidAmt?group.bidAmt:ad.adAttr.bidAmt;if(!Number.isSafeInteger(bid)||bid<50||bid>100000||bid%10)return null;
+   return {binding,bid,observedAtMs,useGroupBid:ad.adAttr.useGroupBidAmt,source:'naver_searchad'};
   })(),cancelled]);}catch{return null;}finally{clearTimeout(timer);external?.removeEventListener('abort',relay);controller.abort();}
  };
 }

@@ -55,6 +55,17 @@ test('export scope verification checks current authority without another statist
  assert.equal((await handler(request({...verify,bindingFingerprint:'b'.repeat(64)}))).status,403);
  assert.equal((await handler(request(body))).status,400);
 });
+test('generated report remains verifiable after dialog target-proof expiry only after fresh preparation; changed bindings still fail',async()=>{
+ let expired=false,current={...binding},prepares=0,statistics=0;
+ const resolveTarget=async()=>expired?null:current;
+ const source={readHourly:async()=>{statistics++;return {status:'no_data',source:'naver_searchad_stats',kind:'hourly',binding:{customerId:'101',targetId:'nad-one',date:'2026-12-01'},observedAtMs:now,currency:'KRW',vatIncluded:true,coverage:'unverified',dataThroughMs:null,budgetEligible:false,sourceTimes:{compTm:null,cycleBaseTm:null},hours:[]};}};
+ const generated=await (await make({resolveTarget,readerForTarget:async()=>source})(request())).json();assert.equal(generated.ok,true);const readCount=statistics;
+ const verify={action:'verify',connectionId,productId:'nad-one',bindingFingerprint:generated.report.scope.bindingFingerprint,reportId:'a'.repeat(64)};
+ expired=true;const handler=make({mode:'verify',resolveTarget,readerForTarget:async()=>{statistics++;throw Error('no statistics during verification');},prepareTarget:async()=>{prepares++;expired=false;return true;}});
+ assert.equal((await handler(request(verify))).status,200);assert.equal(prepares,1);assert.equal(statistics,readCount);
+ for(const changed of [{connectionRevision:2},{authorityGeneration:connectionId},{groupId:'grp-different'}]){expired=true;current={...binding,...changed};assert.equal((await handler(request(verify))).status,403);assert.equal(statistics,readCount);}
+ expired=true;const denied=make({mode:'verify',resolveTarget,prepareTarget:async()=>false});assert.equal((await denied(request(verify))).status,403);
+});
 
 test('history remains behind authenticated HTTP and final scope validation while old reports do not touch the provider',async()=>{
  const old='2026-06-01',oldBody={...body,since:old,until:old},calls=[];

@@ -1,0 +1,37 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const {installExposureObservationBridge}=require('../exposure-observation-bridge.cjs');
+const {createExposureObservationLedger,validExposureObservationRecord}=require('../exposure-observation-ledger.cjs');
+const NOW=Date.parse('2026-12-04T01:00:00Z'),actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',connectionId='33333333-3333-4333-8333-333333333333',profileId='44444444-4444-4444-8444-444444444444',ruleId='55555555-5555-4555-8555-555555555555';
+const uid=i=>`00000000-0000-4000-8000-${String(i).padStart(12,'0')}`,scope={connectionId,campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'};
+function history(i=1,patch={}){const row={schemaVersion:1,label:'자동입찰 ON 확인 후 첫 광고 노출 관측',measurement:'first_observed_ad_after_verified_automation_on_confirmation',episodeId:uid(i),actorId,...scope,profileId,profileRevision:1,ruleId,ruleVersion:1,controlVersion:1,automationOnConfirmedAtMs:NOW-60000+i*1000,startTimeBasis:'host_received_verified_on_response',groupOnConfirmedAtMs:null,groupServingEligibleAtConfirmation:null,actualAdvertisingActivatedAtMs:null,actualFirstImpressionAtMs:null,firstObservedAtMs:null,elapsedMs:null,elapsedFromGroupOnConfirmationMs:null,keyword:null,rank:null,device:'PC',surface:'SHOPPING_SEARCH',sourceContract:'naver_shopping_dom_shp_v1',observationState:'awaiting_observation',episodeState:'session_invalidated',endedAtMs:null,...patch};assert.equal(validExposureObservationRecord(row),true);return row;}
+function fixture({loadHistory=async()=>[],maxRecords=2000,getSession}={}){
+ const handlers=new Map(),listeners=new Set(),mainFrame={url:'kitsadmin://ui/index.html'},webContents={mainFrame,isDestroyed:()=>false},event={sender:webContents,senderFrame:mainFrame};let current={actorId,sessionId,token:'PRIVATE_SESSION_TOKEN',expiresAtMs:NOW+3600000};
+ const ledger=createExposureObservationLedger({enabled:true,ownsSnapshot:()=>false,getSession:()=>current,subscribeSession:fn=>{listeners.add(fn);return()=>listeners.delete(fn);},now:()=>NOW,maxRecords});let reads=0;
+ const dispose=installExposureObservationBridge({enabled:true,ipcMain:{handle:(k,v)=>handlers.set(k,v),removeHandler:k=>handlers.delete(k)},webContents,getSession:getSession??(async()=>current),ledger,loadHistory:async input=>{reads++;return loadHistory(input);},now:()=>NOW});
+ return {ledger,event,handlers,reads:()=>reads,dispose,call:(input=scope,e=event,...extra)=>handlers.get('exposure-observation:read')(e,input,...extra),setSession(next){current=next;for(const fn of listeners)fn();},session:()=>current,cleanup(){dispose();ledger.dispose();},records:()=>ledger.snapshotForCompany({actorId,connectionId})};
+}
+test('read-only bridge restores only current authenticated company scope, shows latest20 and forwards no private metadata',async()=>{
+ const rows=Array.from({length:25},(_,i)=>history(i+1));rows.push(history(26,{groupId:'grp-two',productId:'nad-two'}));const f=fixture({loadHistory:async({session,connectionId:requested})=>{assert.equal(session.actorId,actorId);assert.equal(requested,connectionId);return rows;}});
+ const result=await f.call();assert.equal(result.status,'ready');assert.equal(result.actorId,actorId);assert.equal(result.sessionId,sessionId);assert.equal(result.items.length,20);assert.equal(result.items[0].episodeId,uid(25));assert.equal(result.items.at(-1).episodeId,uid(6));assert.ok(result.items.every(r=>r.groupId==='grp-one'&&r.productId==='nad-one'&&validExposureObservationRecord(r)));assert.equal(f.ledger.status().activeCount,0);assert.equal(JSON.stringify(result).includes('PRIVATE_SESSION_TOKEN'),false);assert.doesNotMatch(JSON.stringify(result),/nonce|signature|sessionStamp|"capture"/);assert.deepEqual([...f.handlers.keys()],['exposure-observation:read']);f.cleanup();
+});
+test('renderer extras, fake frames and unauthenticated/expired sessions cannot read or mutate history',async()=>{
+ const f=fixture({loadHistory:async()=>[history()]});for(const patch of [{actorId},{episodeId:uid(1)},{path:'C:/private'},{capture:{}},{records:[history()]}])assert.deepEqual(await f.call({...scope,...patch}),{status:'unavailable'});assert.deepEqual(await f.call(scope,{sender:{},senderFrame:f.event.senderFrame}),{status:'unavailable'});assert.deepEqual(await f.call(scope,{...f.event,senderFrame:{url:'https://evil.invalid'}}),{status:'unavailable'});assert.deepEqual(await f.call(scope,f.event,{}),{status:'unavailable'});assert.equal(f.reads(),0);f.setSession(null);assert.deepEqual(await f.call(),{status:'unavailable'});f.setSession({actorId,sessionId,token:'PRIVATE_SESSION_TOKEN',expiresAtMs:NOW});assert.deepEqual(await f.call(),{status:'unavailable'});assert.equal(f.records().length,0);f.cleanup();
+});
+test('token/session/actor changes while company files are loading fence restoration and publication',async()=>{
+ for(const patch of [{token:'NEW_TOKEN'},{sessionId:uid(50)},{actorId:uid(51)},{expiresAtMs:NOW+7200000}]){let entered,release;const begun=new Promise(resolve=>entered=resolve),held=new Promise(resolve=>release=resolve);const f=fixture({loadHistory:async()=>{entered();await held;return [history()];}});const pending=f.call();await begun;f.setSession({...f.session(),...patch});release();assert.deepEqual(await pending,{status:'unavailable'});assert.equal(f.records().length,0);f.cleanup();}
+});
+test('restoring historical active flags cannot recreate active execution or first-impression evidence',async()=>{
+ const f=fixture({loadHistory:async()=>[history(1,{episodeState:'active'})]});const result=await f.call();assert.equal(result.status,'ready');assert.equal(result.items[0].episodeState,'session_invalidated');assert.equal(result.items[0].endedAtMs,null);assert.equal(result.items[0].actualFirstImpressionAtMs,null);assert.equal(result.items[0].actualAdvertisingActivatedAtMs,null);assert.equal(f.ledger.status().activeCount,0);f.cleanup();
+});
+test('history read errors, invalid private fields and ledger capacity failures are explicit unavailable results',async()=>{
+ const broken=fixture({loadHistory:async()=>{throw Error('PRIVATE_FILE_PATH_OR_SECRET');}});assert.deepEqual(await broken.call(),{status:'unavailable'});broken.cleanup();
+ for(const rows of [[{...history(),nonce:'PRIVATE_NONCE'}],[history(1,{actorId:uid(70)})],[history(1,{connectionId:uid(71)})]]){const f=fixture({loadHistory:async()=>rows});assert.deepEqual(await f.call(),{status:'unavailable'});assert.equal(f.records().length,0);f.cleanup();}
+ const full=fixture({maxRecords:1,loadHistory:async()=>[history(1),history(2)]});assert.deepEqual(await full.call(),{status:'unavailable'});assert.equal(full.records().length,0);full.cleanup();
+});
+test('disposing a read bridge while history is loading prevents late restoration side effects',async()=>{
+ let entered,release;const begun=new Promise(resolve=>entered=resolve),held=new Promise(resolve=>release=resolve);const f=fixture({loadHistory:async()=>{entered();await held;return [history()];}});const pending=f.call();await begun;f.dispose();release();assert.deepEqual(await pending,{status:'unavailable'});assert.equal(f.records().length,0);assert.equal(f.handlers.size,0);f.ledger.dispose();
+});
+test('session provider exceptions are sanitized instead of rejecting renderer IPC',async()=>{
+ const f=fixture({getSession:async()=>{throw Error('PRIVATE_AUTH_FAILURE');}});assert.deepEqual(await f.call(),{status:'unavailable'});f.cleanup();
+});

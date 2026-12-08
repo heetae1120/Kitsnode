@@ -18,3 +18,9 @@ test('one deadline covers unresolved credential lookup and returns no private ex
 test('default OFF never touches credentials or provider',async()=>{
  assert.equal(await createAutobidRulePreparationReader({getOperatorCredentials:()=>{throw Error('must not call')}})({context}),null);
 });
+
+test('setup-only group observation uses the verified group price, never the unused individual price',async()=>{
+ const f=fixture({allowGroupBid:true,mutate:(path,x)=>{if(path.startsWith('/ncc/adgroups'))Object.assign(x,{bidAmt:50,adgroupType:'SHOPPING',status:'ELIGIBLE',userLock:false,autobidStrategy:{isAutobidActive:false}});if(path.startsWith('/ncc/ads')){x.adAttr.useGroupBidAmt=true;x.adAttr.bidAmt=9000;x.status='ELIGIBLE';x.userLock=false;}return x;}});
+ const result=await f.read({context});assert.equal(result.bid,50);assert.equal(result.useGroupBid,true);assert.equal(f.calls.some(c=>c.options.method!=='GET'),false);
+ const invalid=fixture({allowGroupBid:true,mutate:(path,x)=>{if(path.startsWith('/ncc/ads'))x.adAttr.useGroupBidAmt=true;return x;}});assert.equal(await invalid.read({context}),null);
+});

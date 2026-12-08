@@ -7,6 +7,7 @@ import {createAutobidAdminPostgresStore} from './autobid-admin-postgres-store.mj
 import {createAutobidPersistentAdminService} from './autobid-persistent-admin-service.mjs';
 import {createAutobidNodeServer} from './autobid-node-server.mjs';
 import {createAutobidRulePreparationStore} from './autobid-rule-preparation-store.mjs';
+import {fingerprintPerformanceBinding} from './autobid-performance-report.mjs';
 
 test('persistent HTTP composition serves a real DB through a loopback listener',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
  const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:6});await assertIsolatedAutobidPool(pool);t.after(()=>pool.end());
@@ -21,7 +22,7 @@ test('persistent HTTP composition serves a real DB through a loopback listener',
  await store.recordConnection({actor,connectionId,ownerId:owner,customerId:'202',adAccountId:'303',operationId:randomUUID(),expectedRevision:0,evidence});
  const expires=Math.floor(Date.now()/1000)+300,token=['e30',Buffer.from(JSON.stringify({sub:admin,session_id:sid,aud:'authenticated',exp:expires})).toString('base64url'),'synthetic'].join('.');
  let providerReads=0;
- const handle=createAutobidPersistentAdminService({enabled:true,pool,trustedAdminActorId:admin,origin:'https://desktop.invalid',
+ const handle=createAutobidPersistentAdminService({enabled:true,performanceReportsEnabled:true,pool,trustedAdminActorId:admin,origin:'https://desktop.invalid',
   authClient:{auth:{getUser:async access=>access===token?{data:{user:{id:admin,aud:'authenticated',is_anonymous:false}}}:{error:true}}},
   getOperatorCredentials:async()=>({apiKey:'operator-fixture',secretKey:'secret-fixture',principalCustomerId:'101'}),
   fetcher:async(url,init)=>{
@@ -30,13 +31,16 @@ test('persistent HTTP composition serves a real DB through a loopback listener',
    if(url.pathname==='/ncc/campaigns')return Response.json([{customerId:202,nccCampaignId:'cmp-one',name:'합성 캠페인',status:'ELIGIBLE',campaignTp:'SHOPPING'}]);
    if(url.pathname==='/ncc/adgroups')return Response.json([{customerId:202,nccCampaignId:'cmp-one',nccAdgroupId:'grp-one',name:'합성 그룹',status:'ELIGIBLE',adgroupType:'SHOPPING',bidAmt:300}]);
    if(url.pathname==='/ncc/ads')return Response.json([{customerId:202,nccAdgroupId:'grp-one',nccAdId:'nad-one',type:'SHOPPING_PRODUCT_AD',status:'ELIGIBLE',referenceData:{productName:'합성 상품'},adAttr:{useGroupBidAmt:false,bidAmt:300}}]);
+   if(url.pathname==='/ncc/campaigns/cmp-one')return Response.json({customerId:202,nccCampaignId:'cmp-one',name:'합성 캠페인',status:'ELIGIBLE',campaignTp:'SHOPPING',userLock:false,delFlag:false,enable:true});
+   if(url.pathname==='/ncc/adgroups/grp-one')return Response.json({customerId:202,nccCampaignId:'cmp-one',nccAdgroupId:'grp-one',name:'합성 그룹',status:'ELIGIBLE',adgroupType:'SHOPPING',bidAmt:300,userLock:false,delFlag:false,enable:true});
+   if(url.pathname==='/ncc/ads/nad-one')return Response.json({customerId:202,nccAdgroupId:'grp-one',nccAdId:'nad-one',type:'SHOPPING_PRODUCT_AD',status:'ELIGIBLE',referenceData:{productName:'합성 상품'},adAttr:{useGroupBidAmt:false,bidAmt:300},userLock:false,delFlag:false,enable:true});
    throw Error('unexpected provider request');
   }});
  const server=createAutobidNodeServer({handle,publicOrigin:'https://server.invalid'}),port=await server.listen();t.after(()=>server.close());
  const request=(path,body={},bearer=token)=>fetch(`http://127.0.0.1:${port}${path}`,{method:'POST',headers:{origin:'https://desktop.invalid',authorization:`Bearer ${bearer}`,'content-type':'application/json'},body:JSON.stringify(body)});
  assert.equal((await request('/api/admin/session')).status,200);
  const listed=await (await request('/api/advertiser-accounts',{action:'list',cursor:null})).json();
- assert.equal(listed.ok,true);assert.deepEqual(listed.items.find(row=>row.connectionId===connectionId),{connectionId,accountSuffix:'0303'});
+ assert.equal(listed.ok,true);assert.deepEqual(listed.items.find(row=>row.connectionId===connectionId),{connectionId,adAccountId:'303',customerId:'202',accountSuffix:'0303'});
  const initial=await (await request('/api/advertiser-requests',{action:'read',scopeId:connectionId})).json();
  assert.equal(initial.revision,0);
  const preferences={days:[0],startMinute:540,endMinute:1080,minBid:50,maxBid:1000,dailyBudget:10000,notes:'실제 DB 합성 저장'};
@@ -68,16 +72,52 @@ test('persistent HTTP composition serves a real DB through a loopback listener',
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM kitsnode_autobid_execution.rules WHERE connection_id=$1',[connectionId])).rows[0].n,0);
  assert.equal((await request('/api/autobid-product-drafts',{...draftIdentity,productId:'nad-unverified'})).status,409);
  assert.equal((await request('/api/admin/start',{})).status,404);
+ assert.equal((await request('/api/autobid-campaign-advertising',{action:'read',connectionId,campaignId:'cmp-one'})).status,404,'advertising lifecycle switches stay opt-in');
  assert.equal((await request('/api/admin/session',{},'forged-token')).status,401);
+ await t.test('registered bid observation uses fresh exact GETs without renewing expired catalog proofs',async()=>{
+  await pool.query("UPDATE kitsnode_autobid_admin.product_targets SET verified_at=clock_timestamp()-interval '2 seconds',verified_until=clock_timestamp()-interval '1 second' WHERE connection_id=$1 AND product_id='nad-one'",[connectionId]);
+  const proof=async()=>(await pool.query("SELECT to_jsonb(t) AS value FROM kitsnode_autobid_admin.product_targets t WHERE connection_id=$1 AND product_id='nad-one'",[connectionId])).rows[0].value;
+  const before=await proof(),reads=providerReads;
+  const response=await request('/api/autobid-product-observation',{connectionId,productId:'nad-one'});
+  assert.equal(response.status,200);const result=await response.json();assert.equal(result.ok,true);assert.equal(result.productId,'nad-one');assert.equal(result.effectiveBid,300);
+  assert.equal(providerReads-reads,4);assert.deepEqual(await proof(),before,'a reporting read must not renew or replace target proof metadata');
+  assert.notEqual((await request('/api/autobid-product-observation',{connectionId,productId:'nad-unregistered'})).status,200);
+  assert.equal(providerReads-reads,4,'unknown registered targets never reach Naver');
+  assert.equal((await request('/api/autobid-product-observation',{connectionId,productId:'nad-one',campaignId:'cmp-other'})).status,400);
+ });
+ await t.test('explicit exact refresh renews only registered scope through authenticated mounted GET-only proof flow',async()=>{
+  const scope={connectionId,campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'};
+  await pool.query("INSERT INTO kitsnode_autobid_admin.product_targets(connection_id,product_id,campaign_id,group_id,connection_generation,delegation_generation,active,verified_until) SELECT connection_id,'nad-sibling',campaign_id,group_id,connection_generation,delegation_generation,active,clock_timestamp()+interval '2 minutes' FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1 AND product_id='nad-one'",[connectionId]);
+  const sibling=async()=>(await pool.query("SELECT to_jsonb(t) AS value FROM kitsnode_autobid_admin.product_targets t WHERE connection_id=$1 AND product_id='nad-sibling'",[connectionId])).rows[0].value;
+  const siblingBefore=await sibling();
+  assert.equal((await request('/api/autobid-product-drafts',draftIdentity)).status,409,'expired proof blocks normal draft reads');
+  const reads=providerReads;
+  assert.equal((await request('/api/autobid-target-refresh',{...scope,groupId:'grp-foreign'})).status,409);
+  assert.equal(providerReads,reads,'foreign hierarchy is denied before provider access');
+  assert.equal((await request('/api/autobid-target-refresh',scope,'forged-token')).status,401);
+  const response=await request('/api/autobid-target-refresh',scope);assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true,...scope});
+  assert.equal(providerReads-reads,4,'account mapping plus exact campaign/group/ad only');
+  assert.equal((await request('/api/autobid-product-drafts',draftIdentity)).status,200);
+  const row=(await pool.query("SELECT active,verified_until>clock_timestamp()+interval '4 minutes' AS headroom FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1 AND product_id='nad-one'",[connectionId])).rows[0];assert.deepEqual(row,{active:true,headroom:true});
+  assert.deepEqual(await sibling(),siblingBefore,'exact target refresh never deletes, invalidates or extends sibling proof');
+  const reportBinding=await store.resolveReportTarget({actor,connectionId,productId:'nad-one'}),fingerprint=fingerprintPerformanceBinding(reportBinding);
+  await pool.query("UPDATE kitsnode_autobid_admin.product_targets SET verified_at=clock_timestamp()-interval '2 seconds',verified_until=clock_timestamp()-interval '1 second' WHERE connection_id=$1 AND product_id='nad-one'",[connectionId]);
+  const readsBeforeVerify=providerReads;
+  assert.equal((await request('/api/admin/performance-report-verify',{action:'verify',connectionId,productId:'nad-one',bindingFingerprint:fingerprint,reportId:'a'.repeat(64)})).status,200);
+  assert.equal(providerReads-readsBeforeVerify,4,'export verification refreshes exact hierarchy and never statistics');
+  assert.equal((await request('/api/admin/performance-report-verify',{action:'verify',connectionId,productId:'nad-one',bindingFingerprint:'b'.repeat(64),reportId:'a'.repeat(64)})).status,403);
+ });
  await t.test('expired existing connection remains metadata-only for renewal while all reads stay blocked',async()=>{
   await pool.query("UPDATE kitsnode_autobid_admin.connections SET delegation_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[connectionId]);
   assert.equal((await store.listConnections({actor,accessibleOnly:true})).items.some(row=>row.id===connectionId),false);
   assert.equal((await store.listConnections({actor,accessibleOnly:true,includeExpiredMetadata:true})).items.some(row=>row.id===connectionId),true);
   assert.equal(await store.listConnections({actor,includeExpiredMetadata:true}),null);
-  const listing=await request('/api/advertiser-accounts',{action:'list',cursor:null});assert.equal(listing.status,200);assert.deepEqual((await listing.json()).items.find(row=>row.connectionId===connectionId),{connectionId,accountSuffix:'0303',delegationExpired:true});
+  const listing=await request('/api/advertiser-accounts',{action:'list',cursor:null});assert.equal(listing.status,200);assert.deepEqual((await listing.json()).items.find(row=>row.connectionId===connectionId),{connectionId,adAccountId:'303',customerId:'202',accountSuffix:'0303',delegationExpired:true});
   const beforeReads=providerReads;
   for(const capability of ['read','configure','write'])assert.equal(await store.authorize({actor,connectionId,capability}),null);
   assert.notEqual((await request('/api/admin/catalog',{action:'campaigns',connectionId})).status,200);
+  assert.notEqual((await request('/api/autobid-product-observation',{connectionId,productId:'nad-one'})).status,200);
+  assert.equal((await request('/api/autobid-target-refresh',{connectionId,campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'})).status,409);
   assert.notEqual((await request('/api/advertiser-requests',{action:'read',scopeId:connectionId})).status,200);
   assert.notEqual((await request('/api/autobid-product-drafts',draftIdentity)).status,200);
   assert.equal(providerReads,beforeReads);

@@ -20,9 +20,9 @@ try{
  const playwright=require(process.env.KITS_PLAYWRIGHT_PATH);
  app=await playwright._electron.launch({executablePath:path.join(packagePath,'KitsnodeAdmin.exe'),env:{...process.env,KITS_ADMIN_CONFIG:undefined,ELECTRON_RUN_AS_NODE:undefined}});
  const page=await app.firstWindow();page.setDefaultTimeout(5000);
- await page.getByText('관리자와 광고주 정보가 연결되지 않아 요청사항을 편집할 수 없습니다.').waitFor();
+ await page.getByText('로그인 후 광고주를 연결하세요.').waitFor();
  if(await page.evaluate(()=>typeof window.adminSession)!=='undefined')throw Error('Unconfigured package unexpectedly enabled authentication.');
- await page.getByRole('button',{name:'자동입찰 설정',exact:true}).click();
+ await page.locator('button[data-section="bidding"]').click();
  await page.getByText('관리자와 광고주 상품 정보가 연결되지 않아 자동입찰 설정을 확인하거나 변경할 수 없습니다.').waitFor();
  await app.close();app=null;
  console.log('PASS: packaged Windows application opened, remained unconnected, switched menus and closed.');

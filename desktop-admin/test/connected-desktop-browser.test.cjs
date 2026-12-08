@@ -4,7 +4,7 @@ const {createSessionLifecycle}=require('../session-lifecycle.cjs'),{createCreden
 const playwrightPath=process.env.KITS_PLAYWRIGHT_PATH;
 const actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',scopeA='33333333-3333-4333-8333-333333333333',scopeB='44444444-4444-4444-8444-444444444444',generation='55555555-5555-4555-8555-555555555555';
 
-test('configured boot composes main list, request save and immediate logout with stale-list fencing',{skip:!playwrightPath,timeout:30000},async t=>{
+test('request components use real main IPC for account reads, saving and immediate logout with stale-list fencing',{skip:!playwrightPath,timeout:30000},async t=>{
  const root=path.join(__dirname,'..'),compiled=await require('esbuild').build({entryPoints:[path.join(__dirname,'connected-desktop-fixture.tsx')],bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',nodePaths:[path.join(root,'node_modules')],plugins:[require('../react-resolve.cjs')],alias:{'@':path.join(root,'..','src')}});
  const server=createServer((request,response)=>{
   if(request.url==='/fixture.js'){response.writeHead(200,{'content-type':'text/javascript'});response.end(compiled.outputFiles[0].text);return;}
@@ -32,7 +32,7 @@ test('configured boot composes main list, request save and immediate logout with
  await page.getByText('로그인 후 광고주를 연결하세요.').waitFor();assert.equal(transportCalls.length,0);await login();
  await page.getByLabel('광고주 선택').selectOption(scopeA);await page.getByLabel('추가 요청사항').waitFor();assert.equal(await page.getByLabel('추가 요청사항').inputValue(),'첫 광고주 요청');
  await page.getByLabel('추가 요청사항').fill('저장한 첫 광고주 요청');await page.getByRole('button',{name:'요청사항 저장'}).click();await page.getByText('요청사항을 저장했습니다. 최신 내용을 다시 불러와 주세요.').waitFor();assert.equal(saves,1);
- await page.getByRole('button',{name:'요청사항 다시 불러오기'}).click();await page.waitForFunction(()=>document.querySelector('textarea')?.value==='저장한 첫 광고주 요청');await page.getByLabel('추가 요청사항').fill('남기면 안 되는 초안');
+ await page.getByRole('button',{name:'요청사항 다시 불러오기'}).click();await page.waitForFunction(()=>document.querySelector('section[aria-label="광고주 요청사항"] textarea')?.value==='저장한 첫 광고주 요청');await page.getByLabel('추가 요청사항').fill('남기면 안 되는 초안');
  holdList=true;holdLogout=true;const entered=new Promise(resolve=>listEntered=resolve);await page.getByRole('button',{name:'새로고침',exact:true}).click();await entered;await page.getByRole('button',{name:'로그아웃',exact:true}).click();
  await page.getByText('로그인 후 광고주를 연결하세요.').waitFor();assert.equal(await page.locator('textarea').count(),0);assert.equal(await page.getByLabel('광고주 선택').count(),0);assert.equal(await page.getByText('남기면 안 되는 초안').count(),0);
  scope=scopeB;releaseList();releaseLogout();await Promise.allSettled([...pending]);await page.getByText('로그아웃했습니다.',{exact:true}).waitFor();assert.equal(await page.getByLabel('광고주 선택').count(),0);

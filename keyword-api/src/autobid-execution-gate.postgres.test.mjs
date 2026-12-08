@@ -15,6 +15,7 @@ import {installExecutionWorker} from '../../scripts/install-execution-worker.mjs
 import {manageExecutionGate} from '../../scripts/manage-execution-gate.mjs';
 import {fullWeekWindows} from '../../src/lib/autobid-time-windows-candidate.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
+import {readFile} from 'node:fs/promises';
 
 test('reviewed gate lifecycle uses real receipts and restricted roles without changing execution records', {skip:!process.env.KITS_AUTOBID_TEST_DB_URL,timeout:60000},async t=>{
  const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:4});await assertIsolatedAutobidPool(pool);t.after(()=>pool.end());
@@ -44,6 +45,12 @@ test('reviewed gate lifecycle uses real receipts and restricted roles without ch
  await t.test('worker direct-write grants and configuration gate grants invalidate enable',async()=>{
   await pool.query('GRANT UPDATE(enabled) ON kitsnode_autobid_execution.gate TO kitsnode_autobid_worker');const a=await manageExecutionGate(input);assert.equal(a.phase,'blocked');assert.equal(a.checks.worker_readiness,false);await pool.query('REVOKE UPDATE(enabled) ON kitsnode_autobid_execution.gate FROM kitsnode_autobid_worker');
   await pool.query('GRANT UPDATE(enabled) ON kitsnode_autobid_execution.gate TO kitsnode_autobid_config_server');assert.equal((await manageExecutionGate(input)).phase,'blocked');await pool.query('REVOKE UPDATE(enabled) ON kitsnode_autobid_execution.gate FROM kitsnode_autobid_config_server');
+ });
+ await t.test('only exact reviewed rank helper is an allowed additional worker capability',async()=>{
+  for(const name of ['20261204021355_autobid_advertising_profiles.sql','20261204023703_autobid_rank_observation_source.sql'])await pool.query(await readFile(new URL('../../supabase/migrations/'+name,import.meta.url),'utf8'));
+  let p=await manageExecutionGate(input);assert.equal(p.phase,'preview',JSON.stringify(p));assert.equal(p.checks.worker_role_restricted,true);
+  await pool.query('GRANT EXECUTE ON FUNCTION kitsnode_autobid_admin.rank_observation_worker(uuid,jsonb,integer) TO authenticated');p=await manageExecutionGate(input);assert.equal(p.phase,'blocked');assert.equal(p.checks.worker_role_restricted,false);await pool.query('REVOKE EXECUTE ON FUNCTION kitsnode_autobid_admin.rank_observation_worker(uuid,jsonb,integer) FROM authenticated');
+  assert.equal((await manageExecutionGate(input)).phase,'preview');
  });
  await t.test('unknown attempt and budget stop remain intact while an unhealthy administrator can still stop the gate',async()=>{
   const owner=randomUUID(),connection=randomUUID(),rule=randomUUID(),generation=randomUUID(),delegation=randomUUID();await pool.query('INSERT INTO auth.users(id) VALUES($1)',[owner]);

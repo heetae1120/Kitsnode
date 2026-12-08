@@ -19,16 +19,16 @@ test('compact shell keeps login at the sidebar bottom and connection across all 
   assert.ok(login.x<main.x);assert.ok(login.y>=nav.y);assert.ok(login.y+login.height<=viewport.height);assert.ok(viewport.height-(login.y+login.height)<24);assert.ok(header.height<=60);
   assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).isVisible(),true);assert.equal(await page.locator('.system-diagnostics').getAttribute('open'),null);
   const before=await page.locator('#admin-login').boundingBox();await page.locator('main').evaluate(el=>{el.scrollTop=el.scrollHeight;});const after=await page.locator('#admin-login').boundingBox();assert.deepEqual(after,before);assert.equal(await page.evaluate(()=>window.scrollY),0);
-  for(const section of ['analysis','bidding','results','reports','advertisers']){
-   await page.locator(`[data-section="${section}"]`).click();await page.locator('main').evaluate(el=>{el.scrollTop=0;});assert.equal(await page.getByRole('heading',{name:'광고주 연결',exact:true}).isVisible(),true);assert.equal(await page.locator('#advertiser-connection').getAttribute('hidden'),null);assert.equal(await page.locator('#section-description').isVisible(),false);
+  for(const section of ['advertisers','bidding','calendar','reports']){
+   await page.locator(`[data-section="${section}"]`).evaluate(el=>el.click());await page.locator('main').evaluate(el=>{el.scrollTop=0;});assert.equal(await page.getByRole('heading',{name:'광고주 연결',exact:true}).isVisible(),true);assert.equal(await page.locator('#advertiser-connection').getAttribute('hidden'),null);assert.equal(await page.locator('#section-description').isVisible(),false);
    assert.equal(await page.locator('main').getAttribute('data-workspace-view'),section);
-   assert.equal(await page.locator('#advertiser-requests').isVisible(),section==='advertisers');
-   assert.equal(await page.locator('#autobid-workspace').isVisible(),['analysis','reports','bidding'].includes(section));
-   if(['analysis','reports','bidding'].includes(section)){
+   assert.equal(await page.locator('#advertiser-requests').isVisible(),['advertisers','calendar'].includes(section));
+   assert.equal(await page.locator('#autobid-workspace').isVisible(),['reports','bidding'].includes(section));
+   if(['reports','bidding'].includes(section)){
     assert.equal(await page.getByLabel('시험 캠페인').inputValue(),'cmp-selected');
     assert.equal(await page.getByRole('heading',{name:'시험 성과 분석',exact:true}).isVisible(),true);
     assert.equal(await page.getByRole('button',{name:'시험 초안 저장',exact:true}).isVisible(),section==='bidding');
-    assert.equal(await page.locator('.product-selection-heading').innerText(),{analysis:'분석할 상품 선택',reports:'보고서 상품 선택',bidding:'상품 설정 초안'}[section]);
+    assert.equal(await page.locator('.product-selection-heading').innerText(),{reports:'보고서 상품 선택',bidding:'1. 상품 선택'}[section]);
    }
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

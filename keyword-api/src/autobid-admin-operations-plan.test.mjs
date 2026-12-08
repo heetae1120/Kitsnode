@@ -13,6 +13,24 @@ function config() {
   return { serverSettings, clientSettings };
 }
 
+test('observed worker policy requires saved profiles and signed desktop publishing on both sides',()=>{
+ const input=config();for(const name of features)input.serverSettings[name]=true;input.clientSettings.performanceCollectionEnabled=true;
+ Object.assign(input.serverSettings,{workerEstimatePolicy:'observed_keyword_rank_pc_v1',workerDeviceBindingPolicy:'provider_echo',workerMaxRefreshTargets:5,advertisingProfilesEnabled:true,rankObservationsEnabled:true});
+ Object.assign(input.clientSettings,{shoppingRankCollectorEnabled:true,rankObservationPublishingEnabled:true});
+ assert.equal(createAdminOperationsPlan(input).ok,true);assert.equal(createAdminOperationsPlan(input).worker.estimatePolicy,'observed_keyword_rank_pc_v1');
+ for(const [side,key] of [['serverSettings','advertisingProfilesEnabled'],['serverSettings','rankObservationsEnabled'],['clientSettings','shoppingRankCollectorEnabled'],['clientSettings','rankObservationPublishingEnabled']]){const changed=structuredClone(input);changed[side][key]=false;assert.equal(createAdminOperationsPlan(changed).ok,false);}
+});
+
+test('source selection cannot silently disagree between the desktop and rank source server',()=>{
+ const input=config();assert.equal(createAdminOperationsPlan(input).ok,true);
+ input.serverSettings.rankCollectorSource='chrome-existing-pc-v1';assert.equal(createAdminOperationsPlan(input).ok,false);
+ input.clientSettings.rankCollectorSource='chrome-existing-pc-v1';assert.equal(createAdminOperationsPlan(input).ok,true);
+ input.clientSettings.rankCollectorSource='automatic';assert.equal(createAdminOperationsPlan(input).ok,false);
+ for(const [server,client] of [[null,null],[null,'desktop-isolated-pc-v1'],['desktop-isolated-pc-v1',null]]){
+  const invalid=config();invalid.serverSettings.rankCollectorSource=server;invalid.clientSettings.rankCollectorSource=client;assert.equal(createAdminOperationsPlan(invalid).ok,false);
+ }
+});
+
 test('program login aliases are validated without exposing the internal Auth email in a report',()=>{
  const value=config();value.clientSettings.administratorLogin={id:'kitsnode',email:'private-auth@example.invalid'};
  const result=createAdminOperationsPlan(value);assert.equal(result.ok,true);assert.ok(Object.values(result.features).every(x=>x===false));assert.doesNotMatch(JSON.stringify(result),/private-auth@example/);

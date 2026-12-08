@@ -15,7 +15,7 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now,journal,con
  const identifyJournal=session=>{if(!journal)return;journal.identify(journalRecord.operationId,{actorId:session.actorId,sessionId:session.sessionId});journalRecord={...journalRecord,kind:'active',actorId:session.actorId,sessionId:session.sessionId}};
  const clearJournal=()=>{if(!journal||!journalRecord)return;journal.clear(journalRecord.operationId);journalRecord=null;journalBlocked=false};
  const quarantined=[],clockUncertain=new Set(),listeners=new Set(),activeOperations=new Set();
- const notify=()=>{for(const fn of listeners)try{fn()}catch{}};
+ const notify=event=>{for(const fn of listeners)try{fn(event)}catch{}};
  const subscribe=fn=>{if(typeof fn!=='function')throw Error('invalid_listener');listeners.add(fn);return ()=>listeners.delete(fn)};
  const clock=()=>{let t;try{t=now()}catch{return null}if(!Number.isSafeInteger(t)||t<0||t<lastNow)return null;lastNow=t;return t};
  const getSession=()=>{const t=clock();if(t===null){expiredSession=null;if(current&&tokenOK(current.token)){quarantined.push({...current});clockUncertain.add(current.token);current=null;notify()}return null}if(!valid(current,t)){if(current){if(tokenOK(current.token)){quarantined.push({...current});if(uuid(current.actorId)&&uuid(current.sessionId)&&Number.isSafeInteger(current.expiresAtMs)&&current.expiresAtMs<=t)expiredSession={...current}}else unknown=true;current=null;notify()}return null}return {...current}};
@@ -42,9 +42,13 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now,journal,con
  async function refresh(){
   const active=getSession(),t=clock(),expired=!active&&expiredSession&&t!==null&&expiredSession.expiresAtMs<=t&&!clockUncertain.has(expiredSession.token)&&quarantined.length===1&&quarantined[0].token===expiredSession.token?expiredSession:null;
   const before=active||expired;if(closed||!before||pending||logoutTask||resolving||unknown||(quarantined.length&&!expired)||journalBlocked)return {status:'unavailable'};
-  const ticket=++epoch;pending=true;current=null;expiredSession=null;inflightSession=before;notify();
-   try{beginJournal('refresh',before);const s=await provider.renew({...before});const t=clock();if(ticket!==epoch||t===null||!valid(s,t)||s.actorId!==before.actorId||s.sessionId!==before.sessionId){await discard(s);if(ticket===epoch&&s?.token!==before.token)await discard(before);return {status:'unavailable'}}try{identifyJournal(s)}catch{await discard(s);throw Error('journal_unavailable')}if(expired)for(let i=quarantined.length-1;i>=0;i--)if(quarantined[i].token===before.token)quarantined.splice(i,1);current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};return status()}
-  catch{unknown=true;if(journal)journalBlocked=true;if(ticket===epoch)await discard(before);return {status:'unavailable'}}finally{pending=false;inflightSession=null}
+  const ticket=++epoch;pending=true;current=null;expiredSession=null;inflightSession=before;let renewed=false;
+  // Credential replacement still invalidates all in-flight requests. A local
+  // telemetry subscriber may preserve continuity only across this verified
+  // same-session renewal; no credential material is included in notifications.
+  notify(active?Object.freeze({kind:'refresh_started',actorId:before.actorId,sessionId:before.sessionId}):undefined);
+   try{if(ticket!==epoch)return {status:'unavailable'};beginJournal('refresh',before);const s=await provider.renew({...before});const t=clock();if(ticket!==epoch||t===null||!valid(s,t)||s.actorId!==before.actorId||s.sessionId!==before.sessionId){await discard(s);if(ticket===epoch&&s?.token!==before.token)await discard(before);return {status:'unavailable'}}try{identifyJournal(s)}catch{await discard(s);throw Error('journal_unavailable')}if(expired)for(let i=quarantined.length-1;i>=0;i--)if(quarantined[i].token===before.token)quarantined.splice(i,1);current={actorId:s.actorId,sessionId:s.sessionId,token:s.token,expiresAtMs:s.expiresAtMs};renewed=true;notify(Object.freeze({kind:'refresh_succeeded',actorId:s.actorId,sessionId:s.sessionId}));return ticket===epoch?status():{status:'unavailable'}}
+  catch{unknown=true;if(journal)journalBlocked=true;if(ticket===epoch)await discard(before);return {status:'unavailable'}}finally{pending=false;inflightSession=null;if(!renewed&&ticket===epoch)notify(Object.freeze({kind:'refresh_failed',actorId:before.actorId,sessionId:before.sessionId}));}
  }
  function logout(){
   // Publish the shared task before notifications: a synchronous subscriber

@@ -10,26 +10,33 @@ function createNativePerformanceReportExport({enabled=false,dialog,ownerWindow,f
  if(enabled!==true)return async()=>unavailable();
  if(typeof dialog?.showSaveDialog!=='function'||!ownerWindow||!['lstat','open','rename','unlink'].every(key=>typeof files?.[key]==='function'))throw Error('invalid_configuration');
  return async({html,reportId,authorize}={})=>{
-  // Seven days of hourly charts/statistics fit a bounded 192 KiB artifact.
-  if(typeof html!=='string'||Buffer.byteLength(html)>196608||typeof reportId!=='string'||!/^[a-f0-9]{64}$/.test(reportId)||typeof authorize!=='function')return unavailable();
-  let temporary,handle;
+  // Performance charts and account-scoped operations share a bounded 2 MiB artifact.
+  if(typeof html!=='string'||Buffer.byteLength(html)>2097152||typeof reportId!=='string'||!/^[a-f0-9]{64}$/.test(reportId)||typeof authorize!=='function')return unavailable();
+  let temporary,handle,stage='dialog';
+  const failed=(reason,at=stage)=>({status:'unavailable',stage:at,reason});
   try{
-   if(ownerWindow.isDestroyed?.())return unavailable();
+   if(ownerWindow.isDestroyed?.())return failed('dialog_unavailable');
    const result=await dialog.showSaveDialog(ownerWindow,{title:'광고 성과 보고서 저장',buttonLabel:'저장',defaultPath:`Kitsnode-performance-${reportId.slice(0,12)}.html`,filters:[{name:'HTML 보고서',extensions:['html']}],properties:['showOverwriteConfirmation','dontAddToRecent']});
    if(result?.canceled===true)return {status:'cancelled'};
-   if(result?.canceled!==false||typeof result.filePath!=='string'||!path.isAbsolute(result.filePath)||ownerWindow.isDestroyed?.())return unavailable();
+   if(result?.canceled!==false||typeof result.filePath!=='string'||!path.isAbsolute(result.filePath)||ownerWindow.isDestroyed?.())return failed('invalid_destination','path');
+   stage='path';
    let destination=path.normalize(result.filePath);if(path.extname(destination)==='')destination+='.html';
-   if(path.extname(destination).toLowerCase()!=='.html')return unavailable();
-   const parent=path.dirname(destination),directory=await files.lstat(parent);if(!directory.isDirectory()||directory.isSymbolicLink())return unavailable();
+   if(path.extname(destination).toLowerCase()!=='.html')return failed('invalid_destination');
+   const parent=path.dirname(destination),directory=await files.lstat(parent);if(!directory.isDirectory()||directory.isSymbolicLink())return failed('invalid_destination');
    const currentFile=async()=>{try{const value=await files.lstat(destination);if(!value.isFile()||value.isSymbolicLink())throw Error('invalid_file');return identity(value);}catch(error){if(error?.code==='ENOENT')return null;throw error;}};
    const before=await currentFile();
-   if(await authorize()!==true||ownerWindow.isDestroyed?.())return unavailable();
+   stage='verify';
+   if(await authorize()!==true||ownerWindow.isDestroyed?.())return failed('scope_verification_failed','verify');
+   stage='write';
    temporary=path.join(parent,`.kitsnode-report-${randomUUID()}.tmp`);
    handle=await files.open(temporary,'wx',0o600);await handle.writeFile(html,'utf8');await handle.sync();await handle.close();handle=null;
-   if(await authorize()!==true||ownerWindow.isDestroyed?.()||!sameFile(before,await currentFile()))return unavailable();
+   stage='verify';
+   if(await authorize()!==true||ownerWindow.isDestroyed?.())return failed('scope_verification_failed','verify');
+   stage='commit';
+   if(!sameFile(before,await currentFile()))return failed('destination_changed');
    await files.rename(temporary,destination);temporary=null;
    return {status:'saved'};
-  }catch{return unavailable();}
+  }catch{return failed(({dialog:'dialog_unavailable',path:'invalid_destination',write:'file_write_failed',commit:'file_commit_failed',verify:'scope_verification_failed'})[stage]);}
   finally{if(handle)try{await handle.close();}catch{}if(temporary)try{await files.unlink(temporary);}catch{}}
  };
 }

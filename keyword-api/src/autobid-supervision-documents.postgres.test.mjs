@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import pg from 'pg';
+import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-guard.mjs';
+import {createSupervisionDocumentsStore,validSupervisionRequest} from './autobid-supervision-documents.mjs';
+import {fullWeekWindows} from '../../src/lib/autobid-time-windows-candidate.mjs';
+
+test('shared supervision storage isolates connections, generations and writers; rejects expired sessions',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
+ const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:4});await assertIsolatedAutobidPool(pool);
+ await pool.query(await readFile(new URL('../../supabase/migrations/20261208013308_autobid_supervision_cloud.sql',import.meta.url),'utf8'));
+ const admin=randomUUID(),sid=randomUUID(),connection=randomUUID(),other=randomUUID(),generation=randomUUID(),role='profiles_'+randomUUID().replaceAll('-','');
+ let runtime;const registry=(await pool.query('SELECT ready,version FROM kitsnode_member_private.protected_admin_registry_state WHERE singleton')).rows[0];
+ t.after(async()=>{await runtime?.end();await pool.query('DELETE FROM kitsnode_autobid_admin.supervision_documents WHERE connection_id=ANY($1::uuid[])',[[connection,other]]);await pool.query('DELETE FROM kitsnode_autobid_execution.rules WHERE connection_id=ANY($1::uuid[])',[[connection,other]]);await pool.query('DELETE FROM kitsnode_autobid_admin.product_drafts WHERE connection_id=ANY($1::uuid[])',[[connection,other]]);await pool.query('DELETE FROM kitsnode_autobid_admin.product_targets WHERE connection_id=ANY($1::uuid[])',[[connection,other]]);await pool.query('DELETE FROM kitsnode_autobid_admin.connections WHERE id=ANY($1::uuid[])',[[connection,other]]);await pool.query('DELETE FROM auth.sessions WHERE id=$1',[sid]);await pool.query('DELETE FROM kitsnode_member_private.protected_admin_subjects WHERE subject_id=$1',[admin]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=$1,version=$2 WHERE singleton',[registry.ready,registry.version]);await pool.query('DELETE FROM auth.users WHERE id=$1',[admin]);await pool.query('DROP ROLE '+role);await pool.end();});
+ await pool.query('CREATE ROLE '+role+' LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION; GRANT kitsnode_autobid_config_server TO '+role);
+ const uri=new URL(process.env.KITS_AUTOBID_TEST_DB_URL);uri.username=role;runtime=new pg.Pool({connectionString:uri.href,max:2});
+ await pool.query('INSERT INTO auth.users(id) VALUES($1)',[admin]);await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[sid,admin]);await pool.query('INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES($1)',[admin]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true,version=version+1 WHERE singleton');
+ for(const [id,customer] of [[connection,'111'],[other,'222']])await pool.query("INSERT INTO kitsnode_autobid_admin.connections(id,owner_id,customer_id,ad_account_id,revision,connection_generation,delegation_generation,active,read_allowed,configure_allowed,write_allowed,evidence_ref,terms_version,delegation_scope,delegation_expires_at) VALUES($1,$2,$3,$3,1,$4,$4,true,true,false,false,'fixture','fixture','READ_ONLY','9999-12-31T23:59:59.999Z')",[id,admin,customer,generation]);
+ await pool.query("INSERT INTO kitsnode_autobid_admin.product_targets(connection_id,product_id,campaign_id,group_id,connection_generation,delegation_generation,active,verified_until) VALUES($1,'nad-one','cmp-one','grp-one',$2,$2,true,clock_timestamp()+interval '1 hour')",[connection,generation]);
+
+ const actor={id:admin,sessionId:sid,expiresAtMs:Date.now()+3600000},producerId=randomUUID(),key='보고서/2026-12-08.json';
+ const store=createSupervisionDocumentsStore({pool:runtime,trustedAdminActorId:admin}),call=(input,a=actor)=>store.call({actor:a,input:{connectionId:connection,...input}});
+ assert.deepEqual((await call({action:'list'})).items,[]);
+ const content=JSON.stringify({schemaVersion:1,connectionId:connection,sample:true});
+ const push={action:'push',producerId,generation,documents:[{key,content}]};
+ assert.equal((await call(push)).saved,1);
+ assert.equal((await call(push)).saved,1);
+ const list=await call({action:'list'});assert.equal(list.items.length,1);
+ assert.equal((await call({action:'read',producerId,key})).content,content);
+ assert.equal((await call({action:'push',producerId:randomUUID(),generation,documents:[{key,content:'second PC'}]})).saved,1);
+ assert.equal((await call({action:'list'})).items.length,2,'separate PCs never overwrite each other');
+ assert.equal(await call({action:'read',connectionId:other,producerId,key}),null);
+ assert.equal(await call({action:'list'},{...actor,sessionId:randomUUID()}),null);
+ assert.equal(await call({action:'list'},{...actor,expiresAtMs:Date.now()-1}),null);
+ assert.equal(validSupervisionRequest({...push,connectionId:connection,documents:[{key:'../secret',content}]}),false);
+ assert.equal(validSupervisionRequest({...push,connectionId:connection,documents:[{key,content:'x'.repeat(4194305)}]}),false);
+ await assert.rejects(()=>runtime.query('SELECT * FROM kitsnode_autobid_admin.supervision_documents'),/permission denied/);
+ await pool.query('UPDATE kitsnode_autobid_admin.connections SET delegation_generation=$2 WHERE id=$1',[connection,randomUUID()]);
+ assert.deepEqual((await call({action:'list'})).items,[],'old delegation records stay private');
+ await pool.query('UPDATE kitsnode_autobid_admin.connections SET active=false WHERE id=$1',[connection]);assert.equal(await call({action:'list'}),null);
+});

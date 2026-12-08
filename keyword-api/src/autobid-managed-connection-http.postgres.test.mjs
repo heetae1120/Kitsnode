@@ -30,7 +30,7 @@ test('persistent HTTP manages a readonly advertiser through genuine JWT subject/
  const preview=await managed({action:'review',mode:'connect',adAccountId:'957303',customerId:'957202'});assert.equal(preview.status,200);const review=(await preview.json()).review;enrolledId=review.connectionId;assert.equal('sessionId' in review,false);assert.deepEqual(review.evidence,managedConnectionStandingPolicy);assert.ok(review.expiresAtMs<=Date.now()+120000);
  assert.equal((await managed({action:'apply',operationId:randomUUID(),review:{...review,customerId:'957204'}})).status,403);
  const applied=await managed({action:'apply',operationId:randomUUID(),review});assert.equal(applied.status,200);assert.equal((await applied.json()).ok,true);
- const listed=await (await request('/api/advertiser-accounts',{action:'list',cursor:null})).json();assert.deepEqual(listed.items,[{connectionId:review.connectionId,accountSuffix:'7303'}]);
+ const listed=await (await request('/api/advertiser-accounts',{action:'list',cursor:null})).json();assert.deepEqual(listed.items,[{connectionId:review.connectionId,adAccountId:'957303',customerId:'957202',accountSuffix:'7303'}]);
  const row=(await owner.query('SELECT active,read_allowed,configure_allowed,write_allowed,owner_id FROM kitsnode_autobid_admin.connections WHERE id=$1',[review.connectionId])).rows[0];assert.deepEqual(row,{active:true,read_allowed:true,configure_allowed:false,write_allowed:false,owner_id:admin});
  await owner.query('UPDATE kitsnode_autobid_execution.gate SET enabled=true');providerUnavailable=true;const before=reads;
  const disconnect=await (await managed({action:'review',mode:'disconnect',connectionId:review.connectionId})).json();assert.equal(disconnect.ok,true);

@@ -5,6 +5,8 @@ import pg from 'pg';
 import {readAdminServerConfig} from '../keyword-api/admin-server.mjs';
 import {createAdminDatabasePoolConfig} from '../keyword-api/src/autobid-database-pool-config.mjs';
 import {inspectExecutionWorkerReadiness} from '../keyword-api/src/autobid-worker-readiness.mjs';
+import {inspectReviewedRankSource} from '../keyword-api/src/autobid-observed-source-readiness.mjs';
+import {readFile} from 'node:fs/promises';
 import {readExecutionWorkerConfig} from '../keyword-api/src/autobid-worker-server.mjs';
 import {readStandaloneSourceManifest} from './provision-admin-standalone.mjs';
 import {readPerformanceHistorySource,inspectPerformanceHistoryInstallation} from './install-performance-history.mjs';
@@ -25,11 +27,12 @@ const failure=()=>({ok:false,phase:'failed',action:'enable',checks:empty(),gateE
 
 export async function readExecutionGateSources(){
  const [manifest,history,cleanup,budget,controls,preparation,worker]=await Promise.all([readStandaloneSourceManifest(),readPerformanceHistorySource(),readCleanupSource(),readDailyBudgetSource(),readAdminControlSources(),readRulePreparationSource(),readExecutionWorkerSource()]);
- return {manifest,history,cleanup,budget,controls,preparation,worker};
+ const rankSource={source:'supabase/migrations/20261204023703_autobid_rank_observation_source.sql',sql:await readFile(new URL('../supabase/migrations/20261204023703_autobid_rank_observation_source.sql',import.meta.url),'utf8')};
+ return {manifest,history,cleanup,budget,controls,preparation,worker,rankSource};
 }
 function sourceDigest(sources){
  if(!Array.isArray(sources?.manifest)||sources.manifest.length!==6||sources.manifest.some(item=>typeof item.source!=='string'||!hash(item.sha256))||new Set(sources.manifest.map(x=>x.source)).size!==6||!Array.isArray(sources.controls)||sources.controls.length!==4)throw Error('invalid_source');
- const addons=[sources.history,sources.cleanup,sources.budget,...sources.controls,sources.preparation,sources.worker];
+ const addons=[sources.history,sources.cleanup,sources.budget,...sources.controls,sources.preparation,sources.worker,...(sources.rankSource?[sources.rankSource]:[])];
  if(addons.some(item=>typeof item?.source!=='string'||typeof item.sql!=='string'||!item.sql.trim()||Buffer.byteLength(item.sql)>1048576))throw Error('invalid_source');
  return sha(JSON.stringify([...sources.manifest.map(x=>[x.source,x.sha256]),...addons.map(x=>[x.source,sha(x.sql)])]));
 }
@@ -54,13 +57,14 @@ async function inspectPrerequisites(db,{sources,trustedAdminActorId,runtimeOpera
  const controls=await inspectAdminControlInstallation(db,{names:['canonical_control_json','execution_control','recovery_session_absent'],sourceSha256:sha(JSON.stringify(sources.controls.map(x=>[x.source,sha(x.sql)]))),lock});
  const preparation=await inspectRulePreparationInstallation(db,{sourceSha256:sha(sources.preparation.sql),engine,lock});
  const worker=await inspectExecutionWorkerInstallation(db,{sourceSha256:sha(sources.worker.sql),lock});
+ const rankSource=await inspectReviewedRankSource(db);
  const login=(await db.query(`/* gate-management:worker-role */ SELECT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname='kitsnode_autobid_worker' AND r.rolcanlogin AND r.rolinherit AND r.rolconnlimit=6 AND r.rolconfig IS NULL
   AND NOT(r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication) AND shobj_description(r.oid,'pg_authid')=$1
   AND (SELECT count(*)=1 AND bool_and(p.rolname='kitsnode_autobid_execution_worker' AND NOT m.admin_option) FROM pg_auth_members m JOIN pg_roles p ON p.oid=m.roleid WHERE m.member=r.oid))
   AND NOT has_database_privilege('kitsnode_autobid_worker',current_database(),'CREATE')
   AND NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE n.nspname IN('public','auth','kitsnode_member_private','kitsnode_autobid_admin','kitsnode_autobid_execution') AND has_schema_privilege('kitsnode_autobid_worker',n.oid,'CREATE'))
   AND NOT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_admin','kitsnode_autobid_execution') AND c.relkind IN('r','p') AND (pg_has_role('kitsnode_autobid_worker',c.relowner,'USAGE') OR has_table_privilege('kitsnode_autobid_worker',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') OR has_any_column_privilege('kitsnode_autobid_worker',c.oid,'SELECT,INSERT,UPDATE')))
-  AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_admin','kitsnode_autobid_execution') AND has_schema_privilege('kitsnode_autobid_worker',n.oid,'USAGE') AND has_function_privilege('kitsnode_autobid_worker',p.oid,'EXECUTE') AND NOT(n.nspname='kitsnode_autobid_admin' AND p.proname='worker_action')) AS ok`,[`kitsnode_worker_v1:${workerOperationId}:${sha(sources.worker.sql)}`])).rows[0]?.ok===true;
+  AND NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN('auth','kitsnode_member_private','kitsnode_autobid_admin','kitsnode_autobid_execution') AND has_schema_privilege('kitsnode_autobid_worker',n.oid,'USAGE') AND has_function_privilege('kitsnode_autobid_worker',p.oid,'EXECUTE') AND NOT(n.nspname='kitsnode_autobid_admin' AND (p.proname='worker_action' OR $2::boolean AND p.proname='rank_observation_worker'))) AS ok`,[`kitsnode_worker_v1:${workerOperationId}:${sha(sources.worker.sql)}`,rankSource.valid&&rankSource.available])).rows[0]?.ok===true&&rankSource.valid;
  return {baseline_manifest:history.checks.baseline_manifest,designated_administrator:history.checks.designated_administrator,administrator_healthy:history.checks.administrator_healthy,
   runtime_role_restricted:history.checks.runtime_role_restricted,history_installation:history.installed&&history.checks.addon_state_valid,
   cleanup_installation:engine.installed&&engine.available&&engine.timezoneUTC&&cleanup.valid&&cleanup.installed,budget_installation:budget.valid&&budget.installed,
@@ -128,9 +132,9 @@ export async function runExecutionGateManagement({env=process.env,createPool=opt
   if(action==='enable'){
    // Authenticate the already-issued RPC-only worker independently. Hosted
    // owners need not have SET ROLE membership; no permission fallback occurs.
-   const worker=readExecutionWorkerConfig({KITS_ADMIN_EXECUTION_WORKER:'approved_rules',KITS_AUTOBID_WORKER_DATABASE_URL:env.KITS_AUTOBID_WORKER_DATABASE_URL,KITS_ADMIN_WORKER_OPERATION_ID:env.KITS_ADMIN_WORKER_OPERATION_ID,KITS_ADMIN_WORKER_ESTIMATE_POLICY:'naver_average_position_bid_v1',KITS_ADMIN_EXECUTION_CONTROL:'reviewed_rules',KITS_ADMIN_DAILY_BUDGET:'reported_stop'},config);
+   const worker=readExecutionWorkerConfig({KITS_ADMIN_EXECUTION_WORKER:'approved_rules',KITS_AUTOBID_WORKER_DATABASE_URL:env.KITS_AUTOBID_WORKER_DATABASE_URL,KITS_ADMIN_WORKER_OPERATION_ID:env.KITS_ADMIN_WORKER_OPERATION_ID,KITS_ADMIN_WORKER_ESTIMATE_POLICY:env.KITS_ADMIN_WORKER_ESTIMATE_POLICY??'naver_average_position_bid_v1',KITS_ADMIN_RANK_OBSERVATIONS:env.KITS_ADMIN_RANK_OBSERVATIONS,KITS_ADMIN_ADVERTISING_PROFILES:env.KITS_ADMIN_ADVERTISING_PROFILES,KITS_ADMIN_RULE_PREPARATION:env.KITS_ADMIN_RULE_PREPARATION,KITS_ADMIN_EXECUTION_CONTROL:'reviewed_rules',KITS_ADMIN_DAILY_BUDGET:'reported_stop'},config);
    workerPool=createPool({...createAdminDatabasePoolConfig({...config,databaseUrl:worker.databaseUrl},{readOnly:true}),max:1,idleTimeoutMillis:1000});
-   checkWorker=()=>inspectExecutionWorkerReadiness({pool:workerPool,operationId:worker.operationId});
+   checkWorker=()=>inspectExecutionWorkerReadiness({pool:workerPool,operationId:worker.operationId,observedRankEnabled:worker.estimatePolicy==='observed_keyword_rank_pc_v1'});
   }
   pool=createPool({...createAdminDatabasePoolConfig({...config,databaseUrl:url.href},{readOnly:!apply}),max:1,idleTimeoutMillis:1000});attempted=apply;
   const value=await manage({pool,trustedAdminActorId:config.trustedAdminActorId,runtimeOperationId:env.KITS_ADMIN_RUNTIME_OPERATION_ID,workerOperationId:env.KITS_ADMIN_WORKER_OPERATION_ID,...(checkWorker?{checkWorker}:{}),action,apply,expectedGateVersion:env.KITS_ADMIN_GATE_VERSION,approvedReviewDigest:env.KITS_ADMIN_GATE_DIGEST,reviewedAtMs:env.KITS_ADMIN_GATE_REVIEWED_AT===undefined?undefined:Number(env.KITS_ADMIN_GATE_REVIEWED_AT)});

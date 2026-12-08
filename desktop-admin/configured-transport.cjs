@@ -20,13 +20,14 @@ function createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificat
  return async(input,options={})=>{
   let target;try{target=new URL(input)}catch{throw Error('transport_unavailable')}
   if(target.protocol!=='https:'||target.username||target.password||target.hash||![server.origin,supabase.origin].includes(target.origin)||!['GET','POST','OPTIONS'].includes(options.method??'GET'))throw Error('transport_unavailable');
-  if(options.body!==undefined&&(typeof options.body!=='string'||Buffer.byteLength(options.body,'utf8')>16384))throw Error('transport_unavailable');
+  const bodyLimit=target.origin===server.origin&&target.pathname==='/api/autobid-rank-observations'&&target.search===''&&options.method==='POST'?131072:16384;
+  if(options.body!==undefined&&(typeof options.body!=='string'||Buffer.byteLength(options.body,'utf8')>bodyLimit))throw Error('transport_unavailable');
   const headers=new Headers(options.headers);if(['host','cookie','connection','transfer-encoding'].some(key=>headers.has(key)))throw Error('transport_unavailable');
   const init={...options,headers:Object.fromEntries(headers),redirect:'error',credentials:'omit'};
   if(!ca||target.origin!==server.origin)return publicTransport(target.href,init);
   // Interactive catalog/report reads span provider and remote DB checks. No
   // elapsed-time cutoff; an explicit caller cancellation still reaches HTTPS.
-  const timeoutMs=target.search===''&&init.method==='POST'?(['/api/admin/catalog','/api/admin/performance-report'].includes(target.pathname)?null:target.pathname==='/api/admin/performance-collection'?60000:10000):10000;
+  const timeoutMs=target.search===''&&init.method==='POST'?(['/api/admin/catalog','/api/admin/performance-report'].includes(target.pathname)?null:target.pathname==='/api/autobid-cross-exclusions'?120000:target.pathname==='/api/admin/performance-collection'?60000:['/api/admin/execution-control','/api/admin/performance-report-verify','/api/autobid-profile-execution','/api/autobid-keyword-performance','/api/autobid-campaign-budget','/api/autobid-group-advertising','/api/autobid-campaign-advertising'].includes(target.pathname)?45000:['/api/autobid-product-observation','/api/autobid-target-refresh'].includes(target.pathname)?25000:['/api/autobid-rank-observations','/api/autobid-advertising-profiles'].includes(target.pathname)?15000:10000):10000;
   const boundedSignal=timeoutMs===null?init.signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(timeoutMs)]):AbortSignal.timeout(timeoutMs);
   return new Promise((resolve,reject)=>{
    let request;

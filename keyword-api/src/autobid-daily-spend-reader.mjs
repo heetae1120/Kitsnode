@@ -65,11 +65,17 @@ export function createAutobidDailySpendReader({enabled=false,apiKey,secretKey,cu
    if(!body||typeof body!=='object'||Array.isArray(body)||!Array.isArray(body.data)||body.data.length>1)return unavailable('invalid_response');
    const accountMatches=x=>(typeof x==='string'&&numeric(x)||Number.isSafeInteger(x)&&x>0)&&String(x)===customerId;
    if(body.customerId!==undefined&&!accountMatches(body.customerId)||body.summary!==undefined&&(!body.summary||typeof body.summary!=='object'||Array.isArray(body.summary)||['dateStart','dateEnd'].some(k=>body.summary[k]!==undefined&&body.summary[k]!==date)))return unavailable('invalid_response');
-   if(body.data.length===0)return unavailable('no_data');
-   const row=body.data[0];if(!row||typeof row!=='object'||Array.isArray(row)||row.id!==targetId||row.customerId!==undefined&&!accountMatches(row.customerId)||['dateStart','dateEnd'].some(k=>row[k]!==undefined&&row[k]!==date))return unavailable('invalid_response');
+   const emptyReport=body.data.length===0,compTm=metadata(body.compTm),cycleBaseTm=metadata(body.cycleBaseTm);
+   // A successful, processed report for today's exact requested entity can
+   // contain no metric rows (new/unserved ads). Its reported cumulative cost
+   // is zero; this makes no claim about unreported real-time spend. An empty
+   // body without current processing metadata remains unknown.
+   const localMinute=new Date(observed+KST).toISOString().slice(0,16).replace(/[-T:]/g,'');
+   if(emptyReport&&(!compTm||!cycleBaseTm||compTm.slice(0,8)!==date.replaceAll('-','')||cycleBaseTm.slice(0,8)!==date.replaceAll('-','')||cycleBaseTm>compTm||compTm>localMinute))return unavailable('no_data');
+   const row=emptyReport?{id:targetId,salesAmt:0}:body.data[0];if(!row||typeof row!=='object'||Array.isArray(row)||row.id!==targetId||row.customerId!==undefined&&!accountMatches(row.customerId)||['dateStart','dateEnd'].some(k=>row[k]!==undefined&&row[k]!==date))return unavailable('invalid_response');
    if(row.salesAmt===undefined||row.salesAmt===null)return unavailable('spend_missing');
    if(!Number.isSafeInteger(row.salesAmt)||row.salesAmt<0)return unavailable('invalid_response');
-   return freeze({status:'observed',source:'naver_searchad_daily_reported',basis:'reported_cumulative',coverage:'unverified',binding:{customerId,targetId,date},spendWon:row.salesAmt,observedAtMs:observed,currency:'KRW',vatIncluded:true,dataThroughMs:null,budgetEligible:false,mayBeDelayed:true,sourceTimes:{compTm:metadata(body.compTm),cycleBaseTm:metadata(body.cycleBaseTm)}});
+   return freeze({status:'observed',source:'naver_searchad_daily_reported',basis:'reported_cumulative',coverage:'unverified',binding:{customerId,targetId,date},spendWon:row.salesAmt,observedAtMs:observed,currency:'KRW',vatIncluded:true,dataThroughMs:null,budgetEligible:false,mayBeDelayed:true,...(emptyReport?{emptyReport:true}:{}),sourceTimes:{compTm,cycleBaseTm}});
   });
  }});
 }

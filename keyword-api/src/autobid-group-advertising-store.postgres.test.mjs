@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import pg from 'pg';
+import {assertIsolatedAutobidPool} from '../../tests/helpers/autobid-postgres-guard.mjs';
+import {createAutobidGroupAdvertisingStore} from './autobid-group-advertising-store.mjs';
+import {createAutobidExecutionControlStore} from './autobid-execution-control-store.mjs';
+import {fullWeekWindows} from '../../src/lib/autobid-time-windows-candidate.mjs';
+
+test('group advertising private ledger blocks racing automatic starts, serializes one send and retains unknown fence',{skip:!process.env.KITS_AUTOBID_TEST_DB_URL},async t=>{
+ const pool=new pg.Pool({connectionString:process.env.KITS_AUTOBID_TEST_DB_URL,max:4});await assertIsolatedAutobidPool(pool);await pool.query(await readFile(new URL('../../supabase/migrations/20261204030938_autobid_group_advertising_intents.sql',import.meta.url),'utf8'));
+ await pool.query(await readFile(new URL('../../supabase/migrations/20261204162847_autobid_scheduled_advertising_control.sql',import.meta.url),'utf8'));
+ const admin=randomUUID(),sid=randomUUID(),connection=randomUUID(),generation=randomUUID(),ruleId=randomUUID(),role='kitsnode_autobid_runtime';let runtime;const registry=(await pool.query('SELECT ready,version FROM kitsnode_member_private.protected_admin_registry_state WHERE singleton')).rows[0];
+ t.after(async()=>{try{await runtime?.end();await pool.query('DELETE FROM kitsnode_autobid_admin.group_advertising_intents WHERE connection_id=$1',[connection]);await pool.query('DELETE FROM kitsnode_autobid_execution.control_operations WHERE rule_id=$1',[ruleId]);await pool.query('DELETE FROM kitsnode_autobid_execution.rules WHERE connection_id=$1',[connection]);await pool.query('DELETE FROM kitsnode_autobid_admin.product_targets WHERE connection_id=$1',[connection]);await pool.query('DELETE FROM kitsnode_autobid_admin.connections WHERE id=$1',[connection]);await pool.query('DELETE FROM auth.sessions WHERE id=$1',[sid]);await pool.query('DELETE FROM kitsnode_member_private.protected_admin_subjects WHERE subject_id=$1',[admin]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=$1,version=$2 WHERE singleton',[registry.ready,registry.version]);await pool.query('DELETE FROM auth.users WHERE id=$1',[admin]);await pool.query('DROP ROLE '+role);}finally{await pool.end();}});
+ await pool.query('CREATE ROLE '+role+' LOGIN INHERIT NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION; GRANT kitsnode_autobid_config_server TO '+role);const uri=new URL(process.env.KITS_AUTOBID_TEST_DB_URL);uri.username=role;runtime=new pg.Pool({connectionString:uri.href,max:3});
+ await pool.query('INSERT INTO auth.users(id) VALUES($1)',[admin]);await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[sid,admin]);await pool.query('INSERT INTO kitsnode_member_private.protected_admin_subjects(subject_id) VALUES($1)',[admin]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=true,version=version+1 WHERE singleton');
+ await pool.query("INSERT INTO kitsnode_autobid_admin.connections(id,owner_id,customer_id,ad_account_id,revision,connection_generation,delegation_generation,active,read_allowed,configure_allowed,write_allowed,evidence_ref,terms_version,delegation_scope,delegation_expires_at) VALUES($1,$2,'111','1111',1,$3,$3,true,true,true,true,'fixture','fixture','CONFIGURE_AND_EXECUTE','9999-12-31T23:59:59.999Z')",[connection,admin,generation]);
+ await pool.query("INSERT INTO kitsnode_autobid_admin.product_targets(connection_id,product_id,campaign_id,group_id,connection_generation,delegation_generation,active,verified_until) VALUES($1,'nad-one','cmp-one','grp-one',$2,$2,true,clock_timestamp()+interval '1 hour')",[connection,generation]);
+ await pool.query("INSERT INTO kitsnode_autobid_execution.rules(id,connection_id,customer_id,connection_generation,delegation_generation,admin_registry_version,campaign_id,group_id,product_id,min_bid,max_bid,max_change,daily_budget_won,windows,confirmed_bid,single_writer_agreement,running) SELECT $1,$2,'111',$3,$3,version,'cmp-one','grp-one','nad-one',100,500,50,10000,$4::jsonb,200,true,false FROM kitsnode_member_private.protected_admin_registry_state WHERE singleton",[ruleId,connection,generation,JSON.stringify(fullWeekWindows({pcRank:2,mobileRank:3,maxBid:500}))]);
+ const actor={id:admin,sessionId:sid,expiresAtMs:Date.now()+3600000},scope={actor,connectionId:connection,campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'},make=()=>createAutobidGroupAdvertisingStore({enabled:true,pool:runtime,trustedAdminActorId:admin});let store=make();const binding=await store.resolveBinding(scope);assert.equal(binding?.automationRunning,false);assert.equal(binding.inFlight,false);
+ assert.match(binding.cohortControlFingerprint,/^[a-f0-9]{64}$/);
+ const stale={...scope,operationId:randomUUID(),binding,requestFingerprint:'d'.repeat(64),expectedEnabled:true,desiredEnabled:false};
+ await pool.query('UPDATE kitsnode_autobid_execution.rules SET control_version=control_version+1 WHERE id=$1',[ruleId]);
+ assert.equal((await store.journal.reserve(stale)).ok,false);
+ const fresh=await store.resolveBinding(scope);assert.notEqual(fresh.cohortControlFingerprint,binding.cohortControlFingerprint);
+ const pending={...stale,operationId:randomUUID(),binding:fresh};assert.equal((await store.journal.reserve(pending)).ok,true);
+ await pool.query('UPDATE kitsnode_autobid_execution.rules SET control_version=control_version+1 WHERE id=$1',[ruleId]);
+ assert.equal((await store.journal.consume(pending)).ok,false);
+ assert.equal((await store.journal.finish({...pending,outcome:'blocked',reason:'state_changed'})).ok,true);
+ Object.assign(binding,await store.resolveBinding(scope));
+ const first={...scope,operationId:randomUUID(),binding,requestFingerprint:'a'.repeat(64),expectedEnabled:false,desiredEnabled:true};assert.deepEqual(await store.journal.reserve(first),{ok:true,state:'reserved',replayed:false});assert.equal((await store.journal.reserve(first)).replayed,true);
+ await assert.rejects(pool.query('UPDATE kitsnode_autobid_execution.rules SET running=true WHERE id=$1',[ruleId]),error=>error.code==='55000');
+ const outcomes=await Promise.all([store.journal.consume(first),store.journal.consume(first)]);assert.equal(outcomes.filter(x=>x.ok&&x.consumed).length,1);assert.equal((await store.journal.finish({...first,outcome:'applied',observedEnabled:false})).reason,'invalid_outcome');assert.equal((await store.journal.finish({...first,outcome:'applied',observedEnabled:true})).ok,true);
+ await pool.query('UPDATE kitsnode_autobid_execution.rules SET running=true WHERE id=$1',[ruleId]);assert.equal((await store.resolveBinding(scope)).automationRunning,true);assert.equal((await store.journal.reserve({...first,operationId:randomUUID()})).reason,'automation_stop_required');await pool.query('UPDATE kitsnode_autobid_execution.rules SET running=false WHERE id=$1',[ruleId]);
+ const second={...first,operationId:randomUUID(),requestFingerprint:'b'.repeat(64)};assert.equal((await store.journal.reserve(second)).ok,true);assert.equal((await store.journal.consume(second)).ok,true);await pool.query('UPDATE kitsnode_autobid_admin.connections SET active=false,write_allowed=false WHERE id=$1',[connection]);assert.equal((await store.journal.finish({...second,outcome:'unknown',reason:'write_result_unknown'})).ok,true);await pool.query('UPDATE kitsnode_autobid_admin.connections SET active=true,write_allowed=true WHERE id=$1',[connection]);
+ store=make();assert.equal((await store.journal.reserve({...second,operationId:randomUUID()})).reason,'group_unresolved');await assert.rejects(pool.query('UPDATE kitsnode_autobid_execution.rules SET running=true WHERE id=$1',[ruleId]),error=>error.code==='55000');
+ assert.equal(await store.resolveBinding({...scope,groupId:'grp-foreign'}),null);assert.equal(await store.resolveBinding({...scope,actor:{...actor,sessionId:randomUUID()}}),null);
+ await assert.rejects(runtime.query('SELECT * FROM kitsnode_autobid_admin.group_advertising_intents'),/permission denied/);assert.equal((await pool.query("SELECT NOT has_table_privilege('kitsnode_autobid_runtime','kitsnode_autobid_admin.group_advertising_intents','INSERT') AND NOT has_function_privilege('anon','kitsnode_autobid_admin.group_advertising_action(uuid,uuid,bigint,text,jsonb)','EXECUTE') AS private")).rows[0].private,true);
+ const controls=createAutobidExecutionControlStore({enabled:true,pool:runtime,trustedAdminActorId:admin}),q={actor,connectionId:connection,productId:'nad-one'};
+ const initialControl=await controls.control({...q,action:'status'}),op=randomUUID(),fenced={...q,action:'stop',operationId:op,ruleId,expectedRuleVersion:initialControl.ruleVersion,expectedControlVersion:initialControl.controlVersion};
+ assert.equal(await controls.control({...fenced,expectedControlVersion:initialControl.controlVersion-1}),null);
+ const stopped=await controls.control(fenced);assert.equal(stopped.controlVersion,initialControl.controlVersion+1);assert.equal(stopped.running,false);
+ assert.equal((await controls.control(fenced)).controlVersion,stopped.controlVersion);
+ assert.equal(await controls.control({...fenced,operationId:randomUUID()}),null);
+ assert.equal((await controls.control({...q,action:'stop',operationId:randomUUID(),ruleId})).controlVersion,stopped.controlVersion+1);
+
+});

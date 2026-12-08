@@ -75,3 +75,21 @@ test('actual control HTTP boundary accepts bridge payloads and a late start cann
   const freshReview={...review(),controlVersion};begun=new Promise(resolve=>entered=resolve);delay=true;const late=f.call('start',{...input,operationId,review:freshReview});await begun;live=false;f.setSession(null);f.notify();release();assert.deepEqual(await late,{status:'unavailable'});assert.deepEqual(mutations,['start','stop','start']);
  }finally{f.dispose();release?.();}
 });
+
+test('saved-settings start crosses the real HTTP boundary with exact revision and no approval input',async()=>{
+ const {createAutobidExecutionControlHttp}=await import('../../keyword-api/src/autobid-execution-control-http.mjs');
+ const settings={minBid:50,maxBid:1000,maxChange:100,dailyBudget:1000,windows:state().settings.windows};let received;
+ const http=createAutobidExecutionControlHttp({enabled:true,origin:'https://desktop.invalid',now:()=>NOW,verifySession:async()=>({id:actorId,sessionId,expiresAtMs:NOW+3600000,generation:'same'}),allowRequest:async()=>true,store:{control:async input=>{received=input;return state({running:true,startAllowed:false,blockReason:'already_running'});}}});
+ const f=fixture({transport:async(url,init)=>http(new Request(url,init))});
+ const q={...input,operationId,expectedRevision:1,settings};assert.equal((await f.call('start_saved',q)).state.running,true);assert.equal(received.action,'start_saved');assert.equal(received.expectedRevision,1);assert.deepEqual(received.settings,settings);assert.equal(received.token,'MAIN-ONLY-SECRET');
+ for(const invalid of [{...q,evidenceRef:'forged'},{...q,expectedRevision:0},{...q,settings:{...settings,dailyBudget:null}},{...q,settings:{...settings,maxBid:20}}])assert.deepEqual(await f.call('start_saved',invalid),{status:'unavailable'});
+ f.dispose();
+});
+
+test('a saved-start setup failure preserves only an allowlisted reason after the session fence',async()=>{
+ const {createAutobidExecutionControlHttp}=await import('../../keyword-api/src/autobid-execution-control-http.mjs');
+ const http=createAutobidExecutionControlHttp({enabled:true,origin:'https://desktop.invalid',now:()=>NOW,verifySession:async()=>({id:actorId,sessionId,expiresAtMs:NOW+3600000,generation:'same'}),allowRequest:async()=>true,store:{control:async()=>({error:'individual_bid_setup_unconfirmed'})}});
+ const f=fixture({transport:async(url,init)=>http(new Request(url,init))}),q={...input,operationId,expectedRevision:1,settings:{minBid:50,maxBid:1000,maxChange:100,dailyBudget:1000,windows:state().settings.windows}};
+ assert.deepEqual(await f.call('start_saved',q),{status:'unavailable',reason:'individual_bid_setup_unconfirmed'});f.dispose();
+ const hostile=fixture({transport:async()=>Response.json({ok:false,reason:'PRIVATE-SECRET'},{status:409})});assert.deepEqual(await hostile.call('start_saved',q),{status:'unavailable'});hostile.dispose();
+});

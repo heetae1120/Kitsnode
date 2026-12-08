@@ -13,6 +13,11 @@ test('execution control is off by default and accepts only exact product scoped 
  assert.equal(validExecutionControlInput({action:'stop',connectionId,productId,operationId:randomUUID(),ruleId:randomUUID()}),true);
  assert.equal((await fixture()(request())).status,200);
 });
+test('scheduled stop requires both exact nonnegative version fences while legacy stop remains supported',()=>{
+ const base={action:'stop',connectionId,productId,operationId:randomUUID(),ruleId:randomUUID()};
+ assert.equal(validExecutionControlInput({...base,expectedRuleVersion:2,expectedControlVersion:4}),true);
+ for(const extra of [{expectedRuleVersion:2},{expectedControlVersion:4},{expectedRuleVersion:-1,expectedControlVersion:4},{expectedRuleVersion:2,expectedControlVersion:'4'},{expectedRuleVersion:2,expectedControlVersion:4,force:true}])assert.equal(validExecutionControlInput({...base,...extra}),false);
+});
 test('origin, bearer, rate and malformed body fail before a control operation',async()=>{
  let calls=0;const http=fixture({store:{control:async()=>{calls++;return state;}}});
  assert.equal((await http(request(body,{origin:'https://other.invalid'}))).status,403);

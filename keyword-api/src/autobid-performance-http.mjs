@@ -32,7 +32,7 @@ export function createAutobidPerformanceHttp({enabled=false,origin,verifySession
    if(await call(()=>allowRequest(session.id))!==true)return reply(429,{ok:false});
    const actor=Object.freeze({id:session.id,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs});
    const beganAt=now();if(!Number.isSafeInteger(beganAt)||beganAt>=actor.expiresAtMs)return reply(401,{ok:false});
-   if(mode==='generate'&&prepareTarget&&await call(()=>prepareTarget({actor,token,connectionId:body.connectionId,productId:body.productId,signal}))!==true)return reply(403,{ok:false,status:'unavailable',reason:'access_denied'});
+   if(prepareTarget&&await call(()=>prepareTarget({actor,token,connectionId:body.connectionId,productId:body.productId,signal}))!==true)return reply(403,{ok:false,status:'unavailable',reason:'access_denied'});
    const result=mode==='generate'?await call(()=>generate({...body,actor,signal})):null;
    if(result&&!result.ok)return reply(result.reason==='access_denied'?403:409,result);
    const verified=await call(()=>verifySession(token));

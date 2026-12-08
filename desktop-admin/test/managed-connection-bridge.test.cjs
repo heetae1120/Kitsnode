@@ -46,3 +46,12 @@ test('authorize invalidation aborts late mutation result and cannot accept token
  let started,release;const begun=new Promise(resolve=>started=resolve),f=fixture({transport:async()=>{started();await new Promise(resolve=>release=resolve);return Response.json({ok:true,mode:'authorize',connectionId,revision:3});}}),pending=f.invoke({action:'apply',operationId:actorId,review:authorizationReview()});await begun;f.invalidate();assert.deepEqual(await pending,{status:'unavailable'});release();f.dispose();
  let g;g=fixture({transport:async()=>{g.setSession({...g.getSession(),token:'ROTATED'});return Response.json({ok:true,review:authorizationReview()});}});assert.deepEqual(await g.invoke(authorizationInput()),{status:'unavailable'});g.dispose();
 });
+
+test('minimal standing authorization needs no memo or deadline and validates the server policy exactly',async()=>{
+ const evidence={reference:'program-managed:existing-kitsnode-advertiser',termsVersion:'managed-autobid-standing-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:'9999-12-31T23:59:59.999Z'};
+ const {evidence:ignored,...input}=authorizationInput();assert.equal(validManagedInput(input,time),true);
+ const f=fixture({transport:async()=>Response.json({ok:true,review:{...authorizationReview(),evidence}})});assert.equal((await f.invoke(input)).status,'ready');f.dispose();
+ for(const patch of [{reference:'forged'},{expiresAt:'9998-12-31T23:59:59.999Z'},{scope:'READ_ONLY'}]){
+  const g=fixture({transport:async()=>Response.json({ok:true,review:{...authorizationReview(),evidence:{...evidence,...patch}}})});assert.deepEqual(await g.invoke(input),{status:'unavailable'});g.dispose();
+ }
+});

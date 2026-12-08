@@ -20,8 +20,9 @@ export function createAutobidNodeServer({handle,publicOrigin,tls,healthEnabled=f
       }
       if(!['POST','OPTIONS'].includes(req.method)){reply(405);return;}
       if(typeof req.url!=='string'||!req.url.startsWith('/')||req.url.startsWith('//')){reply(404);return;}
+      const bodyLimit=req.url==='/api/autobid-supervision-documents'?4400000:16384;
       let size=0;const chunks=[];
-      for await(const chunk of req){size+=chunk.length;if(size>16384){reply(413);return;}chunks.push(chunk);}
+      for await(const chunk of req){size+=chunk.length;if(size>bodyLimit){reply(413);return;}chunks.push(chunk);}
       const headers=new Headers();for(const [key,value] of Object.entries(req.headers))if(typeof value==='string')headers.set(key,value);
       const request=new Request(publicOrigin+req.url,{method:req.method,headers,signal:controller.signal,...(req.method==='POST'?{body:Buffer.concat(chunks)}:{})});
       const response=await handle(request);

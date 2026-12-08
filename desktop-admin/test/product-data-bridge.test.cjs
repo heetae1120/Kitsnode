@@ -13,6 +13,15 @@ function fixture(extra={}){
 
 test('disabled bridge and invalid dependencies never expose IPC',()=>{assert.equal(typeof installProductDataBridge(),'function');assert.throws(()=>installProductDataBridge({enabled:true}),/invalid_configuration/);assert.throws(()=>fixture({serverOrigin:'http://example.invalid'}),/invalid_configuration/)});
 
+test('exact draft read skips catalog discovery but verifies the whole target before reads and saves',async()=>{
+ const scope={connectionId,campaignId:'cmp-one',groupId:'grp-one',productId},checks=[];let allowed=true;
+ const f=fixture({ensureTargetFresh:async x=>{checks.push(x);return {ok:allowed};}});
+ assert.equal((await f.read(scope)).status,'ready');assert.deepEqual(checks[0].scope,scope);assert.deepEqual(JSON.parse(f.calls[0][1].body),{action:'read',connectionId,productId});
+ assert.deepEqual(await f.save(),{status:'saved',revision:2});assert.deepEqual(checks[1].scope,scope);
+ allowed=false;const sent=f.calls.length;assert.equal((await f.read({...scope,groupId:'grp-other'})).status,'unavailable');assert.equal(f.calls.length,sent);f.dispose();
+ const noProof=fixture();assert.equal((await noProof.read(scope)).status,'unavailable');assert.equal(noProof.calls.length,0);noProof.dispose();
+});
+
 test('draft read and save keep generation, token and server modes entirely in main',async()=>{
  const f=fixture(),read=await f.read();assert.equal(read.status,'ready');assert.equal(read.connectionId,connectionId);assert.equal(read.productId,productId);assert.match(read.loadId,/^[a-f0-9-]{36}$/);assert.equal('generation'in read,false);assert.equal('token'in read,false);
  assert.deepEqual(await f.save(),{status:'saved',revision:2});assert.deepEqual(await f.save(),{status:'unavailable'});assert.equal(f.calls.length,2);

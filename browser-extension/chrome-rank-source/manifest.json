@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "106",
+  "name": "KITSNODE Chrome 광고 순위 수집",
+  "version": "1.0.1",
+  "description": "명시적으로 연결한 전용 검색 탭 한 개에서만 PC 쇼핑광고 표시를 읽습니다.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA54DTJUFRrgdV8nrQPDh9l+5bPHR0P6R/bEnX8pybm3vtanw9d9o5atgUpe5SULeDnW9wQxZfkL4XmmIEFqGcKBGHWKO8s4kP37l3DDXD5Sd1Iz4Ggq6FbdEv5yVrMGKVw4mq+KgZ3SmWA7qPusAr3uSy1iKiFFJB47ts7yUbDm2UJ1mVBUKa1eZ3GqYc0bpzjjJy2ehP0l7CnVafb2TQMGpvSUnzZ5cMLs9Z5uV57A1KZJPt6x3tvXESFn+G5hxaAxgHCNxRFHu6mnJ2WqKJwItZo7mKWSc4VxosUERpNXBij64BAQ1iSHCePMCrOr9EA4zf9nU89HN9Hk9X0CYNWwIDAQAB",
+  "permissions": [
+    "scripting",
+    "nativeMessaging"
+  ],
+  "host_permissions": [
+    "https://search.shopping.naver.com/*"
+  ],
+  "background": {
+    "service_worker": "background.mjs",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "순위 수집 연결 시작/중지"
+  }
+}

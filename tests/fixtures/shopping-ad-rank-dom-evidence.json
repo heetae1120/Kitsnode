@@ -1,0 +1,11 @@
+{
+  "source": "Observed read-only by parent agent in user Chrome on 2026-12-04; ad links not opened",
+  "query": "리큐엠보조배터리",
+  "surface": "SHOPPING_SEARCH",
+  "device": "PC",
+  "page": 1,
+  "anchors": [
+    {"data-shp-area-id":"title","data-shp-contents-id":"91403238429","data-shp-contents-type":"nv_mid","data-shp-contents-grp":"prod","data-shp-inventory":"lst*N","data-shp-contents-rank":"1"},
+    {"data-shp-area-id":"title","data-shp-contents-id":"nad-a001-02-000000608309336","data-shp-contents-type":"SA_prod","data-shp-contents-grp":"ad","data-shp-inventory":"lst*A","data-shp-contents-rank":"2","data-shp-contents-dtl":"[{\"key\":\"nv_mid\",\"value\":\"57682115703\"},{\"key\":\"ad_expose_order\",\"value\":\"1\"}]"}
+  ]
+}

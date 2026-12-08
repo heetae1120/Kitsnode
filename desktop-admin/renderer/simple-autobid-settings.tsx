@@ -1,0 +1,52 @@
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {validProductSettings,type ProductSettings} from '../../src/components/agency/autobid-product-settings-panel';
+import {WheelTimePicker,formatPickerTime} from './wheel-time-picker';
+import {ScheduleWeekEditor} from './schedule-week-editor';
+export type SettingsSave=(input:{connectionId:string;productId:string;operationId:string;expectedRevision:number;settings:ProductSettings})=>Promise<{status:'saved';revision:number}|{status:'conflict'|'unavailable'}>;
+const days=['월','화','수','목','금','토','일'];
+const number=(s:string)=>/^(0|[1-9][0-9]{0,9})$/.test(s)?Number(s):NaN;
+export function SimpleAutobidSettings({connectionId,productId,productName,initial,revision,save,onDirty,disabled=false,disabledReason,onChange,hideSave=false,stage}:{connectionId:string;productId:string;productName:string;initial:ProductSettings|null;revision:number;save:SettingsSave;onDirty:()=>void;disabled?:boolean;disabledReason?:string;onChange?:(settings:ProductSettings|null)=>void;hideSave?:boolean;stage?:2|3|4}){
+ const [min,setMin]=useState(String(initial?.minBid??50)),[max,setMax]=useState(String(initial?.maxBid??1000)),[change,setChange]=useState(String(initial?.maxChange??50)),[budget,setBudget]=useState(initial?.dailyBudget==null?'':String(initial.dailyBudget));
+ const first=initial?.windows[0];
+ const [selected,setSelected]=useState(initial?[...new Set(initial.windows.map(w=>w.day))]:[0,1,2,3,4,5,6]);
+ const [start,setStart]=useState(first?.startMinute??540),[end,setEnd]=useState(first?.endMinute??1080),[pc,setPc]=useState(first?.pcRank??1),[mobile,setMobile]=useState(first?.mobileRank??1);
+ const uniform=!initial||initial.windows.every(w=>w.startMinute===first?.startMinute&&w.endMinute===first?.endMinute&&w.pcRank===first?.pcRank&&w.mobileRank===first?.mobileRank&&w.maxBid===initial.maxBid)&&new Set(initial.windows.map(w=>w.day)).size===initial.windows.length;
+ const [replaceSchedule,setReplaceSchedule]=useState(uniform),[busy,setBusy]=useState(false),[message,setMessage]=useState('');const active=useRef(true),pending=useRef(false);
+ const [customWindows,setCustomWindows]=useState(initial?.windows.map(w=>({...w}))??[]);
+ const [nextDay,setNextDay]=useState(false),[schedulePending,setSchedulePending]=useState(false);
+ const windows=replaceSchedule?selected.flatMap(day=>nextDay?[{day,startMinute:start,endMinute:1440,pcRank:pc,mobileRank:mobile,maxBid:number(max)},...(end>0?[{day:(day+1)%7,startMinute:0,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]:[])]:[{day,startMinute:start,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]):customWindows;
+ const changeHandler=useRef(onChange);changeHandler.current=onChange;
+ const valueKey=JSON.stringify({minBid:number(min),maxBid:number(max),maxChange:number(change),dailyBudget:number(budget),windows});
+ useEffect(()=>{const settings=JSON.parse(valueKey);changeHandler.current?.(validProductSettings(settings)&&Number(settings.dailyBudget)>0&&!schedulePending&&!(replaceSchedule&&nextDay&&end>start)?settings:null);},[valueKey,replaceSchedule,nextDay,end,start,schedulePending]);
+ useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+ const edit=(fn:()=>void)=>{onDirty();setMessage('');fn();};
+ async function submit(e:FormEvent){
+  e.preventDefault();if(hideSave||pending.current||disabled)return;
+  if(replaceSchedule&&nextDay&&end>start){setMessage('다음 날 종료 시간은 시작 시각과 같거나 이전 시각으로 선택해 주세요. 한 일정은 최대 24시간입니다.');return;}
+  const settings={minBid:number(min),maxBid:number(max),maxChange:number(change),dailyBudget:number(budget),windows};
+  if(!validProductSettings(settings)||!(Number(settings.dailyBudget)>0)){setMessage('금액, 운영 요일·시간을 확인해 주세요. 일일 예산은 1원 이상 입력해 주세요.');return;}
+  pending.current=true;setBusy(true);onDirty();
+  try{const result=await save({connectionId,productId,operationId:crypto.randomUUID(),expectedRevision:revision,settings});if(active.current)setMessage(result.status==='saved'?'설정을 저장했습니다.':result.status==='conflict'?'설정이 변경됐습니다. 다시 불러와 주세요.':'저장 결과를 확인하지 못했습니다. 다시 불러와 주세요.');}
+  catch{if(active.current)setMessage('저장 결과를 확인하지 못했습니다. 다시 불러와 주세요.');}
+  finally{if(active.current){pending.current=false;setBusy(false);}}
+ }
+ return <section className="simple-autobid-settings" aria-label="상품별 자동입찰 설정" hidden={stage===4}>{!stage&&<h3>{productName} · 입찰 설정</h3>}{disabled&&<p>{disabledReason??'현재 수정할 수 없습니다. 운영 상태 또는 설정 조회 결과를 확인해 주세요.'}</p>}<form onSubmit={submit}>
+ <fieldset hidden={stage===3} disabled={busy||disabled}><legend>입찰 조건</legend><div className="simple-settings-grid">
+ <label>최소 입찰가 (원)<input type="number" min="50" max="100000" step="10" value={min} onChange={e=>edit(()=>setMin(e.target.value))}/></label>
+ <label>최대 입찰가 (원)<input type="number" min="50" max="100000" step="10" value={max} onChange={e=>edit(()=>setMax(e.target.value))}/></label>
+ <label>입찰 조정 중지 기준 (원)<input type="number" min="1" max="1000000000" step="1" value={budget} onChange={e=>edit(()=>setBudget(e.target.value))}/></label>
+ <label>1회 변경 금액 (원)<input type="number" min="10" max="100000" step="10" value={change} onChange={e=>edit(()=>setChange(e.target.value))}/></label>
+ {replaceSchedule&&<label>PC 목표 순위<select value={pc} onChange={e=>edit(()=>setPc(Number(e.target.value)))}>{[1,2,3].map(n=><option key={n} value={n}>{n}위</option>)}</select></label>}</div><p className="scope-note">중지 기준에 도달하면 입찰 조정만 멈춥니다. 캠페인 하루 예산은 별도입니다.</p>{!replaceSchedule&&<p>시간대별 목표 순위는 다음 단계에서 수정할 수 있습니다.</p>}</fieldset>
+ <fieldset hidden={stage===2} disabled={busy||disabled}><legend>요일·시간</legend>
+ {!replaceSchedule?<><p>요일별·시간대별 설정을 유지합니다. 시간표에서 개별 구간을 수정할 수 있습니다.</p><details><summary>목표 순위·입찰 상한 보기</summary>{customWindows.map((w,i)=><p key={i}>{days[w.day]} {formatPickerTime(w.startMinute)}~{formatPickerTime(w.endMinute)} · PC {w.pcRank}위 / 모바일 {w.mobileRank}위 · 최대 {w.maxBid.toLocaleString('ko-KR')}원</p>)}</details><button type="button" onClick={()=>edit(()=>setReplaceSchedule(true))}>모든 요일을 같은 시간표로 다시 설정</button></>:<>
+ <div className="simple-day-buttons" role="group" aria-label="운영 요일">{days.map((label,day)=><button key={day} type="button" aria-pressed={selected.includes(day)} onClick={()=>edit(()=>setSelected(current=>current.includes(day)?current.filter(x=>x!==day):[...current,day].sort()))}>{label}</button>)}</div>
+ <div className="simple-day-presets"><button type="button" onClick={()=>edit(()=>setSelected([0,1,2,3,4,5,6]))}>매일</button><button type="button" onClick={()=>edit(()=>setSelected([0,1,2,3,4]))}>평일</button><button type="button" onClick={()=>edit(()=>setSelected([5,6]))}>주말</button><button type="button" onClick={()=>edit(()=>{setNextDay(false);setStart(0);setEnd(1440);})}>하루 종일</button></div>
+ <div className="wheel-time-pair"><WheelTimePicker label="시작 시간" value={start} onChange={value=>edit(()=>setStart(value))} disabled={busy||disabled}/><WheelTimePicker label="종료 시간" value={end} onChange={value=>edit(()=>setEnd(value))} allowEndOfDay={!nextDay} disabled={busy||disabled}/></div>
+ <label className="time-wheel-fine"><input type="checkbox" checked={nextDay} onChange={e=>edit(()=>{setNextDay(e.target.checked);if(e.target.checked&&end===1440)setEnd(0);})}/>다음 날 종료</label>
+ <p className="schedule-summary">{selected.map(day=>days[day]).join('·')||'요일 선택 필요'} {formatPickerTime(start)}~{nextDay?'다음 날 ':''}{formatPickerTime(end)} · 매주 반복 · 한국 시간</p>
+ {!nextDay&&start>=end&&<p role="alert">종료 시간을 시작 시간보다 뒤로 선택하거나 ‘다음 날 종료’를 선택해 주세요.</p>}
+ {nextDay&&end>start&&<p role="alert">다음 날 종료 시간은 시작 시각과 같거나 이전 시각으로 선택해 주세요. 한 일정은 최대 24시간입니다.</p>}
+ </>}
+ <details open={!stage}><summary>시간대별로 다르게 설정</summary><ScheduleWeekEditor onPendingChange={setSchedulePending} windows={windows} minBid={number(min)} maxBid={number(max)} disabled={busy||disabled} onChange={next=>edit(()=>{setCustomWindows(next);setReplaceSchedule(false);})}/></details>
+ </fieldset>{schedulePending&&<p role="status">시간표 편집을 마친 뒤 ‘시간표에 적용’을 눌러 주세요. 적용 전에는 저장하거나 운영을 켤 수 없습니다.</p>}{!hideSave&&<button type="submit" disabled={busy||disabled||schedulePending}>{busy?'저장 중…':'설정 저장'}</button>}<p role="status">{message}</p></form></section>;
+}

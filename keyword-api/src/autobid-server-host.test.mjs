@@ -29,9 +29,16 @@ test('concurrent stop callers all wait for the same outstanding work',async()=>{
  let completed=0;const first=f.host.stop(),second=f.host.stop();assert.equal(first,second);first.then(()=>completed++);second.then(()=>completed++);await flush();assert.equal(completed,0);
  resolve({status:'completed',reason:'complete'});await Promise.all([first,second]);assert.equal(completed,2);assert.equal(f.host.status(),'stopped');assert.equal(f.timers.size,0);
 });
-test('clock reversal and early timer wake fail closed',async()=>{
+test('clock reversal fails closed while an early timer waits for the same boundary',async()=>{
  const f=fixture();f.host.start();f.setTime(slot);await f.fire();assert.equal(f.host.status(),'attention');assert.equal(f.calls.length,0);assert.equal(f.events[0].reason,'clock_unavailable');
- const g=fixture();g.host.start();g.setTime(slot+100);await g.fire();assert.equal(g.host.status(),'attention');assert.equal(g.calls.length,0);
+ const g=fixture();g.host.start();g.setTime(slot+599_999);await g.fire();assert.equal(g.host.status(),'running');assert.equal(g.calls.length,0);assert.equal(g.getDelay(),1);
+ g.setTime(slot+600_000);await g.fire();assert.deepEqual(g.calls,[{scheduledAtMs:slot+600_000}]);assert.equal(g.getDelay(),600_000);assert.equal(g.events.some(x=>x.event==='host_attention'),false);await g.host.stop();
+});
+
+test('repeated early wakes never execute early and stop cancels the pending boundary',async()=>{
+ const f=fixture();f.host.start();f.setTime(slot+599_998);await f.fire();assert.equal(f.getDelay(),2);
+ f.setTime(slot+599_999);await f.fire();assert.equal(f.getDelay(),1);assert.equal(f.calls.length,0);
+ const stale=f.timers.values().next().value.fn;await f.host.stop();f.setTime(slot+600_000);stale();await flush();assert.equal(f.calls.length,0);assert.equal(f.timers.size,0);
 });
 test('invalid scheduler response, exceptions and missing observation stop the host',async()=>{
  for(const overrides of [{scheduler:{run:async()=>({status:'applied'})}},{scheduler:{run:async()=>{throw Error('secret')}}},{observe:async()=>{throw Error('secret')}}]){

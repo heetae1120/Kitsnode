@@ -38,7 +38,15 @@ export function createAutobidServerHost({enabled = false, scheduler, observe, no
     if (state !== 'running' || token !== generation) return;
     timer = null;
     const t = clock();
-    if (t === null || t < slot) { await fault('clock_unavailable'); return; }
+    if (t === null) { await fault('clock_unavailable'); return; }
+    // A timer may wake just before its wall-clock boundary. Keep that same
+    // boundary and wait out the remainder; never run early or skip the slot.
+    // clock() still rejects invalid time and actual clock reversal.
+    if (t < slot) {
+      try { timer = setTimer(() => { if (state !== 'running' || token !== generation) return; wakeTask = wake(slot, token); void wakeTask; }, slot - t); }
+      catch { await fault('timer_unavailable'); }
+      return;
+    }
     let accounted = slot;
     // The scheduled boundary itself belongs to the scheduler; later passed
     // boundaries are reported without invoking the scheduler for them.

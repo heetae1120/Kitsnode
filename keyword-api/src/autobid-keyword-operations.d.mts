@@ -1,0 +1,12 @@
+export type SearchScope={connectionId:string;campaignId:string;groupId:string;productId?:string};
+export type SearchPeriod={from:string;to:string};
+export type SearchTerm={keyword:string;impressions:number;clicks:number;cost:number;directConversionRate:number};
+export type SearchDataset={scope:SearchScope;period:SearchPeriod;source:'naver_search_term_csv';aggregation:'group';terms:SearchTerm[]};
+type Failure={ok:false;reason:string};
+export function parseSearchTermCsv(input:{csv:string;scope:SearchScope;period:SearchPeriod}):Failure|{ok:true;dataset:SearchDataset;rowCount:number};
+export function recommendRepresentativeKeywords(input:{datasets:SearchDataset[];groups:(SearchScope&{devices?:('PC'|'MOBILE')[];deviceScopeVerified?:boolean;manualExclusions?:{keyword:string;matchType:'EXACT'|'PHRASE'}[]})[];limit?:number}):Failure|{ok:true;recommendations:{scope:SearchScope;status:string;candidates:SearchTerm[];suggestedKeyword:string|null;requiresHumanConfirmation:true;period:SearchPeriod}[];execution:'disabled'};
+export function planCrossExclusions(input:Record<string,unknown>):Record<string,unknown>;
+export function validateRankObservation(input:Record<string,unknown>):Record<string,unknown>;
+export function calculateObservedRankBid(input:Record<string,unknown>):Record<string,unknown>;
+export function deriveAdvertisingStatus(input:Record<string,unknown>):{status:'CHECK_REQUIRED'|'OFF_AIR'|'ON_AIR';reason:string;impressionConfirmed:false;observedAtMs?:number};
+export function buildSupervisorReport(input:Record<string,unknown>):Record<string,unknown>;

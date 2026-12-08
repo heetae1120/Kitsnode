@@ -43,3 +43,8 @@ test('expired connection metadata remains selectable with a label only and canno
  const f=fixture({transport:async()=>Response.json({ok:true,items:[{connectionId,accountSuffix:'1234',delegationExpired:true}],nextCursor:null})});assert.deepEqual(await f.list(),{status:'ready',actorId,sessionId,items:[{scopeId:connectionId,name:'광고계정 · 1234 · 권한 만료'}]});f.dispose();
  for(const patch of [{delegationExpired:'true'},{delegationExpired:false},{delegationExpired:true,writeAllowed:true},{delegationExpired:true,ownerId:actorId}]){const g=fixture({transport:async()=>Response.json({ok:true,items:[{connectionId,accountSuffix:'1234',...patch}],nextCursor:null})});assert.deepEqual(await g.list(),{status:'unavailable'});g.dispose();}
 });
+
+test('exact provider identifiers let existing connections be reused without suffix guesses',async()=>{
+ const f=fixture({transport:async()=>Response.json({ok:true,items:[{connectionId,accountSuffix:'1234',adAccountId:'91234',customerId:'98765'}],nextCursor:null})});
+ const result=await f.list();assert.equal(result.status,'ready');assert.equal(result.items[0].adAccountId,'91234');assert.equal(result.items[0].customerId,'98765');assert.equal(result.items[0].scopeId,connectionId);f.dispose();
+});

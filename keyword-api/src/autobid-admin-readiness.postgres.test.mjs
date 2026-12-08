@@ -33,6 +33,14 @@ test('readiness checks real source migrations without treating privileged fixtur
  try{
   const dedicated=await inspectAdminReadiness({pool:runtimePool,trustedAdminActorId:administrator});
   assert.equal(dedicated.ready,true,JSON.stringify(dedicated));
+  await pool.query('UPDATE kitsnode_autobid_execution.gate SET enabled=true WHERE singleton');
+  try{
+   assert.equal((await inspectAdminReadiness({pool:runtimePool,trustedAdminActorId:administrator})).ready,false);
+   const execution=await inspectAdminReadiness({pool:runtimePool,trustedAdminActorId:administrator,allowExecution:true});
+   assert.equal(execution.ready,true,JSON.stringify(execution));assert.equal(execution.checks.find(x=>x.id==='execution_gate_valid').ok,true);
+   assert.equal((await inspectAdminReadiness({pool:runtimePool,trustedAdminActorId:administrator,allowExecution:'true'})).ready,false);
+  }finally{await pool.query('UPDATE kitsnode_autobid_execution.gate SET enabled=false WHERE singleton');}
+
  }finally{await runtimePool.end();}
  await pool.query('UPDATE auth.users SET banned_until=clock_timestamp()+interval \'1 hour\' WHERE id=$1',[administrator]);
  const banned=await inspectAdminReadiness({pool,trustedAdminActorId:administrator});

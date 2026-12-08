@@ -1,0 +1,10 @@
+import {createRoot} from 'react-dom/client';
+import {RegisteredProducts} from '../renderer/registered-products';
+import {ProfileExecutionPanel} from '../renderer/profile-execution-panel';
+import {ShoppingRankPanel} from '../renderer/shopping-rank-panel';
+const identity={actorId:'11111111-1111-4111-8111-111111111111',sessionId:'22222222-2222-4222-8222-222222222222'},scope={connectionId:'33333333-3333-4333-8333-333333333333',campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'},profileId='44444444-4444-4444-8444-444444444444';
+declare global{interface Window{operation:(action:string,input:unknown)=>Promise<unknown>}}
+const api={start:async(x:unknown)=>window.operation('start',x),stop:async(x:unknown)=>window.operation('stop',x)},session={status:async()=>({status:'authenticated',...identity})};
+const portfolio={list:async()=>({status:'ready',...identity,connectionId:scope.connectionId,observedAtMs:Date.now(),unavailableProducts:[],items:[{...scope,name:'QP1000C',campaignName:'campaign',groupName:'pilot',currentBid:600,providerStatus:'PAUSED',draft:null,state:{running:false,inFlight:false,blockReason:'none',stopReason:'admin_stopped',settings:null},advertising:{state:'OFF_AIR',reason:'GROUP_PAUSED',observedAtMs:Date.now()},schedule:{profileId,profileRevision:1,profileName:'매일18~23',phase:'off_confirmed',reason:null,updatedAtMs:Date.now(),nextStartAtMs:Date.now()+3600000}}]})};
+const rank={observe:async()=>({status:'ready',...identity,...scope,profileId,observation:{...scope,keyword:'리큐엠보조배터리',device:'PC',surface:'SHOPPING_SEARCH',coverage:'rendered_dom_only',complete:false,observedAtMs:Date.now(),status:'not_found',searchedThroughRank:2}})};
+createRoot(document.getElementById('root')!).render(<><RegisteredProducts identity={identity} connectionId={scope.connectionId} advertiserName="A" api={portfolio} session={session} dashboardMode profileExecution={api}/><ProfileExecutionPanel api={api} identity={identity} scope={scope} profileId={profileId} revision={1} selected supported disabled={true} hideStart endAction="stop_ad" onStarted={()=>{}}/><ShoppingRankPanel api={rank} identity={identity} scope={scope} profileId={profileId}/></>);

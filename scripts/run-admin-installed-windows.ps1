@@ -21,9 +21,11 @@ function Get-KitsnodeInstalledCleanEnvironment {
  return ,$result
 }
 function New-KitsnodeInstalledDesktopProcessInfo {
- param([string]$DesktopExecutable,[string]$ClientConfig)
+ param([string]$DesktopExecutable,[string]$ClientConfig,[Security.SecureString]$RankCollectorSecret,[ValidateSet('desktop-isolated-pc-v1','chrome-existing-pc-v1')][string]$RankCollectorSource='desktop-isolated-pc-v1')
+ $RankCollectorSource=$RankCollectorSource.ToLowerInvariant()
  $info=[Diagnostics.ProcessStartInfo]::new($DesktopExecutable);$info.UseShellExecute=$false;$info.Environment.Clear()
  $clean=Get-KitsnodeInstalledCleanEnvironment;foreach($key in $clean.Keys){$info.Environment[$key]=$clean[$key]}
+ if($null -ne $RankCollectorSecret){$sourceSecret=[Net.NetworkCredential]::new('', $RankCollectorSecret).Password;if($sourceSecret -cnotmatch '^[A-Za-z0-9_-]{43}$'){throw 'invalid_rank_source_credential'};$secretEnvironment=if($RankCollectorSource -ceq 'chrome-existing-pc-v1'){'KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET'}else{'KITS_ADMIN_RANK_COLLECTOR_SECRET'};$info.Environment[$secretEnvironment]=$sourceSecret;$sourceSecret=$null}
  $info.Environment['KITS_ADMIN_CONFIG']=$ClientConfig
  return $info
 }
@@ -119,8 +121,14 @@ function Invoke-KitsnodeInstalledSupervisor {
   $stage='server_readiness'
   if(-not(Wait-KitsnodeInstalledReady $server)){throw 'installed_server_not_ready'}
   $stage='desktop_launch'
-  $desktopInfo=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable $desktopExe -ClientConfig (Join-Path $SettingsDirectory 'admin-client.json')
+  $clientSettings=Get-Content -LiteralPath (Join-Path $SettingsDirectory 'admin-client.json') -Raw | ConvertFrom-Json
+  $sourceCredential=$null
+  $sourceId=if($null -eq $clientSettings.rankCollectorSource){'desktop-isolated-pc-v1'}else{[string]$clientSettings.rankCollectorSource}
+  if($sourceId -cnotin @('desktop-isolated-pc-v1','chrome-existing-pc-v1')){throw 'invalid_rank_source'}
+  if($clientSettings.rankObservationPublishingEnabled -eq $true){$sourceVault=Import-Clixml -LiteralPath (Join-Path $SettingsDirectory 'server-secrets.clixml');$sourceField=if($sourceId -ceq 'chrome-existing-pc-v1'){'chromeRankCollectorSecret'}else{'rankCollectorSecret'};if($sourceVault.$sourceField -isnot [Security.SecureString]){throw 'protected_rank_source_credential_required'};$sourceCredential=$sourceVault.$sourceField}
+  $desktopInfo=New-KitsnodeInstalledDesktopProcessInfo -DesktopExecutable $desktopExe -ClientConfig (Join-Path $SettingsDirectory 'admin-client.json') -RankCollectorSecret $sourceCredential -RankCollectorSource $sourceId
   $desktop=$job.Start($desktopInfo.FileName,[string[]]@($desktopInfo.ArgumentList),$desktopInfo.Environment,(Join-Path $root 'desktop'),$false)
+  $desktopInfo.Environment.Remove('KITS_ADMIN_RANK_COLLECTOR_SECRET')|Out-Null;$desktopInfo.Environment.Remove('KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET')|Out-Null;$sourceCredential=$null;$sourceVault=$null
   if($null -ne $OnReady){$null=& $OnReady}
   $restarts=0;$stage='restart_limit'
   while(-not $desktop.Wait(1000)){

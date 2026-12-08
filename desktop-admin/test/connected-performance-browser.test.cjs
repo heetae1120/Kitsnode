@@ -42,7 +42,7 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  });
  const origin=`http://127.0.0.1:${server.address().port}`;await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());await page.goto(origin);
  const login=async()=>{await page.getByLabel('프로그램 아이디',{exact:true}).fill('fixture@example.invalid');await page.getByLabel('프로그램 비밀번호',{exact:true}).fill('synthetic-only');await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByRole('button',{name:'로그아웃',exact:true}).waitFor();};
- const selectProduct=async(account=accountA,product='nad-a')=>{if(await page.getByLabel('설정 광고계정').inputValue()!==account)await page.getByLabel('설정 광고계정').selectOption(account);await page.getByLabel('쇼핑 캠페인').selectOption('cmp-shopping');await page.getByLabel('쇼핑 광고그룹').selectOption('grp-shopping');await page.getByLabel('쇼핑 상품').selectOption(product);await page.getByRole('heading',{name:'성과 보고서',exact:true}).waitFor();};
+ const selectProduct=async(account=accountA,product='nad-a')=>{if(await page.getByLabel('설정 광고계정').inputValue()!==account)await page.getByLabel('설정 광고계정').selectOption(account);await page.getByLabel('쇼핑 캠페인').selectOption('cmp-shopping');await page.getByLabel('쇼핑 광고그룹').selectOption('grp-shopping');await page.getByLabel('쇼핑 상품').selectOption(product);await page.getByRole('heading',{name:'성과 보고서',exact:true}).waitFor().catch(async e=>{throw Error(e.message+'\n'+await page.locator('#autobid-workspace').innerText()+'\n'+errors.join('\n'));});};
  await login();await page.getByRole('button',{name:'자동입찰 설정',exact:true}).click();await selectProduct();
  const preview=page.locator('.performance-report-preview'),generate=()=>page.getByRole('button',{name:'성과 보고서 만들기',exact:true}).click();
  await page.getByLabel('보고서 시작일').fill('2026-12-01');await page.getByLabel('보고서 종료일').fill('2026-12-01');await generate();await preview.waitFor();
@@ -59,13 +59,13 @@ test('actual desktop report preview preserves unknown values and fences delayed 
  dailyExample=true;historyMissing=true;await page.getByLabel('보고서 시작일').fill('2026-11-17');await page.getByLabel('보고서 종료일').fill('2026-11-19');await generate();await preview.waitFor();const dailyPanel=preview.getByRole('region',{name:'일별 광고 분석'});await dailyPanel.getByRole('heading',{name:'일별 광고 분석 · 선택 상품'}).waitFor();assert.equal(await dailyPanel.locator('tbody tr').count(),3);assert.equal(await dailyPanel.locator('tbody tr').nth(1).locator('td').nth(4).innerText(),'5,000');assert.match(await dailyPanel.innerText(),/기간 합계 확인 불가/);assert.doesNotMatch(await dailyPanel.innerText(),/확인 불가[원%]/);assert.match(await dailyPanel.innerText(),/전체 전환/);assert.equal(await preview.locator('details').first().getAttribute('open'),null);await page.screenshot({path:path.join(root,'dist','verified','historical-daily-performance.png'),fullPage:true});dailyExample=false;historyMissing=false;
  // The same validated data has distinct analysis and client-report presentations.
  const callsBeforeViewSwitch=calls.generate.length;
- await page.getByRole('button',{name:'광고 분석',exact:true}).click();
+ await page.getByRole('button',{name:'분석 보기',exact:true}).click();
  await page.getByRole('heading',{name:'광고 지표',exact:true}).waitFor();
  assert.equal(await preview.getByRole('region',{name:'운영 피드백',exact:true}).count(),0);
  assert.equal(await preview.getByRole('region',{name:'광고 성과 그래프',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'HTML 보고서 저장',exact:true}).count(),0);
  assert.equal(await dailyPanel.locator('tbody tr').count(),3);
- await page.getByRole('button',{name:'보고서',exact:true}).click();
+ await page.getByRole('button',{name:'보고서 보기',exact:true}).click();
  await preview.getByRole('heading',{name:'광고 성과 보고서',exact:true}).waitFor();
  await preview.getByRole('region',{name:'성과 요약',exact:true}).waitFor();
  await preview.getByRole('region',{name:'운영 피드백',exact:true}).waitFor();

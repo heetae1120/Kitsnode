@@ -30,6 +30,24 @@ async function fingerprint(db,names){
   has_function_privilege('kitsnode_autobid_config_server',p.oid,'EXECUTE') AS executable
   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname='kitsnode_autobid_admin' AND p.proname=ANY($1::text[]) ORDER BY p.proname`,[names])).rows;
  if(rows.length!==names.length||rows.some(r=>!r.owned||!r.private||r.executable!==(r.proname!=='canonical_control_json')||r.prosecdef!==(r.proname!=='canonical_control_json')||r.lanname!==(r.proname==='execution_control'?'plpgsql':'sql')||!r.proconfig?.includes('search_path=pg_catalog')))throw Error('invalid_controls_catalog');
+ // The operations add-on replaces only the reviewed execution_control body.
+ // Preserve this older receipt byte-for-byte: project that exact body back to
+ // its original definition for comparison, retaining every actual catalog ACL,
+ // owner, configuration and receipt field. Never adopt or rewrite a receipt.
+ const execution=rows.find(r=>r.proname==='execution_control');
+ const scheduled=await readFile(path.join(root,'supabase/migrations/20261204162847_autobid_scheduled_advertising_control.sql'),'utf8');
+ const body=sql=>[...sql.matchAll(/CREATE(?: OR REPLACE)? FUNCTION kitsnode_autobid_admin\.execution_control\([\s\S]*?AS \$\$([\s\S]*?)\$\$;/g)].at(-1)?.[1];
+ const reviewed=body(scheduled);
+ const actual=(await db.query("SELECT prosrc FROM pg_proc WHERE oid='kitsnode_autobid_admin.execution_control(uuid,uuid,bigint,uuid,text,text,uuid,jsonb)'::regprocedure")).rows[0]?.prosrc;
+ if(!reviewed||typeof actual!=='string')throw Error('invalid_controls_source');
+ if(actual===reviewed){
+  const {inspectCurrentKeywordOperationsInstallation}=await import('./install-keyword-operations.mjs');
+  const current=await inspectCurrentKeywordOperationsInstallation(db);
+  if(current?.valid!==true||current.installed!==true||current.acl!==true)throw Error('unverified_scheduled_controls');
+  const original=body((await readAdminControlSources()).at(-1).sql);
+  if(!original||!execution.definition.includes(actual))throw Error('invalid_controls_projection');
+  execution.definition=execution.definition.replace(actual,()=>original);
+ }
  const receipt=(await db.query(`SELECT c.relrowsecurity AND NOT c.relforcerowsecurity AND c.relowner=(SELECT relowner FROM pg_class WHERE oid='kitsnode_autobid_execution.rules'::regclass)
  AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner)
  AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid) AS ok,

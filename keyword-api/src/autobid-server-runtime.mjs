@@ -15,6 +15,7 @@ export function createAutobidServerRuntime({
   setTimer = setTimeout, clearTimer = clearTimeout, newId,
   pageSize = 100, maxRules = 1000, maxLatenessMs = 60000,
   read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis,estimateDeviceBindingPolicy='provider_echo',
+  executorFactory=createAutobidCoreAssembly,resolveProfileForClaim,readRankObservations,verifyRankObservations,
 } = {}) {
   if (enabled !== true) {
     const executor = createAutobidCoreAssembly({store: executionStore});
@@ -22,7 +23,7 @@ export function createAutobidServerRuntime({
     return Object.freeze({start: host.start, stop: host.stop, status: host.status, stopRule: executor.stop});
   }
   if (!executionStore || !['claim', 'markSendingWithBudget', 'finish', 'stop'].every(k => typeof executionStore[k] === 'function') ||
-      typeof verifyBudget !== 'function' || typeof verifyFinalBidLimit !== 'function' || typeof observe !== 'function') {
+      typeof verifyBudget !== 'function' || typeof verifyFinalBidLimit !== 'function' || typeof observe !== 'function'||typeof executorFactory!=='function') {
     throw new TypeError('invalid_dependencies');
   }
   // All layers require an acknowledged durable observation, including the
@@ -37,8 +38,9 @@ export function createAutobidServerRuntime({
     finish: x => executionStore.finish(x),
     stop: x => executionStore.stop(x),
   };
-  const executor = createAutobidCoreAssembly({
+  const executor = executorFactory({
     enabled: true, store, read, estimate, adapterFor, verifyAuthority, verifyEstimateBasis, now,estimateDeviceBindingPolicy,
+    resolveProfileForClaim,readRankObservations,verifyRankObservations,
     async verifyFinalBidLimit(context) {
       return await verifyFinalBidLimit(context) === true && await verifyBudget(context) === true;
     },

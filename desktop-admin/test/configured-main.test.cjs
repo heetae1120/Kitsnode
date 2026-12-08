@@ -10,6 +10,24 @@ test('no explicit configuration retains shell without touching files, lease or n
  assert.equal(createConfiguredDesktopSession({app:{getPath(){throw Error('must not read')}},transport:()=>{throw Error('must not fetch')}}),null);
 });
 
+test('Chrome source is explicit and consumes only its independent main-process secret',async t=>{
+ const f=fixture(t),chrome='B'.repeat(42)+'A',legacy='A'.repeat(43);
+ const keys=['KITS_ADMIN_RANK_COLLECTOR_SECRET','KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET'],previous=keys.map(k=>process.env[k]);
+ t.after(()=>keys.forEach((k,i)=>{if(previous[i]===undefined)delete process.env[k];else process.env[k]=previous[i];}));
+ fs.writeFileSync(f.configPath,JSON.stringify({...config,shoppingRankCollectorEnabled:true,rankObservationPublishingEnabled:true,rankCollectorSource:'chrome-existing-pc-v1'}));
+ process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET=legacy;process.env.KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET=chrome;
+ const configured=createConfiguredDesktopSession({...f,transport:async()=>{throw Error('no network');}});
+ assert.equal(configured.rankCollectorSource,'chrome-existing-pc-v1');
+ assert.equal(configured.chromeRankEndpointFile,path.join(f.directory,'chrome-rank','endpoint.json'));
+ assert.equal(await configured.getRankCollectorSecret('chrome-existing-pc-v1'),chrome);
+ assert.equal(await configured.getRankCollectorSecret('desktop-isolated-pc-v1'),null);
+ keys.forEach(k=>assert.equal(process.env[k],undefined));configured.journal.close();
+ process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET=legacy;
+ assert.throws(()=>createConfiguredDesktopSession({...f,transport:async()=>null}),/invalid_administrator_configuration/);
+ for(const value of ['automatic','chrome',null,{}])assert.throws(()=>validateConfig({...config,rankCollectorSource:value}),/invalid_administrator_configuration/);
+ assert.equal(validateConfig({...config,shoppingRankCollectorEnabled:false,rankCollectorSource:'chrome-existing-pc-v1'}).shoppingRankCollectorEnabled,false);
+});
+
 test('program login identity is an optional immutable main-only mapping with the same trusted administrator',t=>{
  const administratorLogin={id:'kitsnode',email:'fixture@example.invalid'};
  const parsed=validateConfig({...config,administratorLogin});administratorLogin.email='foreign@example.invalid';

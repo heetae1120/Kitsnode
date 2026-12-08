@@ -3,13 +3,45 @@ const test=require('node:test'),assert=require('node:assert/strict'),path=requir
 const {installPerformanceReportBridge}=require('../performance-report-bridge.cjs');
 const {validatePerformanceReport,renderPerformanceReportHtml}=require('../performance-report-schema.cjs');
 const {actorId,sessionId,connectionId,other,now,report,rehash,response}=require('./performance-report-fixture.cjs');
+const assertUnavailable=value=>{assert.equal(value.status,'unavailable');assert.ok(Object.keys(value).every(k=>['status','reason','stage'].includes(k)));};
 const input={connectionId,productId:'nad-product',since:'2026-12-01',until:'2026-12-01'};
+
+test('verified same-session refresh during native dialog saves with renewed credentials and two fresh scope checks',async t=>{
+ const fs=require('node:fs/promises'),os=require('node:os'),directory=await fs.mkdtemp(path.join(os.tmpdir(),'kits-report-refresh-')),destination=path.join(directory,'report.html');t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const {createNativePerformanceReportExport}=require('../performance-report-export.cjs');let f;
+ const native=createNativePerformanceReportExport({enabled:true,ownerWindow:{},dialog:{showSaveDialog:async()=>{
+  f.notify({kind:'refresh_started',actorId,sessionId});f.setSession({actorId,sessionId,token:'RENEWED-SYNTHETIC',expiresAtMs:now+7200000});f.notify({kind:'refresh_succeeded',actorId,sessionId});return {canceled:false,filePath:destination};
+ }}});f=fixture({exportReport:native});t.after(f.dispose);assert.equal((await f.generate()).status,'ready');assert.deepEqual(await f.save(),{status:'saved'});
+ assert.ok((await fs.readFile(destination,'utf8')).includes('<!doctype html>'));const verify=f.calls.filter(([u])=>u.endsWith('-verify'));assert.equal(verify.length,2);assert.ok(verify.every(([,init])=>init.headers.authorization==='Bearer RENEWED-SYNTHETIC'));assert.equal(f.calls.filter(([u])=>u.endsWith('/performance-report')).length,1,'statistics are not refetched');
+});
+
+test('renewed credentials never bypass current server scope revocation before commit',async t=>{
+ const fs=require('node:fs/promises'),os=require('node:os'),directory=await fs.mkdtemp(path.join(os.tmpdir(),'kits-report-revoke-')),destination=path.join(directory,'report.html');t.after(()=>fs.rm(directory,{recursive:true,force:true}));await fs.writeFile(destination,'original');
+ const {createNativePerformanceReportExport}=require('../performance-report-export.cjs');let f,checks=0;
+ const native=createNativePerformanceReportExport({enabled:true,ownerWindow:{},dialog:{showSaveDialog:async()=>{f.notify({kind:'refresh_started',actorId,sessionId});f.setSession({actorId,sessionId,token:'RENEWED-SYNTHETIC',expiresAtMs:now+7200000});f.notify({kind:'refresh_succeeded',actorId,sessionId});return {canceled:false,filePath:destination};}}});
+ f=fixture({exportReport:native,transport:async url=>url.endsWith('-verify')?Response.json({ok:true,scopeValid:++checks===1,bindingFingerprint:'a'.repeat(64)}):response()});t.after(f.dispose);await f.generate();assert.deepEqual(await f.save(),{status:'unavailable',stage:'verify',reason:'scope_verification_failed'});assert.equal(checks,2);assert.equal(await fs.readFile(destination,'utf8'),'original');assert.deepEqual(await fs.readdir(directory),['report.html']);
+});
+
+test('verification fetch, response stream and session lookup deadlines do not hang or export',async()=>{
+ for(const mode of ['fetch','stream']){let cancelled=0,checks=0;const f=fixture({verifyTimeoutMs:5,transport:async url=>{if(!url.endsWith('-verify'))return response();checks++;return mode==='fetch'?new Promise(()=>{}):mode==='stream'?new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array([123]));},cancel(){cancelled++;}})):Response.json({ok:true,scopeValid:true,bindingFingerprint:'a'.repeat(64)});}});await f.generate();const result=await f.save();assert.deepEqual(result,{status:'unavailable',stage:'verify',reason:'verification_timeout'});assert.equal(checks,1);if(mode==='stream')assert.equal(cancelled,1);f.dispose();
+ }
+ let hung=false;const f=fixture({verifyTimeoutMs:5,getSession:()=>hung?new Promise(()=>{}):({actorId,sessionId,token:'MAIN-SECRET',expiresAtMs:now+3600000})});await f.generate();hung=true;assert.deepEqual(await f.save(),{status:'unavailable',stage:'verify',reason:'verification_timeout'});assert.equal(f.exports.length,0);f.dispose();
+});
+
+test('refresh pending, failed refresh, foreign session and unannounced token change cannot save',async()=>{
+ for(const mode of ['pending','failed','foreign','unannounced']){const f=fixture();await f.generate();if(mode==='unannounced')f.setSession({actorId,sessionId,token:'CHANGED',expiresAtMs:now+7200000});else{f.notify({kind:'refresh_started',actorId,sessionId});if(mode!=='pending'){f.setSession({actorId,sessionId:mode==='foreign'?other:sessionId,token:'CHANGED',expiresAtMs:now+7200000});f.notify({kind:mode==='failed'?'refresh_failed':'refresh_succeeded',actorId,sessionId:mode==='foreign'?other:sessionId});}}
+  const result=await f.save();assert.equal(result.status,'unavailable');if(mode==='pending')assert.equal(result.reason,'session_refreshing');assert.equal(f.exports.length,0);assert.equal(f.calls.length,1);assert.doesNotMatch(JSON.stringify(result),/CHANGED|MAIN-SECRET/);f.dispose();}
+});
+
+test('a credential boundary after confirmed native commit reports unknown rather than falsely claiming no file was written',async()=>{
+ let f;f=fixture({exportReport:async value=>{assert.equal(await value.authorize(),true);f.notify();return {status:'saved'};}});await f.generate();assert.deepEqual(await f.save(),{status:'unavailable',stage:'commit',reason:'export_unconfirmed'});f.dispose();
+});
 function fixture(extra={}){
  const handlers=new Map(),mainFrame={url:'kitsadmin://ui/index.html'},webContents={mainFrame,isDestroyed:()=>false},event={sender:webContents,senderFrame:mainFrame},calls=[],exports=[];let session={actorId,sessionId,token:'MAIN-SECRET',expiresAtMs:now+3600000},notify,subscriptions=0;
  const options={enabled:true,ipcMain:{handle:(channel,handler)=>{if(handlers.has(channel))throw Error('duplicate');handlers.set(channel,handler)},removeHandler:channel=>handlers.delete(channel)},webContents,getSession:()=>session,subscribeSession:listener=>{notify=listener;subscriptions++;return()=>subscriptions--},serverOrigin:'https://api.example.invalid',requestOrigin:'https://admin.example.invalid',now:()=>now,
   transport:async(url,init)=>{calls.push([url,init]);return url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'a'.repeat(64)}):response()},
   exportReport:async value=>{exports.push(value);return {status:await value.authorize()?'saved':'unavailable'}},...extra};
- const dispose=installPerformanceReportBridge(options);return {handlers,event,calls,exports,options,dispose,notify:()=>notify(),setSession:value=>session=value,get subscriptions(){return subscriptions},generate:value=>handlers.get('performance-report:generate')(event,value??input),save:value=>handlers.get('performance-report:save')(event,value??{reportId:report().id})};
+ const dispose=installPerformanceReportBridge(options);return {handlers,event,calls,exports,options,dispose,notify:event=>notify(event),setSession:value=>session=value,get subscriptions(){return subscriptions},generate:value=>handlers.get('performance-report:generate')(event,value??input),save:value=>handlers.get('performance-report:save')(event,value??{reportId:report().id})};
 }
 test('report generation exposes only sanitized JSON and manual save revalidates target scope without fetching stats again',async()=>{
  const f=fixture(),generated=await f.generate();assert.equal(generated.status,'ready');assert.equal(generated.reportStatus,'partial');assert.equal(generated.actorId,actorId);assert.equal(generated.sessionId,sessionId);assert.equal(generated.reportId,generated.report.id);assert.equal(JSON.stringify(generated).includes('MAIN-SECRET'),false);assert.equal('html'in generated,false);assert.equal('customerId'in generated.report.scope,false);assert.equal(f.exports.length,0);
@@ -55,26 +87,34 @@ test('sender and exact IPC payload validation reject before transport or native 
  for(const value of [{reportId:'bad'},{reportId:report().id,filePath:'C:\\arbitrary.html'}])assert.deepEqual(await f.save(value),{status:'unavailable'});assert.equal(f.calls.length,0);assert.equal(f.exports.length,0);f.dispose();
 });
 test('logout, identical-token epoch replacement and token changes invalidate saved report proofs',async()=>{
- for(const mode of ['logout','notify','token']){const f=fixture();await f.generate();if(mode==='notify')f.notify();else f.setSession(mode==='logout'?null:{actorId,sessionId,token:'NEW-SECRET',expiresAtMs:now+3600000});assert.deepEqual(await f.save(),{status:'unavailable'});assert.equal(f.exports.length,0);f.dispose();}
+ for(const mode of ['logout','notify','token']){const f=fixture();await f.generate();if(mode==='notify')f.notify();else f.setSession(mode==='logout'?null:{actorId,sessionId,token:'NEW-SECRET',expiresAtMs:now+3600000});assertUnavailable(await f.save());assert.equal(f.exports.length,0);f.dispose();}
 });
 test('late report generation cannot restore proof after logout and aborts its pending request',async()=>{
  let release,entered;const started=new Promise(resolve=>entered=resolve),wait=new Promise(resolve=>release=resolve);let signal;
- const f=fixture({transport:async(_url,init)=>{signal=init.signal;entered();await wait;return response()}}),pending=f.generate();await started;f.notify();assert.equal(signal.aborted,true);release();assert.deepEqual(await pending,{status:'unavailable'});assert.deepEqual(await f.save(),{status:'unavailable'});f.dispose();
+ const f=fixture({transport:async(_url,init)=>{signal=init.signal;entered();await wait;return response()}}),pending=f.generate();await started;f.notify();assert.equal(signal.aborted,true);release();assertUnavailable(await pending);assertUnavailable(await f.save());f.dispose();
 });
 test('new target generation wins and retires an older report proof',async()=>{
  let release,entered;const wait=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);
  const f=fixture({transport:async(_url,init)=>{const body=JSON.parse(init.body);if(body.productId==='nad-product'){entered();await wait;}return response(report({productId:body.productId}));}});
- const older=f.generate();await started;const newer=await f.generate({...input,productId:'nad-new'});assert.equal(newer.status,'ready');release();assert.deepEqual(await older,{status:'unavailable'});assert.deepEqual(await f.save({reportId:report().id}),{status:'unavailable'});f.dispose();
+ const older=f.generate();await started;const newer=await f.generate({...input,productId:'nad-new'});assert.equal(newer.status,'ready');release();assert.deepEqual(await older,{status:'unavailable'});assertUnavailable(await f.save({reportId:report().id}));f.dispose();
 });
 test('cancelled dialog performs no verification; a saved callback cannot bypass authorization',async()=>{
  const cancelled=fixture({exportReport:async()=>({status:'cancelled'})});await cancelled.generate();assert.deepEqual(await cancelled.save(),{status:'cancelled'});assert.equal(cancelled.calls.length,1);cancelled.dispose();
- const bypass=fixture({exportReport:async()=>({status:'saved'})});await bypass.generate();assert.deepEqual(await bypass.save(),{status:'unavailable'});assert.equal(bypass.calls.length,1);bypass.dispose();
+ const bypass=fixture({exportReport:async()=>({status:'saved'})});await bypass.generate();assertUnavailable(await bypass.save());assert.equal(bypass.calls.length,1);bypass.dispose();
 });
 test('scope revocation and session changes during the native dialog prevent authorization and concurrent saves',async()=>{
  let release,entered;const wait=new Promise(resolve=>release=resolve),started=new Promise(resolve=>entered=resolve);let authorized;
- const f=fixture({exportReport:async({authorize})=>{entered();await wait;authorized=await authorize();return {status:authorized?'saved':'unavailable'}}});await f.generate();const pending=f.save();await started;assert.deepEqual(await f.save(),{status:'unavailable'});f.notify();release();assert.deepEqual(await pending,{status:'unavailable'});assert.equal(authorized,false);assert.equal(f.calls.length,1);f.dispose();
- const revoked=fixture({transport:async(url)=>url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'b'.repeat(64)}):response()});await revoked.generate();assert.deepEqual(await revoked.save(),{status:'unavailable'});revoked.dispose();
+ const f=fixture({exportReport:async({authorize})=>{entered();await wait;authorized=await authorize();return {status:authorized?'saved':'unavailable'}}});await f.generate();const pending=f.save();await started;assertUnavailable(await f.save());f.notify();release();assertUnavailable(await pending);assert.equal(authorized,false);assert.equal(f.calls.length,1);f.dispose();
+ const revoked=fixture({transport:async(url)=>url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'b'.repeat(64)}):response()});await revoked.generate();assertUnavailable(await revoked.save());revoked.dispose();
 });
 test('bridge cleanup removes only registered handlers when installation fails',()=>{
  const handlers=new Map();let subscriptions=0;assert.throws(()=>installPerformanceReportBridge({enabled:true,ipcMain:{handle(channel,handler){if(channel.endsWith(':save'))throw Error('registration failed');handlers.set(channel,handler)},removeHandler:channel=>handlers.delete(channel)},webContents:{},getSession:()=>null,subscribeSession:()=>{subscriptions++;return()=>subscriptions--},transport:async()=>null,exportReport:async()=>null}),/registration failed/);assert.equal(handlers.size,0);assert.equal(subscriptions,0);
+});
+
+
+test('combined export includes only a freshly bound account portfolio and escapes product labels',async()=>{
+ const snapshot={status:'ready',actorId,sessionId,connectionId,items:[{productId:'nad-product',name:'<script>other</script>',campaignName:'campaign',groupName:'group',currentBid:200,draft:{minBid:100,maxBid:300,windows:[{day:0,startMinute:0,endMinute:1440,pcRank:2,mobileRank:3,maxBid:300}]},state:null}],unavailableProducts:[],observedAtMs:now};
+ let reads=0;const f=fixture({readPortfolio:async(event,target)=>{reads++;assert.deepEqual(target,{connectionId});return snapshot;}});
+ assert.equal((await f.generate()).status,'ready');assert.equal((await f.save()).status,'saved');assert.equal(reads,1);assert.match(f.exports[0].html,/자동입찰 운영 현황/);assert.match(f.exports[0].html,/&lt;script&gt;other&lt;\/script&gt;/);assert.equal(f.exports[0].html.includes('<script>other'),false);f.dispose();
+ const g=fixture({readPortfolio:async()=>({...snapshot,connectionId:other})});await g.generate();assert.equal((await g.save()).status,'saved');assert.equal(g.exports[0].html.includes('other&lt;'),false);assert.match(g.exports[0].html,/현황을 확인하지 못했습니다/);g.dispose();
 });

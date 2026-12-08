@@ -34,12 +34,21 @@ export function createAutobidProductDraftHttp({enabled=false,origin,verifySessio
   const token=/^Bearer ([A-Za-z0-9._-]{1,8192})$/.exec(req.headers.get('authorization')||'')?.[1];if(!token)return reply(401,{ok:false});
   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers.get('content-type')||''))return reply(400,{ok:false});
   let b;try{b=await readStrictRequestJson(req,16384)}catch{return reply(400,{ok:false})}
+  const list=exact(b,['action','connectionId'])&&b.action==='list';
   const read=exact(b,['action','connectionId','productId'])&&b.action==='read';
   const save=exact(b,['action','connectionId','productId','generation','operationId','expectedRevision','settings'])&&b.action==='save';
-  if((!read&&!save)||!uuid(b.connectionId)||!product(b.productId)||(save&&(!uuid(b.generation)||!uuid(b.operationId)||!rev(b.expectedRevision)||b.expectedRevision>=Number.MAX_SAFE_INTEGER||!validProductDraft(b.settings))))return reply(400,{ok:false});
+  if((!read&&!save&&!list)||!uuid(b.connectionId)||!list&&!product(b.productId)||(save&&(!uuid(b.generation)||!uuid(b.operationId)||!rev(b.expectedRevision)||b.expectedRevision>=Number.MAX_SAFE_INTEGER||!validProductDraft(b.settings))))return reply(400,{ok:false});
   try{
    const actor=await verifySession(token);if(!uuid(actor?.id)||!uuid(actor?.sessionId))return reply(401,{ok:false});
    if(await verifyOperator(actor.id)!==true)return reply(403,{ok:false});if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
+   if(list){
+    if(typeof store.list!=='function')return reply(503,{ok:false});
+    const identity={actor:{id:actor.id,sessionId:actor.sessionId,...(Number.isSafeInteger(actor.expiresAtMs)?{expiresAtMs:actor.expiresAtMs}:{})},connectionId:b.connectionId};
+    const row=await store.list(identity);if(!row||row.ok!==true||!Array.isArray(row.items)||row.items.length>1000||row.items.some(x=>!exact(x,['productId','campaignId','groupId','settings'])||!product(x.productId)||!(x.campaignId===null||typeof x.campaignId==='string'&&/^cmp-[A-Za-z0-9-]{1,100}$/.test(x.campaignId))||!(x.groupId===null||typeof x.groupId==='string'&&/^grp-[A-Za-z0-9-]{1,100}$/.test(x.groupId))||!(x.settings===null||validProductDraft(x.settings)))||new Set(row.items.map(x=>x.productId)).size!==row.items.length)return reply(409,{ok:false});
+    const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId||await verifyOperator(actor.id)!==true)return reply(401,{ok:false});
+    const latest=await store.list(identity);if(!latest||JSON.stringify(latest)!==JSON.stringify(row))return reply(409,{ok:false});
+    return reply(200,{ok:true,items:row.items});
+   }
    const identity={actor:{id:actor.id,sessionId:actor.sessionId,...(Number.isSafeInteger(actor.expiresAtMs)?{expiresAtMs:actor.expiresAtMs}:{})},connectionId:b.connectionId,productId:b.productId};
    if(read){
     const row=await store.read(identity);if(!row||row.ok!==true||!uuid(row.generation)||!rev(row.revision)||(row.settings!==null&&!validProductDraft(row.settings)))return reply(409,{ok:false});

@@ -1,47 +1,59 @@
 import {useEffect,useRef,useState} from 'react';
 type Identity={actorId:string;sessionId:string};
 type Candidate={adAccountId:string;customerId:string;name:string;role:string};
-type Review={version:1;mode:'connect'|'disconnect'|'authorize';connectionId:string;customerId:string;adAccountId:string;evidence:{reference:string;scope:string;termsVersion:string;expiresAt:string};readAllowed:boolean;configureAllowed:boolean;writeAllowed:boolean;reviewedAtMs:number;expiresAtMs:number;[key:string]:unknown};
-type AuthorizationTarget={connectionId:string;adAccountId:string;customerId:string;evidence:{reference:string;termsVersion:'managed-autobid-v1';scope:'AUTOBID_CONFIGURE_WRITE';expiresAt:string}};
+type Account={scopeId:string;name:string;adAccountId?:string;customerId?:string};
+type Review={version:1;mode:'connect'|'disconnect'|'authorize';connectionId:string;customerId:string;adAccountId:string;expiresAtMs:number;[key:string]:unknown};
 type Api={request:(input:unknown)=>Promise<unknown>};
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const matches=(v:unknown,id:Identity):v is Record<string,unknown>=>object(v)&&v.status==='ready'&&v.ok===true&&v.actorId===id.actorId&&v.sessionId===id.sessionId;
-const kstLocal=(time:number)=>new Date(time+32400000).toISOString().slice(0,16);
-const authorizationEnd=(value:string)=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)?Date.parse(value+':00+09:00'):NaN;
-/** The server owns account identity, authorization and immutable review details. */
-export function ManagedConnections({identity,session,api,accounts,onChanged}:{identity:Identity;session:{status:()=>Promise<unknown>};api:Api;accounts:{scopeId:string;name:string}[];onChanged:()=>void}){
+/** The server supplies the standing association policy. No editable authority
+ * evidence or connection deadline crosses this form. Provider rights are live. */
+export function ManagedConnections({identity,session,api,accounts,onChanged}:{identity:Identity;session:{status:()=>Promise<unknown>};api:Api;accounts:Account[];onChanged:(connectionId?:string,advertiser?:Candidate)=>void}){
  const [items,setItems]=useState<Candidate[]>([]),[selected,setSelected]=useState(''),[disconnect,setDisconnect]=useState('');
  const [review,setReview]=useState<Review|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const [authorizationOpen,setAuthorizationOpen]=useState(false),[authorizationConnection,setAuthorizationConnection]=useState(''),[authorizationAccount,setAuthorizationAccount]=useState(''),[authorizationReference,setAuthorizationReference]=useState(''),[authorizationUntil,setAuthorizationUntil]=useState(()=>kstLocal(Date.now()+3600000)),[confirmed,setConfirmed]=useState(false);
  const live=useRef(true),sequence=useRef(0),pending=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false;sequence.current++;};},[]);
- useEffect(()=>{if(!review)return;const timer=setTimeout(()=>{sequence.current++;pending.current=false;setBusy(false);setReview(null);setMessage('검토가 만료되었습니다. 다시 검토해 주세요.');},Math.max(0,review.expiresAtMs-Date.now()));return()=>clearTimeout(timer);},[review]);
- const clear=()=>{setReview(null);setConfirmed(false);};
- async function request(input:unknown,accept:(value:Record<string,unknown>)=>void){
+ useEffect(()=>{if(!review)return;const timer=setTimeout(()=>{sequence.current++;pending.current=false;setBusy(false);setReview(null);setMessage('연결 해제 확인이 만료됐습니다. 다시 확인해 주세요.');},Math.max(0,review.expiresAtMs-Date.now()));return()=>clearTimeout(timer);},[review]);
+ const clear=()=>setReview(null);
+ async function request(input:unknown,accept:(value:Record<string,unknown>,step:(input:unknown)=>Promise<Record<string,unknown>>)=>void|Promise<void>){
   if(pending.current)return;pending.current=true;setBusy(true);const ticket=++sequence.current;setMessage('확인하고 있습니다.');
   const valid=()=>live.current&&ticket===sequence.current;
-  const same=(s:unknown)=>object(s)&&['authenticated','refreshing'].includes(String(s.status))&&s.actorId===identity.actorId&&s.sessionId===identity.sessionId;
-  try{if(!same(await session.status()))throw Error();if(!valid())return;const value=await api.request(input);if(!valid())return;if(!same(await session.status())||!matches(value,identity))throw Error();if(valid())accept(value);}
-  catch{if(valid()){clear();setMessage('결과를 확인하지 못했습니다. 목록을 다시 불러와 확인해 주세요.');}}
+  const authorized=async()=>{const s=await session.status();return object(s)&&['authenticated','refreshing'].includes(String(s.status))&&s.actorId===identity.actorId&&s.sessionId===identity.sessionId;};
+  const step=async(payload:unknown)=>{if(!valid()||!await authorized()||!valid())throw Error();const value=await api.request(payload);if(!valid()||!await authorized()||!valid()||!matches(value,identity))throw Error();return value;};
+  try{const value=await step(input);if(valid())await accept(value,step);}
+  catch{if(valid()){clear();setMessage('연결 결과를 확인하지 못했습니다. 목록을 다시 조회해 확인해 주세요.');}}
   finally{if(valid()){pending.current=false;setBusy(false);}}
  }
- function discover(){clear();setItems([]);setSelected('');setAuthorizationAccount('');void request({action:'discover'},value=>{
-  if(!Array.isArray(value.items)||value.items.length>100||!value.items.every(v=>object(v)&&typeof v.adAccountId==='string'&&typeof v.customerId==='string'&&typeof v.name==='string'&&typeof v.role==='string'))throw Error();
+ function discover(){clear();setItems([]);setSelected('');void request({action:'discover'},value=>{
+  if(!Array.isArray(value.items)||value.items.length>100||!value.items.every(v=>object(v)&&typeof v.adAccountId==='string'&&typeof v.customerId==='string'&&typeof v.name==='string'&&['OWNER','MASTER','READ_ONLY'].includes(String(v.role))))throw Error();
   setItems(value.items as Candidate[]);setMessage(value.items.length?'':'연결 가능한 광고주가 없습니다.');
  });}
- function prepareConnect(){const item=items.find(v=>v.adAccountId===selected);if(!item)return;clear();void request({action:'review',mode:'connect',adAccountId:item.adAccountId,customerId:item.customerId},showReview);}
- function showReview(value:Record<string,unknown>,target?:AuthorizationTarget){const r=value.review;if(!object(r)||r.version!==1||!['connect','disconnect','authorize'].includes(String(r.mode))||typeof r.connectionId!=='string'||typeof r.customerId!=='string'||typeof r.adAccountId!=='string'||!object(r.evidence)||typeof r.evidence.reference!=='string'||typeof r.evidence.expiresAt!=='string'||![r.readAllowed,r.configureAllowed,r.writeAllowed].every(v=>typeof v==='boolean')||(r.mode==='connect'&&(r.readAllowed!==true||r.configureAllowed!==false||r.writeAllowed!==false))||typeof r.expiresAtMs!=='number'||r.expiresAtMs<=Date.now())throw Error();
-  if(r.mode==='authorize'&&(!target||r.connectionId!==target.connectionId||r.customerId!==target.customerId||r.adAccountId!==target.adAccountId||r.readAllowed!==true||r.configureAllowed!==true||r.writeAllowed!==true||!['reference','termsVersion','scope','expiresAt'].every(key=>(r.evidence as Record<string,unknown>)[key]===target.evidence[key as keyof AuthorizationTarget['evidence']])||Date.parse(r.evidence.expiresAt)<=Date.now()||Date.parse(r.evidence.expiresAt)>Date.now()+86400000))throw Error();
-  if(target&&r.mode!=='authorize')throw Error();setConfirmed(false);setReview(r as Review);setMessage(r.mode==='authorize'?'계정과 연결 권한 종료 시간을 확인해 주세요.':'연결 대상을 확인해 주세요.');}
- const selectedAuthorizationAccount=items.find(item=>item.adAccountId===authorizationAccount&&['OWNER','MASTER'].includes(item.role)),authorizationExpires=authorizationEnd(authorizationUntil),authorizationValid=accounts.some(item=>item.scopeId===authorizationConnection)&&!!selectedAuthorizationAccount&&authorizationReference.trim().length>0&&authorizationReference.trim().length<=500&&!/[\u0000-\u001f\u007f]/.test(authorizationReference.trim())&&Number.isFinite(authorizationExpires)&&authorizationExpires>Date.now()&&authorizationExpires<=Date.now()+86400000;
- function prepareAuthorization(){if(!authorizationValid||!selectedAuthorizationAccount)return;clear();const target:AuthorizationTarget={connectionId:authorizationConnection,adAccountId:selectedAuthorizationAccount.adAccountId,customerId:selectedAuthorizationAccount.customerId,evidence:{reference:authorizationReference.trim(),termsVersion:'managed-autobid-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:new Date(authorizationExpires).toISOString()}};void request({action:'review',mode:'authorize',...target},value=>showReview(value,target));}
- function apply(){if(!review||review.expiresAtMs<=Date.now()||review.mode==='authorize'&&!confirmed)return;const snapshot=structuredClone(review);clear();void request({action:'apply',operationId:crypto.randomUUID(),review:snapshot},value=>{if(value.connectionId!==snapshot.connectionId||value.mode!==snapshot.mode||!Number.isSafeInteger(value.revision))throw Error();setMessage(snapshot.mode==='connect'?'광고주를 조회 전용으로 연결했습니다.':snapshot.mode==='authorize'?'자동입찰 권한을 설정했습니다. 입찰은 시작하지 않았습니다.':'프로그램의 광고주 연결을 해제했습니다.');setItems([]);setSelected('');setDisconnect('');setAuthorizationConnection('');setAuthorizationAccount('');setAuthorizationReference('');onChanged();});}
+ function connectSelected(){
+  const item=items.find(v=>v.adAccountId===selected);if(!item)return;clear();
+  const existing=accounts.find(a=>a.adAccountId===item.adAccountId&&a.customerId===item.customerId);
+  const canOperate=['OWNER','MASTER'].includes(item.role);
+  if(existing){setMessage('선택한 광고주로 전환했습니다.');onChanged(existing.scopeId,item);return;}
+  const input={action:'review',mode:'connect',adAccountId:item.adAccountId,customerId:item.customerId};
+  void request(input,async(value,step)=>{
+   const r=value.review;if(!object(r)||r.mode!==input.mode||r.adAccountId!==item.adAccountId||r.customerId!==item.customerId||typeof r.connectionId!=='string')throw Error();
+   const connected=await step({action:'apply',operationId:crypto.randomUUID(),review:r});
+   if(connected.mode!==r.mode||connected.connectionId!==r.connectionId)throw Error();
+   if(!existing&&canOperate){
+     const authorized=await step({action:'review',mode:'authorize',connectionId:r.connectionId,adAccountId:item.adAccountId,customerId:item.customerId});
+     const a=authorized.review;if(!object(a)||a.mode!=='authorize'||a.connectionId!==r.connectionId||a.adAccountId!==item.adAccountId||a.customerId!==item.customerId)throw Error();
+     const applied=await step({action:'apply',operationId:crypto.randomUUID(),review:a});if(applied.mode!=='authorize'||applied.connectionId!==r.connectionId)throw Error();
+   }
+   setMessage(canOperate?'광고주를 연결했습니다. 자동입찰 설정과 보고서를 사용할 수 있습니다. 입찰은 시작하지 않았습니다.':'조회 전용 계정으로 연결했습니다.');
+   onChanged(r.connectionId,item);
+  });
+ }
+ function reviewDisconnect(){clear();void request({action:'review',mode:'disconnect',connectionId:disconnect},value=>{const r=value.review;if(!object(r)||r.mode!=='disconnect'||r.connectionId!==disconnect||typeof r.expiresAtMs!=='number'||r.expiresAtMs<=Date.now())throw Error();setReview(r as Review);setMessage('연결 해제할 광고주를 확인해 주세요.');});}
+ function applyDisconnect(){if(!review||review.expiresAtMs<=Date.now())return;const snapshot=review;clear();void request({action:'apply',operationId:crypto.randomUUID(),review:snapshot},value=>{if(value.connectionId!==snapshot.connectionId||value.mode!=='disconnect')throw Error();setDisconnect('');setMessage('프로그램의 광고주 연결을 해제했습니다.');onChanged();});}
  return <section className="managed-connection-card" aria-label="광고주 연결">
   <div className="connection-heading"><h2>광고주 연결</h2><button type="button" disabled={busy} onClick={discover}>네이버 광고주 목록 조회</button></div>
-  {items.length>0&&<fieldset disabled={busy} aria-label="광고주 선택"><label>연결할 광고주<select value={selected} onChange={e=>{setSelected(e.target.value);clear();}}><option value="">선택해 주세요</option>{items.map(v=><option key={v.adAccountId} value={v.adAccountId}>{v.name} · 고객 ID {v.customerId}</option>)}</select></label><button type="button" disabled={!selected} onClick={prepareConnect}>연결 내용 검토</button></fieldset>}
-  {accounts.length>0&&<details className="connection-authorization" onToggle={event=>{setAuthorizationOpen(event.currentTarget.open);if(!event.currentTarget.open&&review?.mode==='authorize')clear();}}><summary>자동입찰 권한 설정</summary>{authorizationOpen&&<fieldset disabled={busy} aria-label="자동입찰 운영 권한"><label>권한을 설정할 연결<select aria-label="권한을 설정할 연결" value={authorizationConnection} onChange={event=>{setAuthorizationConnection(event.target.value);clear();}}><option value="">기존 연결을 선택하세요</option>{accounts.map(item=><option value={item.scopeId} key={item.scopeId}>{item.name}</option>)}</select></label><button type="button" onClick={discover}>권한 설정용 광고주 조회</button><label>권한 대상 네이버 광고주<select aria-label="권한 대상 네이버 광고주" disabled={items.length===0} value={authorizationAccount} onChange={event=>{setAuthorizationAccount(event.target.value);clear();}}><option value="">{items.length?'네이버 광고주를 선택하세요':'광고주를 먼저 조회하세요'}</option>{items.map(item=><option value={item.adAccountId} key={item.adAccountId} disabled={!['OWNER','MASTER'].includes(item.role)}>{item.name} · 광고계정 {item.adAccountId} · 고객 ID {item.customerId}</option>)}</select></label><label>연결 권한 종료 · 한국 시간<input type="datetime-local" value={authorizationUntil} min={kstLocal(Date.now()+60000)} max={kstLocal(Date.now()+86400000)} onChange={event=>{setAuthorizationUntil(event.target.value);clear();}}/></label><label>권한 설정 메모<input value={authorizationReference} maxLength={500} onChange={event=>{setAuthorizationReference(event.target.value);clear();}}/></label><p>종료 시간은 24시간 이내입니다. 종료 후 조회·설정·입찰 권한이 만료되며 다시 검토해 갱신할 수 있습니다. 메모에 비밀번호·API 키를 입력하지 마세요. 권한 적용만으로 입찰을 시작하지 않습니다.</p><button type="button" disabled={!authorizationValid} onClick={prepareAuthorization}>자동입찰 권한 검토</button></fieldset>}</details>}
-  {accounts.length>0&&<details className="connection-disconnect"><summary>연결 해제</summary><fieldset disabled={busy}><label>해제할 연결<select value={disconnect} onChange={e=>{setDisconnect(e.target.value);clear();}}><option value="">선택해 주세요</option>{accounts.map(v=><option key={v.scopeId} value={v.scopeId}>{v.name}</option>)}</select></label><button type="button" disabled={!disconnect} onClick={()=>{clear();void request({action:'review',mode:'disconnect',connectionId:disconnect},showReview);}}>연결 해제 내용 검토</button></fieldset></details>}
-  {review&&<div className="connection-review"><h3>{review.mode==='connect'?'조회 전용 연결':review.mode==='authorize'?'자동입찰 운영 권한':'프로그램 연결 해제'}</h3><dl><dt>광고주</dt><dd>{review.mode==='connect'?items.find(v=>v.adAccountId===review.adAccountId)?.name:accounts.find(v=>v.scopeId===review.connectionId)?.name}</dd><dt>고객 ID</dt><dd>{review.customerId}</dd><dt>광고계정 번호</dt><dd>{review.adAccountId}</dd>{review.mode==='authorize'&&<><dt>권한</dt><dd>조회 · 설정 저장 · 입찰 변경</dd><dt>연결 권한 종료 · 한국 시간</dt><dd>{new Date(review.evidence.expiresAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</dd><dt>운영 메모</dt><dd>{review.evidence.reference}</dd></>}</dl>{review.mode==='authorize'&&<><p>권한 적용 후에도 자동입찰은 시작되지 않습니다.</p><label className="connection-authorization-check"><input type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)}/>표시된 광고계정과 연결 권한 종료 시간을 확인했습니다.</label></>}<button type="button" disabled={busy||review.mode==='authorize'&&!confirmed} onClick={apply}>{review.mode==='connect'?'조회 전용 연결 적용':review.mode==='authorize'?'자동입찰 권한 적용':'프로그램 연결 해제 적용'}</button></div>}
+  {items.length>0&&<fieldset disabled={busy} aria-label="광고주 선택"><label>연결할 광고주<select value={selected} onChange={e=>{setSelected(e.target.value);clear();}}><option value="">선택해 주세요</option>{items.map(v=><option key={v.adAccountId} value={v.adAccountId}>{v.name} · 고객 ID {v.customerId}</option>)}</select></label><button type="button" disabled={!selected} onClick={connectSelected}>선택 광고주 연결</button></fieldset>}
+  {accounts.length>0&&<details className="connection-disconnect"><summary>연결 해제</summary><fieldset disabled={busy}><label>해제할 연결<select value={disconnect} onChange={e=>{setDisconnect(e.target.value);clear();}}><option value="">선택해 주세요</option>{accounts.map(v=><option key={v.scopeId} value={v.scopeId}>{v.name}</option>)}</select></label><button type="button" disabled={!disconnect} onClick={reviewDisconnect}>연결 해제 내용 검토</button></fieldset></details>}
+  {review&&<div className="connection-review"><h3>프로그램 연결 해제</h3><dl><dt>광고주</dt><dd>{accounts.find(v=>v.scopeId===review.connectionId)?.name}</dd><dt>고객 ID</dt><dd>{review.customerId}</dd><dt>광고계정 번호</dt><dd>{review.adAccountId}</dd></dl><button type="button" disabled={busy} onClick={applyDisconnect}>프로그램 연결 해제 적용</button></div>}
   {message&&<p role="status">{message}</p>}
  </section>;
 }

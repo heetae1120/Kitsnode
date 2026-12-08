@@ -1,3 +1,4 @@
+import {validProductDraft} from './autobid-product-draft-http.mjs';
 import {readStrictRequestJson} from './advertiser-request-json.mjs';
 import {validExecutionControlState} from './autobid-execution-control-store.mjs';
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
@@ -5,7 +6,8 @@ const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).
 export function validExecutionControlInput(body){
  if(!uuid(body?.connectionId)||!/^nad-[A-Za-z0-9-]{1,100}$/.test(body?.productId))return false;
  if(body.action==='status')return exact(body,['action','connectionId','productId']);
- if(body.action==='stop')return exact(body,['action','connectionId','productId','operationId','ruleId'])&&uuid(body.operationId)&&uuid(body.ruleId);
+ if(body.action==='start_saved')return exact(body,['action','connectionId','productId','operationId','expectedRevision','settings'])&&uuid(body.operationId)&&Number.isSafeInteger(body.expectedRevision)&&body.expectedRevision>0&&validProductDraft(body.settings)&&body.settings.dailyBudget>0;
+ if(body.action==='stop')return (exact(body,['action','connectionId','productId','operationId','ruleId'])||exact(body,['action','connectionId','productId','operationId','ruleId','expectedRuleVersion','expectedControlVersion'])&&['expectedRuleVersion','expectedControlVersion'].every(k=>Number.isSafeInteger(body[k])&&body[k]>=0))&&uuid(body.operationId)&&uuid(body.ruleId);
  return body.action==='start'&&exact(body,['action','connectionId','productId','operationId','review'])&&uuid(body.operationId)
   &&exact(body.review,['ruleId','ruleVersion','controlVersion','settingsFingerprint','date','spendWon','observedAtMs'])&&uuid(body.review.ruleId)
   &&['ruleVersion','controlVersion','spendWon','observedAtMs'].every(k=>Number.isSafeInteger(body.review[k])&&body.review[k]>=0)
@@ -15,7 +17,7 @@ export function validExecutionControlInput(body){
 export function createAutobidExecutionControlHttp({enabled=false,origin,verifySession,allowRequest,store,now=Date.now,timeoutMs=10000}={}){
  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
  let url;try{url=new URL(origin);}catch{throw TypeError('invalid_dependencies');}
- if(url.protocol!=='https:'||url.origin!==origin||![verifySession,allowRequest,store?.control,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>30000)throw TypeError('invalid_dependencies');
+ if(url.protocol!=='https:'||url.origin!==origin||![verifySession,allowRequest,store?.control,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>45000)throw TypeError('invalid_dependencies');
  return async request=>{
   const headers={'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',vary:'Origin'},reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});
   if(request.headers.get('origin')!==origin)return reply(403,{ok:false});headers['access-control-allow-origin']=origin;
@@ -28,11 +30,12 @@ export function createAutobidExecutionControlHttp({enabled=false,origin,verifySe
   const aborted=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true}));
   const call=fn=>Promise.race([Promise.resolve().then(()=>{if(signal.aborted)throw Error('cancelled');return fn();}),aborted]);
   try{
-   const body=await call(()=>readStrictRequestJson(request,2048));if(!validExecutionControlInput(body))return reply(400,{ok:false});
+   const body=await call(()=>readStrictRequestJson(request,16384));if(!validExecutionControlInput(body))return reply(400,{ok:false});
    const actor=await call(()=>verifySession(token));if(!actor)return reply(401,{ok:false});
    if(await call(()=>allowRequest(actor.id))!==true)return reply(429,{ok:false});
-   const state=await call(()=>store.control({...body,actor:{...actor},signal}));
+   const state=await call(()=>store.control({...body,actor:{...actor},signal,...(body.action==='start_saved'?{token}:{})}));
    const after=await call(()=>verifySession(token));if(!after||!['id','sessionId','expiresAtMs','generation'].every(k=>after[k]===actor[k]))return reply(401,{ok:false});
+   if(body.action==='start_saved'&&['individual_bid_setup_unavailable','product_observation_unavailable','individual_bid_setup_unconfirmed','current_bid_outside_bounds'].includes(state?.error))return reply(409,{ok:false,reason:state.error});
    if(!validExecutionControlState(state,now())||now()>=actor.expiresAtMs)return reply(409,{ok:false});
    return reply(200,{ok:true,state});
   }catch{return reply(503,{ok:false});}

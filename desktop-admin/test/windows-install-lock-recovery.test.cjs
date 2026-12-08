@@ -11,7 +11,7 @@ async function fixture(t,{supervisor=false}={}){
  const {writeWindowsReleaseManifest,launchPaths}=await import('../../scripts/windows-release-manifest.mjs');
  for(const relative of Object.values(launchPaths)){const filename=path.join(stage,relative);fs.mkdirSync(path.dirname(filename),{recursive:true});fs.writeFileSync(filename,'inert fixture payload');}
  if(supervisor){
-  fs.unlinkSync(path.join(stage,'runtime/node/node.exe'));fs.linkSync(process.execPath,path.join(stage,'runtime/node/node.exe'));
+  fs.unlinkSync(path.join(stage,'runtime/node/node.exe'));require('./test-runtime-file.cjs')(path.join(stage,'runtime/node/node.exe'));
   const put=(relative,value)=>{const filename=path.join(stage,relative);fs.mkdirSync(path.dirname(filename),{recursive:true});fs.writeFileSync(filename,value);};
   for(const file of ['run-admin-installed-windows.ps1','autostart-job.cs','admin-settings-guard.ps1'])put('app/scripts/'+file,fs.readFileSync(path.join(root,'scripts',file)));
   put('app/keyword-api/admin-server.mjs',`import fs from 'node:fs';import path from 'node:path';fs.writeFileSync(path.join(process.argv[2],'server-pid'),String(process.pid));setInterval(()=>{},1000);`);

@@ -20,6 +20,21 @@ const digest=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9
 const format=(value:number|null)=>value===null?'확인 불가':value.toLocaleString('ko-KR',{maximumFractionDigits:2});
 const formatUnit=(value:number|null,unit:string)=>value===null?'확인 불가':format(value)+unit;
 const reportErrors:Record<string,string>={signed_out:'로그인 상태를 다시 확인해 주세요.',access_denied:'광고주 연결과 상품 조회 권한을 확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 분석해 주세요.',rate_limited:'네이버 조회 요청이 많습니다. 잠시 후 다시 분석해 주세요.',timeout:'자료 조회가 완료되지 않았습니다. 잠시 후 다시 분석해 주세요.',cancelled:'이전 분석이 취소됐습니다. 선택한 기간으로 다시 분석해 주세요.'};
+const saveErrors:Record<string,{stage:string;text:string;keepPreview?:boolean}>={
+ report_receipt_unavailable:{stage:'receipt',text:'이 보고서의 저장 확인이 만료됐습니다. 같은 상품과 기간으로 보고서를 다시 만들어 주세요.'},
+ session_changed:{stage:'session',text:'로그인 세션이 바뀌어 저장 확인을 중단했습니다. 선택한 파일 위치와 로그인 상태를 확인하고 보고서를 다시 만들어 주세요.'},
+ session_refreshing:{stage:'session',text:'로그인 정보를 갱신하고 있습니다. 갱신이 끝난 뒤 HTML 보고서 저장을 다시 눌러 주세요.',keepPreview:true},
+ session_unavailable:{stage:'session',text:'로그인 상태를 확인하지 못해 저장 확인을 중단했습니다. 선택한 파일 위치를 먼저 확인하고 다시 로그인해 주세요.'},
+ scope_verification_failed:{stage:'verify',text:'이 상품의 현재 조회 권한이나 연결 상태를 확인하지 못해 파일 저장을 중단했습니다. 업체·상품 연결을 확인하고 보고서를 다시 만들어 주세요.'},
+ verification_timeout:{stage:'verify',text:'파일 저장 전 권한 확인 시간이 초과됐습니다. 자동으로 다시 저장하지 않습니다. 연결 상태를 확인한 뒤 HTML 보고서 저장을 다시 눌러 주세요.',keepPreview:true},
+ verification_unavailable:{stage:'verify',text:'파일 저장 전 서버 권한 확인에 실패했습니다. 자동으로 다시 저장하지 않습니다. 연결 상태를 확인한 뒤 HTML 보고서 저장을 다시 눌러 주세요.',keepPreview:true},
+ dialog_unavailable:{stage:'dialog',text:'저장 창을 열거나 확인하지 못했습니다. HTML 보고서 저장을 다시 눌러 주세요.',keepPreview:true},
+ invalid_destination:{stage:'path',text:'선택한 저장 위치를 사용할 수 없습니다. 쓰기 가능한 폴더와 .html 파일 이름을 선택해 주세요.',keepPreview:true},
+ file_write_failed:{stage:'write',text:'보고서 파일을 쓰지 못했습니다. 폴더 권한과 저장 공간을 확인한 뒤 다른 위치에 저장해 주세요.',keepPreview:true},
+ file_commit_failed:{stage:'commit',text:'보고서 파일의 최종 저장에 실패했습니다. 기존 파일은 보호하며 자동 재저장하지 않습니다. 파일 사용 여부와 폴더 권한을 확인해 주세요.',keepPreview:true},
+ destination_changed:{stage:'commit',text:'선택한 파일이 저장 도중 바뀌어 덮어쓰지 않았습니다. 다른 파일 이름으로 저장해 주세요.',keepPreview:true},
+ export_unconfirmed:{stage:'commit',text:'파일 저장 완료를 확인하지 못했습니다. 선택한 위치를 먼저 확인하고, 필요하면 보고서를 다시 만들어 주세요.'}
+};
 function period(now:number){const today=new Date(now+kst).toISOString().slice(0,10),start=Date.parse(today+'T00:00:00Z');return {today,cutoff:new Date(start-364*dayMs).toISOString().slice(0,10),recent:new Date(start-6*dayMs).toISOString().slice(0,10)};}
 function parsePreview(value:unknown,identity:Identity,connectionId:string,productId:string,since:string,until:string):Preview|null{
  if(!object(value)||value.status!=='ready'||value.actorId!==identity.actorId||value.sessionId!==identity.sessionId||value.connectionId!==connectionId||value.productId!==productId||!digest(value.reportId)||typeof value.reportStatus!=='string'||!['partial','observed','no_data'].includes(value.reportStatus)||!object(value.report))return null;
@@ -80,19 +95,21 @@ export function ConnectedPerformanceReport({identity,connectionId,productId,prod
  };
  const save=async()=>{
   const selected=preview?.key===key?preview.value:null;if(!reports||busy||!selected||current.current!==key)return;
+  const saveIdentity=async(committed=false)=>{const state=await session.status();const same=object(state)&&state.actorId===identity.actorId&&state.sessionId===identity.sessionId;if(same&&state.status==='refreshing'){if(committed)return true;throw Error('save:session_refreshing');}return same&&state.status==='authenticated';};
   const expected=key,ticket=++sequence.current;setBusy('save');setMessage('저장할 파일을 선택해 주세요.');
   try{
-   if(!await authorized())throw Error('unavailable');if(!active(expected,ticket))return;
+   if(!await saveIdentity())throw Error('unavailable');if(!active(expected,ticket))return;
    const result=await reports.save({reportId:selected.reportId});if(!active(expected,ticket))return;
-   if(!await authorized())throw Error('unavailable');if(!active(expected,ticket))return;
+   if(!await saveIdentity(object(result)&&result.status==='saved'))throw Error('unavailable');if(!active(expected,ticket))return;
+   if(object(result)&&result.status==='unavailable'&&typeof result.reason==='string'&&Object.hasOwn(saveErrors,result.reason)&&result.stage===saveErrors[result.reason].stage)throw Error('save:'+result.reason);
    if(!object(result)||typeof result.status!=='string'||!['saved','cancelled'].includes(result.status))throw Error('unavailable');
    setMessage(result.status==='saved'?'HTML 보고서를 저장했습니다.':'저장을 취소했습니다.');
-  }catch{if(active(expected,ticket)){setPreview(null);setMessage('저장 결과를 확인하지 못했습니다. 보고서를 다시 만들어 주세요.');}}
+  }catch(error){if(active(expected,ticket)){const code=error instanceof Error&&error.message.startsWith('save:')?error.message.slice(5):'',failure=Object.hasOwn(saveErrors,code)?saveErrors[code]:null;if(!failure?.keepPreview)setPreview(null);setMessage(failure?.text??'저장 결과를 확인하지 못했습니다. 보고서를 다시 만들어 주세요.');}}
   finally{if(active(expected,ticket))setBusy(null);}
  };
  const displayed=preview?.key===key?preview.value:null;
  const presentation=displayed?.daily&&view==='report'?buildReportPresentation(displayed.daily):null;
- return <section className="connected-performance-report" aria-label="상품 성과 보고서" data-performance-view={view}><h3>{view==='analysis'?'광고 지표':'성과 보고서'}</h3><p>{productName} · 선택한 상품 1개의 성과입니다. 최근 365일 안에서 최대 7일을 선택하세요.</p><p>이전 광고 실적도 네이버의 일별 자료로 조회합니다. 최근 7일 이전의 시간별 성과는 저장된 기록이 있을 때만 확인할 수 있습니다.</p>
+ return <section className="connected-performance-report product-performance-report" aria-label="상품 성과 보고서" data-performance-view={view}><h3>{view==='analysis'?'광고 지표':'성과 보고서'}</h3><p>{productName} · 선택한 상품 1개의 성과입니다. 최근 365일 안에서 최대 7일을 선택하세요.</p><p>이전 광고 실적도 네이버의 일별 자료로 조회합니다. 최근 7일 이전의 시간별 성과는 저장된 기록이 있을 때만 확인할 수 있습니다.</p>
   {!reports?<p>성과 보고서 연결을 사용할 수 없습니다.</p>:<>
    <form onSubmit={event=>void generate(event)}><label>보고서 시작일<input type="date" value={since} min={range.cutoff} max={until<=range.today?until:range.today} onChange={event=>{if(event.target.value!==since){invalidate();setSince(event.target.value);}}}/></label><label>보고서 종료일<input type="date" value={until} min={since>=range.cutoff?since:range.cutoff} max={range.today} onChange={event=>{if(event.target.value!==until){invalidate();setUntil(event.target.value);}}}/></label><button type="submit" disabled={!!busy||!validPeriod}>{view==='analysis'?'분석하기':'성과 보고서 만들기'}</button></form>
    {!validPeriod&&<p role="alert">오늘을 포함한 최근 365일 안에서 최대 7일의 기간을 선택해 주세요.</p>}

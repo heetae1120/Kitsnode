@@ -17,7 +17,7 @@ test('explicit managed authorization preserves enrollment and enforces restricte
   await pool.query('DELETE FROM kitsnode_autobid_execution.attempts WHERE rule_id IN(SELECT id FROM kitsnode_autobid_execution.rules WHERE connection_id=ANY($1::uuid[]))',[connections]);
   await pool.query('DELETE FROM kitsnode_autobid_execution.rules WHERE connection_id=ANY($1::uuid[])',[connections]);await pool.query('DELETE FROM kitsnode_autobid_admin.operations WHERE actor_id=$1',[admin]);await pool.query('DELETE FROM kitsnode_autobid_admin.connections WHERE id=ANY($1::uuid[])',[connections]);
   await pool.query('DELETE FROM auth.sessions WHERE id=$1',[sid]);await pool.query('DELETE FROM kitsnode_member_private.protected_admin_subjects WHERE subject_id=$1',[admin]);await pool.query('UPDATE kitsnode_member_private.protected_admin_registry_state SET ready=$1,version=$2 WHERE singleton',[previous.ready,previous.version]);await pool.query('DELETE FROM auth.users WHERE id=$1',[admin]);await pool.query('DROP ROLE IF EXISTS '+role);
-  await pool.query('DROP FUNCTION IF EXISTS kitsnode_autobid_admin.authorize_managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)');await pool.query('DROP FUNCTION IF EXISTS kitsnode_autobid_admin.managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)');
+  await pool.query('DROP FUNCTION IF EXISTS kitsnode_autobid_admin.authorize_standing_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)');await pool.query('DROP FUNCTION IF EXISTS kitsnode_autobid_admin.authorize_managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)');await pool.query('DROP FUNCTION IF EXISTS kitsnode_autobid_admin.managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)');
  }finally{await pool.end();}});
  await pool.query(await readFile(new URL('../../supabase/migrations/20261202105356_autobid_managed_connection.sql',import.meta.url),'utf8'));
  const definition=async()=> (await pool.query("SELECT pg_get_functiondef('kitsnode_autobid_admin.managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)'::regprocedure) AS body")).rows[0].body;
@@ -69,6 +69,17 @@ test('explicit managed authorization preserves enrollment and enforces restricte
   const fresh={...evidence,reference:'Synthetic explicit renewal after expiry',expiresAt:new Date(Date.now()+1800000).toISOString()},renewal=await store.review({...input,evidence:fresh});assert.ok(renewal);assert.equal(renewal.expectedRevision,Number(before.revision));
   assert.ok((await row()).delegation_expires_at.getTime()<Date.now());
   const renewed=await store.apply({actor,operationId:randomUUID(),review:renewal});assert.equal(renewed?.ok,true);const after=await row();assert.equal(after.delegation_expires_at.toISOString(),fresh.expiresAt);assert.equal(Number(after.revision),Number(before.revision)+1);assert.notEqual(after.delegation_generation,before.delegation_generation);
+ });
+ await t.test('standing association has no program deadline, upgrades approved bindings only and preserves provider scope and private ACLs',async()=>{
+  const oldDefinition=(await pool.query("SELECT pg_get_functiondef('kitsnode_autobid_admin.authorize_managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)'::regprocedure) AS body")).rows[0].body;
+  await pool.query("UPDATE kitsnode_autobid_admin.connections SET delegation_expires_at=clock_timestamp()-interval '1 hour' WHERE id=$1",[input.connectionId]);
+  const before=await row();await pool.query(await readFile(new URL('../../supabase/migrations/20261203022617_autobid_standing_connection.sql',import.meta.url),'utf8'));
+  const upgraded=await row();assert.equal(upgraded.delegation_expires_at.toISOString(),'9999-12-31T23:59:59.999Z');assert.equal(upgraded.connection_generation,before.connection_generation);assert.equal(upgraded.delegation_generation,before.delegation_generation);
+  assert.equal((await pool.query("SELECT pg_get_functiondef('kitsnode_autobid_admin.authorize_managed_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)'::regprocedure) AS body")).rows[0].body,oldDefinition);
+  const standing={reference:'program-managed:existing-kitsnode-advertiser',termsVersion:'managed-autobid-standing-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:'9999-12-31T23:59:59.999Z'};
+  const prepared=await store.review({...input,evidence:standing});assert.ok(prepared);assert.equal(validManagedConnectionReview(prepared),true);assert.equal((await store.apply({actor,operationId:randomUUID(),review:prepared})).ok,true);
+  for(const patch of [{reference:'forged'},{expiresAt:'9998-12-31T23:59:59.999Z'},{scope:'READ_ONLY'}])assert.equal(await store.review({...input,evidence:{...standing,...patch}}),null);
+  const privateAcl=(await pool.query("SELECT NOT has_function_privilege('anon','kitsnode_autobid_admin.authorize_standing_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)','EXECUTE') AND NOT has_function_privilege('authenticated','kitsnode_autobid_admin.authorize_standing_connection(uuid,uuid,bigint,uuid,text,jsonb,uuid)','EXECUTE') AS ok")).rows[0].ok;assert.equal(privateAcl,true);
  });
  await t.test('revoked registry and missing Auth session reject fresh authorization',async()=>{
   await pool.query('DELETE FROM auth.sessions WHERE id=$1',[sid]);assert.equal(await store.review(input),null);await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[sid,admin]);

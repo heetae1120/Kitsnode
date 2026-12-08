@@ -7,8 +7,11 @@ const {createConfiguredTransport}=require('./configured-transport.cjs');
 const fields=['serverOrigin','requestOrigin','supabaseOrigin','trustedProjectRef','publishableKey','trustedAdminActorId'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 function validateConfig(value){
- const pinFields=['serverCertificatePath','serverCertificateSha256'],optional=[...pinFields,'performanceCollectionEnabled','administratorLogin'];
+ const pinFields=['serverCertificatePath','serverCertificateSha256'],optional=[...pinFields,'performanceCollectionEnabled','administratorLogin','shoppingRankCollectorEnabled','rankObservationPublishingEnabled','rankCollectorSource'];
  if(!value||typeof value!=='object'||Array.isArray(value)||!fields.every(k=>Object.hasOwn(value,k))||Object.keys(value).some(k=>!fields.includes(k)&&!optional.includes(k))||pinFields.some(k=>Object.hasOwn(value,k))&&!pinFields.every(k=>Object.hasOwn(value,k))||Object.hasOwn(value,'performanceCollectionEnabled')&&typeof value.performanceCollectionEnabled!=='boolean')throw Error('invalid_administrator_configuration');
+ if(Object.hasOwn(value,'rankObservationPublishingEnabled')&&(typeof value.rankObservationPublishingEnabled!=='boolean'||value.rankObservationPublishingEnabled===true&&value.shoppingRankCollectorEnabled!==true))throw Error('invalid_administrator_configuration');
+ if(Object.hasOwn(value,'shoppingRankCollectorEnabled')&&typeof value.shoppingRankCollectorEnabled!=='boolean')throw Error('invalid_administrator_configuration');
+ if(Object.hasOwn(value,'rankCollectorSource')&&!['desktop-isolated-pc-v1','chrome-existing-pc-v1'].includes(value.rankCollectorSource))throw Error('invalid_administrator_configuration');
  for(const key of ['serverOrigin','requestOrigin','supabaseOrigin']){
   let url;try{url=new URL(value[key])}catch{throw Error('invalid_administrator_configuration')}
   if(url.protocol!=='https:'||url.origin!==value[key]||url.username||url.password)throw Error('invalid_administrator_configuration');
@@ -32,12 +35,16 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
  let config;try{const info=fs.lstatSync(configPath);if(!info.isFile()||info.isSymbolicLink()||info.size>8192)throw Error('invalid_file');config=validateConfig(JSON.parse(fs.readFileSync(configPath,'utf8')))}catch{throw Error('invalid_administrator_configuration')}
  let held=false,journal;
  try{
+  const collectorId=config.rankCollectorSource??'desktop-isolated-pc-v1';
+  let rankCollectorSecret=collectorId==='chrome-existing-pc-v1'?process.env.KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET:process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET;delete process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET;delete process.env.KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET;
+  if(config.rankObservationPublishingEnabled===true&&(typeof rankCollectorSecret!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(rankCollectorSecret)))throw Error('invalid_administrator_configuration');
+  if(config.rankObservationPublishingEnabled!==true)rankCollectorSecret=undefined;
   const routedTransport=createConfiguredTransport({...config,publicTransport:transport});
   if(app.requestSingleInstanceLock()!==true)throw Error('administrator_instance_locked');held=true;
   const userData=app.getPath('userData');if(typeof userData!=='string'||!path.isAbsolute(userData))throw Error('invalid_administrator_configuration');
   journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
-  return Object.freeze({serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,
+  return Object.freeze({serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
    providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession}),
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}

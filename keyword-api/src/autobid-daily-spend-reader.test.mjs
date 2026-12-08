@@ -97,3 +97,9 @@ test('mapping pagination and body sizes are bounded and cancellation prevents su
  const controller=new AbortController();let count=0;const aborted=await factory({fetcher:async()=>{count++;controller.abort();return account();}})(binding,{actor,signal:controller.signal});assert.equal((await aborted.readToday({targetId})).reason,'cancelled');assert.equal(count,1);
  const unsafe=await factory({resolveTarget:async()=>({...binding,adAccountId:'9007199254740992'}),fetcher:async()=>Response.json({content:[{adAccountNo:9007199254740992,roleName:'READ_ONLY',adAccount:{masterCustomerId:202}}],last:true})})({...binding,adAccountId:'9007199254740992'},{actor});assert.equal((await unsafe.readToday({targetId})).reason,'access_denied');
 });
+
+test('processed current-day empty reports mean no reported spend; missing, foreign-day or future processing evidence stays unknown',async()=>{
+ const body={data:[],compTm:'202612021130',cycleBaseTm:'202612021100'};
+ const value=await reader(body).readToday({targetId});assert.equal(value.status,'observed');assert.equal(value.spendWon,0);assert.equal(value.emptyReport,true);assert.equal(value.mayBeDelayed,true);assert.equal(value.coverage,'unverified');
+ for(const changed of [{compTm:undefined},{cycleBaseTm:undefined},{compTm:'202612011130'},{cycleBaseTm:'202612011100'},{compTm:'202612021230'},{cycleBaseTm:'202612021140'}])assert.equal((await reader({...body,...changed}).readToday({targetId})).reason,'no_data');
+});

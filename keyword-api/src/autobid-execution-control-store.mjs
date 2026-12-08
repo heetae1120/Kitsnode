@@ -19,16 +19,18 @@ export function validExecutionControlState(s,now=Date.now()){
 export function createAutobidExecutionControlStore({enabled=false,pool,trustedAdminActorId,now=Date.now}={}){
  if(enabled!==true)return Object.freeze({control:async()=>null});
  if(typeof pool?.connect!=='function'||!uuid(trustedAdminActorId)||typeof now!=='function')throw TypeError('invalid_dependencies');
- return Object.freeze({async control({actor,connectionId,productId,action,operationId,review,ruleId,signal}={}){
+ return Object.freeze({async control({actor,connectionId,productId,action,operationId,review,ruleId,expectedRuleVersion,expectedControlVersion,signal}={}){
   actor={...actor};try{review=review===undefined?undefined:structuredClone(review);}catch{return null;}
   if(!uuid(actor.id)||actor.id.toLowerCase()!==trustedAdminActorId.toLowerCase()||!uuid(actor.sessionId)||!integer(actor.expiresAtMs)||!uuid(connectionId)||!/^nad-[A-Za-z0-9-]{1,100}$/.test(productId)||!['status','start','stop'].includes(action)
    ||signal!==undefined&&!(signal instanceof AbortSignal)||signal?.aborted)return null;
+  const fenced=expectedRuleVersion!==undefined||expectedControlVersion!==undefined;
+  if(fenced&&(action!=='stop'||!integer(expectedRuleVersion)||!integer(expectedControlVersion)))return null;
   let db,begun=false;
   try{
    db=await pool.connect();await db.query('BEGIN');begun=true;await db.query("SET LOCAL lock_timeout='2s'");await db.query("SET LOCAL statement_timeout='10s'");
    if(signal?.aborted)throw Error('cancelled');
    const value=(await db.query('SELECT kitsnode_autobid_admin.execution_control($1,$2,$3,$4,$5,$6,$7,$8::jsonb) AS state',
-    [actor.id,actor.sessionId,actor.expiresAtMs,connectionId,productId,action,operationId??null,action==='stop'?JSON.stringify({ruleId}):review===undefined?null:JSON.stringify(review)])).rows[0]?.state;
+    [actor.id,actor.sessionId,actor.expiresAtMs,connectionId,productId,action,operationId??null,action==='stop'?JSON.stringify({ruleId,...(fenced?{expectedRuleVersion,expectedControlVersion}:{})}):review===undefined?null:JSON.stringify(review)])).rows[0]?.state;
    if(signal?.aborted||!validExecutionControlState(value,now()))throw Error('control_unavailable');
    await db.query('COMMIT');begun=false;return value;
   }catch{if(begun)await db?.query('ROLLBACK').catch(()=>{});return null;}finally{db?.release();}
