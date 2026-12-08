@@ -57,8 +57,9 @@ html body .profit-tool:has([data-kn]) .finance-dashboard[data-kn]{background:#f5
 html body:has([data-kn],[data-kn-home]) .kn-colophon{
   display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:40px 64px;
   margin:0!important;padding:clamp(64px,9vw,120px) clamp(20px,4.6vw,76px) clamp(40px,5vw,64px)!important;
-  background:#181b32!important;color:#f4f5fa!important;border:0!important;
+  background:var(--kn-colophon-bg,#181b32)!important;color:#f4f5fa!important;border:0!important;
 }
+html body:has([data-kn-home]) .kn-colophon{--kn-colophon-bg:#000}
 html body:has([data-kn],[data-kn-home]) .kn-colophon .kn-wordmark{color:#f4f5fa!important;font-size:clamp(40px,6vw,88px)!important;font-weight:800!important;letter-spacing:-.06em!important;line-height:.9!important;border:0!important;padding:0!important;text-decoration:none}
 html body:has([data-kn],[data-kn-home]) .kn-colophon .kn-wordmark>.kn-registered{font-size:13px!important;margin:6px 0 0 6px!important}
 html body:has([data-kn],[data-kn-home]) .kn-colophon p{margin:18px 0 0!important;color:#b9bdd6!important;font-size:15px!important}

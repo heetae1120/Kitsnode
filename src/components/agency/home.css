@@ -104,10 +104,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-growth[data-landed] .kn-growth-node.is-end::after{animation:kn-node-ring 1.2s var(--kn-ease) both}
 @keyframes kn-node-ring{from{opacity:.9;transform:scale(.4)}to{opacity:.35;transform:none}}
 .kn-growth-from{position:absolute;transform:translate(18px,-120%);font-size:clamp(28px,3.2vw,54px);font-weight:300;letter-spacing:-.04em;color:#a39f97;transition:opacity .6s ease,transform .8s var(--kn-ease)}
-.kn-growth-years{position:absolute;left:0;right:0;bottom:-30px;margin:0;padding:0;list-style:none}
-.kn-growth-years li{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:650;letter-spacing:.16em;color:#6f6c66;transition:color .6s ease;white-space:nowrap}
-.kn-growth-years li[data-on]{color:#b7b4ac}
-.kn-growth-years li:last-child{transform:translateX(-92%)}
 .kn-growth-figure{position:absolute;z-index:1;right:5.2%;top:calc(var(--gm) + var(--gh) * .12 - 30px);transform:translateY(-100%);margin:0;display:grid;justify-items:end;gap:10px;transition:opacity .5s ease}
 .kn-growth-value{display:inline-flex;align-items:baseline;font-variant-numeric:tabular-nums}
 .kn-growth-value b{font-size:clamp(92px,13.5vw,250px);font-weight:760;line-height:.82;letter-spacing:-.065em;color:var(--kn-moon)}
@@ -226,10 +222,10 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
 .kn-diagnosis-foot p{margin:0;font-size:clamp(17px,1.5vw,22px);line-height:1.6;color:var(--kn-dg-sub)}
 .kn-diagnosis-foot p span{display:block}
 /* One action, white on black; hover inverts it and sends the arrow on its way. */
-.kn-diagnosis-cta{display:inline-flex;align-items:center;gap:18px;min-height:76px;padding:0 14px 0 36px;border:1px solid var(--kn-dg-ink);border-radius:999px;background:var(--kn-dg-ink);color:var(--kn-dg-ground);font-size:clamp(19px,1.6vw,23px);font-weight:720;letter-spacing:-.02em;text-decoration:none;transition:background-color .35s ease,color .35s ease}
+.kn-diagnosis-cta{display:inline-flex;align-items:center;gap:18px;min-height:76px;padding:0 14px 0 36px;border:1px solid var(--kn-orange);border-radius:999px;background:var(--kn-orange);color:var(--kn-dg-ground);font-size:clamp(19px,1.6vw,23px);font-weight:720;letter-spacing:-.02em;text-decoration:none;transition:background-color .35s ease,color .35s ease}
 .kn-diagnosis-arrow{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--kn-dg-ground);color:var(--kn-dg-ink);overflow:hidden;transition:background-color .35s ease,color .35s ease}
 .kn-diagnosis-arrow svg{transition:transform .45s var(--kn-ease)}
-.kn-diagnosis-cta:is(:hover,:focus-visible){background:var(--kn-dg-ground);color:var(--kn-dg-ink)}
+.kn-diagnosis-cta:is(:hover,:focus-visible){background:var(--kn-dg-ground);color:var(--kn-orange)}
 .kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow{background:var(--kn-dg-ink);color:var(--kn-dg-ground)}
 .kn-diagnosis-cta:is(:hover,:focus-visible) .kn-diagnosis-arrow svg{transform:translate(3px,-3px) rotate(0deg);animation:kn-arrow-out .5s var(--kn-ease)}
 @keyframes kn-arrow-out{0%{transform:none}45%{transform:translate(26px,-26px)}46%{transform:translate(-26px,26px)}100%{transform:translate(3px,-3px)}}
@@ -276,7 +272,6 @@ html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu
   .kn-growth-value small{font-size:clamp(26px,7vw,36px)}
   .kn-growth-figure{right:var(--kn-gutter)}
   .kn-growth-from{font-size:26px}
-  .kn-growth-years li{font-size:9px;letter-spacing:.1em}
   .kn-growth-foot{flex-direction:column;margin-top:56px}
 
   .kn-cs{padding:80px 0 96px}

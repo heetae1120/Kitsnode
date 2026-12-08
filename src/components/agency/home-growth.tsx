@@ -85,9 +85,6 @@ export function HomeGrowth(){
         <span className="kn-growth-node is-start" style={{left:START.x+'%',top:START.y+'%'}}/>
         <span className="kn-growth-node is-end" style={{left:END.x+'%',top:END.y+'%'}}/>
         <span className="kn-growth-from" style={{left:START.x+'%',top:START.y+'%'}}>{growth.from}</span>
-        <ol className="kn-growth-years">
-          {Array.from({length:growth.years},(_,k)=><li key={k} style={{left:`${(40+(908*(k+1))/growth.years)/10}%`}} data-on={line>=(k+1)/growth.years-.02?'':undefined}>YEAR {k+1}</li>)}
-        </ol>
       </div>
       <div className="kn-wrap kn-growth-foot">
         <span className="kn-growth-span" lang="en">{growth.span}</span>
