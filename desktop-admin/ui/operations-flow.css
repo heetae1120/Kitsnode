@@ -54,3 +54,11 @@ button:disabled{cursor:not-allowed;opacity:.55}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 .operation-rule-card .execution-actions button:first-child{background:#fff;color:#8b3535;border-color:#cfa6a6}
+
+.advertising-settings-dialog{width:min(880px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;border:1px solid #cdd9e7;border-radius:16px;padding:0;color:#192635;background:#fff;box-shadow:0 24px 80px #14283b38}
+.advertising-settings-dialog::backdrop{background:rgb(15 23 42 / 55%)}
+.settings-dialog-heading{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px;background:#fff;border-bottom:1px solid #dce3ea}.settings-dialog-heading h3{margin:0 0 7px;font-size:21px;outline:none}.settings-dialog-heading p{margin:0;color:#607388;font-size:13px;line-height:1.6}.settings-dialog-heading button{flex:none;min-height:40px}
+.advertising-settings-dialog .setup-editor{margin:0;padding:4px 24px 20px;border:0}.advertising-settings-dialog fieldset{background:#f8faff}.advertising-settings-dialog .simple-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.advertising-settings-dialog .simple-autobid-settings{padding:0;border:0;background:transparent}.advertising-settings-dialog .keyword-performance{margin:12px 0}
+.settings-dialog-actions{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:10px;background:#fff;padding:14px 0;border-top:1px solid #dce3ea}.settings-dialog-actions button{min-height:44px;min-width:140px}.settings-heading-actions{display:flex;gap:8px;flex-wrap:wrap}.settings-heading-actions button{min-height:40px}
+@media(max-width:700px){.advertising-settings-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:10px}.settings-dialog-heading{padding:16px}.advertising-settings-dialog .setup-editor{padding:0 14px 14px}.advertising-settings-dialog .simple-settings-grid{grid-template-columns:1fr}.settings-dialog-actions button{width:100%}}
+.advertising-settings-dialog fieldset{min-width:0}.advertising-settings-dialog .simple-autobid-settings form{display:block}.advertising-settings-dialog :is(input,select){max-width:100%;box-sizing:border-box}
