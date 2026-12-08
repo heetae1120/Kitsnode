@@ -10,5 +10,7 @@ api.productDrafts={read:(input:Record<string,unknown>)=>call('drafts.read',input
 api.registeredProducts={list:(input:Record<string,unknown>)=>call('portfolio.list',input)};
 api.advertisingProfiles={snapshot:(input:Record<string,unknown>)=>call('profiles.snapshot',{...input,action:'list'}),request:(input:Record<string,unknown>)=>call('profiles.request',input)};
 api.profileExecution={start:(input:Record<string,unknown>)=>call('profile.start',input),stop:(input:Record<string,unknown>)=>call('profile.stop',input)};
+api.groupAdvertising={request:(input:Record<string,unknown>)=>call('group-advertising',input)};
+api.exposureObservations={read:(input:Record<string,unknown>)=>call('exposure.read',input)};
 void import('../renderer/boot');
 export {};

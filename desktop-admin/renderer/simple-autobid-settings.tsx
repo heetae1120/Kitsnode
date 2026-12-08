@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import {validProductSettings,type ProductSettings} from '../../src/components/agency/autobid-product-settings-panel';
 import {WheelTimePicker,formatPickerTime} from './wheel-time-picker';
 import {ScheduleWeekEditor} from './schedule-week-editor';
@@ -17,7 +17,7 @@ export function SimpleAutobidSettings({connectionId,productId,productName,initia
  const windows=replaceSchedule?selected.flatMap(day=>nextDay?[{day,startMinute:start,endMinute:1440,pcRank:pc,mobileRank:mobile,maxBid:number(max)},...(end>0?[{day:(day+1)%7,startMinute:0,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]:[])]:[{day,startMinute:start,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]):customWindows;
  const changeHandler=useRef(onChange);changeHandler.current=onChange;
  const valueKey=JSON.stringify({minBid:number(min),maxBid:number(max),maxChange:number(change),dailyBudget:number(budget),windows});
- useEffect(()=>{const settings=JSON.parse(valueKey);changeHandler.current?.(validProductSettings(settings)&&Number(settings.dailyBudget)>0&&!schedulePending&&!(replaceSchedule&&nextDay&&end>start)?settings:null);},[valueKey,replaceSchedule,nextDay,end,start,schedulePending]);
+ useLayoutEffect(()=>{const settings=JSON.parse(valueKey);changeHandler.current?.(validProductSettings(settings)&&Number(settings.dailyBudget)>0&&!schedulePending&&!(replaceSchedule&&nextDay&&end>start)?settings:null);},[valueKey,replaceSchedule,nextDay,end,start,schedulePending]);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  const edit=(fn:()=>void)=>{onDirty();setMessage('');fn();};
  async function submit(e:FormEvent){
