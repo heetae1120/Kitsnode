@@ -1,0 +1,8 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createServer} from 'node:http';import {createRequire} from 'node:module';import {fileURLToPath} from 'node:url';import {build} from 'esbuild';
+const require=createRequire(import.meta.url),pw=process.env.KITS_PLAYWRIGHT_PATH,chrome=process.env.KITS_CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+test('existing member reviews provider values before saving, missing data is preserved',{skip:!pw,timeout:30000},async t=>{
+ const built=await build({entryPoints:[fileURLToPath(new URL('./fixtures/member-naver-refresh-browser.tsx',import.meta.url))],bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',logLevel:'silent'});
+ const server=createServer((req,res)=>{if(req.url==='/app.js'){res.writeHead(200,{'content-type':'text/javascript'});return res.end(built.outputFiles[0].text)}res.writeHead(200,{'content-type':'text/html'});res.end('<div id="root"></div><script src="/app.js"></script>')});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const origin=`http://127.0.0.1:${server.address().port}`,browser=await require(pw).chromium.launch({headless:true,executablePath:chrome});t.after(()=>browser.close());const page=await browser.newPage();await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());await page.goto(origin);
+ await page.getByText('이름: New name').waitFor();assert.equal(await page.getByText('휴대폰 번호: 제공되지 않음').isVisible(),true);await page.getByRole('button',{name:'제공된 정보 반영'}).click();await page.getByText('네이버에서 제공한 정보를 반영했습니다.').waitFor();
+});

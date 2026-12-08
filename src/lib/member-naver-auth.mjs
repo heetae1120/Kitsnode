@@ -25,9 +25,9 @@ export function oauthCallbackError(value) {
 export function createNaverAuth({auth, redirectTo, trustedOrigin, allowSignIn, allowLink}) {
   const target = new URL(redirectTo), origin = new URL(trustedOrigin);
   if (target.protocol !== 'https:' || target.origin !== origin.origin || target.username || target.password || target.search || target.hash || origin.pathname !== '/' || origin.search || origin.hash) throw new TypeError('invalid_redirect');
-  async function start(method) {
+  async function start(method, reprompt = false) {
     try {
-      const result = await method({provider:'custom:naver', options:{redirectTo:target.href}});
+      const result = await method({provider:'custom:naver', options:{redirectTo:target.href,...(reprompt ? {queryParams:{auth_type:'reprompt'}} : {})}});
       if (result && !result.error) return {ok:true,code:'redirecting'};
       const code = result?.error?.code;
       return {ok:false,code:code === 'identity_already_exists' || code === 'identity_already_linked' ? 'identity_conflict' : 'unavailable'};
@@ -39,6 +39,10 @@ export function createNaverAuth({auth, redirectTo, trustedOrigin, allowSignIn, a
       // OAuth sign-in can create a new account; server-side policy and consent
       // must be ready before this optional button is enabled.
       return start(auth.signInWithOAuth.bind(auth));
+    },
+    async reconsent() {
+      if (!allowSignIn) return {ok:false,code:'disabled'};
+      return start(auth.signInWithOAuth.bind(auth), true);
     },
     async link() {
       if (!allowLink) return {ok:false,code:'disabled'};

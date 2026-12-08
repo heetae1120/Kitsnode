@@ -21,6 +21,7 @@ import { MemberNaverSignIn } from './member-naver-sign-in';
 import { MemberNaverError } from './member-naver-error';
 import { MemberEmailProfile } from './member-email-profile';
 import { MemberNaverProfile } from './member-naver-profile';
+import { MemberNaverRefresh } from './member-naver-refresh';
 import {fetchNaverProfile} from '@/lib/member-naver-profile.mjs';
 import {createUsernameClient} from '@/lib/member-username-client.mjs';
 import {createNaverAgreementBridge} from '@/lib/member-naver-agreement.mjs';
@@ -55,6 +56,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
   const [naverProfilePending,setNaverProfilePending]=useState(false);
   const [naverProfile,setNaverProfile]=useState<{name:string;phone:string;email:string}|null>(null);
   const [naverProfileLoading,setNaverProfileLoading]=useState(false);
+  const [naverRefreshRequested,setNaverRefreshRequested]=useState(false);
   const [recovery,setRecovery] = useState(false);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -110,6 +112,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
       setNaverIdentity(naverIdentityState(session?.user));
       const callbackToken=(event==='SIGNED_IN'||event==='INITIAL_SESSION')?takeNaverProviderCallback(session):null;
       const providerToken=session?.provider_token || callbackToken;
+      if(nextId && providerToken && (event==='SIGNED_IN'||event==='INITIAL_SESSION')){try{if(naverStorage()?.getItem('kits-naver-refresh')===nextId){setNaverRefreshRequested(true);naverStorage()?.removeItem('kits-naver-refresh')}}catch{}}
       if(socialEnabled&&nextId&&nextAccess&&providerToken&&naverIdentityState(session?.user).linked&&(event==='SIGNED_IN'||event==='INITIAL_SESSION')){
         const epoch=agreementEpoch;setNaverProfileLoading(true);
         setTimeout(()=>{if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;void fetchNaverProfile({url:config.url,key:config.key,accessToken:nextAccess,providerToken}).then(profile=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverProfile(profile)}).finally(()=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverProfileLoading(false)})},0);
@@ -195,7 +198,8 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     }
     if (consentStatus !== 'accepted') return <p role="alert">회원 이용 안내를 확인하지 못했습니다. 다시 로그인해 주세요.</p>;
   }
-  if (process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && naverProfilePending && profileStatus==='pending') return <section className="member-signed-in">{naverProfileLoading?<p role="status">네이버 회원 정보를 확인하고 있습니다.</p>:<MemberNaverProfile key={memberUserId} client={memberBrowserClient()!} userId={memberUserId} providerProfile={naverProfile} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setNaverProfilePending(false);setProfileStatus('ready')}}}/>}<button type="button" onClick={()=>void api.signOut()}>로그아웃</button></section>;
+  const requestNaverRefresh=async()=>{if(!memberUserId||busyRef.current)return;busyRef.current=true;setBusy(true);setError('');try{const storage=naverStorage();if(!storage){setError(naverErrorText.unavailable);return}try{storage.setItem('kits-naver-refresh',memberUserId)}catch{setError(naverErrorText.unavailable);return}const result=await social.reconsent();if(!result.ok){naverStorage()?.removeItem('kits-naver-refresh');setError(naverErrorText[result.code]||naverErrorText.unavailable)}}finally{busyRef.current=false;setBusy(false)}};
+  if (process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && naverProfilePending && profileStatus==='pending') return <section className="member-signed-in">{naverProfileLoading?<p role="status">네이버 회원 정보를 확인하고 있습니다.</p>:<MemberNaverProfile key={memberUserId} client={memberBrowserClient()!} userId={memberUserId} providerProfile={naverProfile} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setNaverProfilePending(false);setNaverRefreshRequested(false);setProfileStatus('ready')}}}/>}<button type="button" disabled={busy} onClick={()=>void requestNaverRefresh()}>네이버 정보 제공 다시 확인</button><button type="button" onClick={()=>void api.signOut()}>로그아웃</button></section>;
   const signupConsent=intakeEnabled && signupFlow ? {
     requestCode:signupFlow.requestCode, verifyCode:signupFlow.verifyCode, reset:signupFlow.reset,
     terms:{href:`${basePath}/terms/2026-11-23/`,version:MEMBER_TERMS_VERSION},
@@ -215,7 +219,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     {profileCompleted && signedIn && <p role="status">회원가입이 완료되었습니다.</p>}
     {process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && profileStatus==='error' && <p role="alert">회원가입 완료 상태를 확인하지 못했습니다. 다시 로그인해 주세요.</p>}
     {canUseMemberNaver(config) && !signedIn && <MemberNaverSignIn basePath={basePath} busy={busy} signIn={()=>void go('signIn')}/>}
-    {signedIn && !recovery && <section className="member-menu" aria-labelledby="member-settings-title"><h3 id="member-settings-title">계정 관리</h3>{memberUserId && <MemberProfileEdit key={memberUserId} userId={memberUserId} email={accountEmail} onSaved={setAccountName} requestPasswordReset={api.requestPasswordReset}/>}<button type="button" className="member-menu__row" onClick={()=>{setSignOutError('');void api.signOut().then(result=>{if(!result.ok)setSignOutError('로그아웃하지 못했습니다. 다시 시도해 주세요.')}).catch(()=>setSignOutError('로그아웃하지 못했습니다. 다시 시도해 주세요.'))}}><span className="member-menu__icon"><LogOut size={20} aria-hidden="true"/></span><span className="member-menu__label">로그아웃</span><ChevronRight size={19} aria-hidden="true"/></button>{signOutError && <p role="alert">{signOutError}</p>}{withdrawAvailable && memberUserId && <MemberSelfWithdraw key={memberUserId} withdraw={()=>requestSelfWithdrawal(memberBrowserClient(),memberUserId,()=>setWithdrawCompleted(true))}/>}</section>}
+    {signedIn && !recovery && <section className="member-menu" aria-labelledby="member-settings-title"><h3 id="member-settings-title">계정 관리</h3>{naverIdentity.linked && <button type="button" className="member-menu__row" disabled={busy} onClick={()=>void requestNaverRefresh()}>네이버 정보 다시 가져오기</button>}{naverRefreshRequested && memberUserId && !naverProfileLoading && <MemberNaverRefresh key={`naver-refresh-${memberUserId}`} client={memberBrowserClient()!} userId={memberUserId} profile={naverProfile} onSaved={setAccountName} onClose={()=>setNaverRefreshRequested(false)}/>}{memberUserId && <MemberProfileEdit key={memberUserId} userId={memberUserId} email={accountEmail} onSaved={setAccountName} requestPasswordReset={api.requestPasswordReset}/>}<button type="button" className="member-menu__row" onClick={()=>{setSignOutError('');void api.signOut().then(result=>{if(!result.ok)setSignOutError('로그아웃하지 못했습니다. 다시 시도해 주세요.')}).catch(()=>setSignOutError('로그아웃하지 못했습니다. 다시 시도해 주세요.'))}}><span className="member-menu__icon"><LogOut size={20} aria-hidden="true"/></span><span className="member-menu__label">로그아웃</span><ChevronRight size={19} aria-hidden="true"/></button>{signOutError && <p role="alert">{signOutError}</p>}{withdrawAvailable && memberUserId && <MemberSelfWithdraw key={memberUserId} withdraw={()=>requestSelfWithdrawal(memberBrowserClient(),memberUserId,()=>setWithdrawCompleted(true))}/>}</section>}
     {error && <MemberNaverError message={error} conflict={error===naverErrorText.identity_conflict} signupRequired={error===naverErrorText.signup_required} basePath={basePath}/>}
   </section>;
 }
