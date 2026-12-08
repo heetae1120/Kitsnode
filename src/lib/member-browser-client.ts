@@ -15,6 +15,6 @@ export function memberBrowserClient() {
   let storage:ReturnType<typeof createProviderRedactingStorage>|undefined;
   try{storage=createProviderRedactingStorage(window.localStorage,`sb-${new URL(config.url).hostname.split('.')[0]}-auth-token`)}catch{}
   client=createClient(config.url,config.key,storage?{auth:{storage}}:undefined);
-  if(process.env.NEXT_PUBLIC_NAVER_AGREEMENT_ENABLED==='true') callbackCapture=createProviderCallbackCapture(client.auth);
+  if(config.naver) callbackCapture=createProviderCallbackCapture(client.auth);
   return client;
 }

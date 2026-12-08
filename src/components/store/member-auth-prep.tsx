@@ -21,6 +21,7 @@ import { MemberNaverSignIn } from './member-naver-sign-in';
 import { MemberNaverError } from './member-naver-error';
 import { MemberEmailProfile } from './member-email-profile';
 import { MemberNaverProfile } from './member-naver-profile';
+import {fetchNaverProfile} from '@/lib/member-naver-profile.mjs';
 import {createUsernameClient} from '@/lib/member-username-client.mjs';
 import {createNaverAgreementBridge} from '@/lib/member-naver-agreement.mjs';
 
@@ -51,6 +52,8 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
   const [profileStatus,setProfileStatus]=useState<'checking'|'pending'|'ready'|'error'>('checking');
   const [profileCompleted,setProfileCompleted]=useState(false);
   const [naverProfilePending,setNaverProfilePending]=useState(false);
+  const [naverProfile,setNaverProfile]=useState<{name:string;phone:string;email:string}|null>(null);
+  const [naverProfileLoading,setNaverProfileLoading]=useState(false);
   const [recovery,setRecovery] = useState(false);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -99,13 +102,17 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     const {data:{subscription}} = current.auth.onAuthStateChange((event,session) => {
       const nextId=session?.user?.id || null;
       const nextAccess=session?.access_token || null;
-      if(agreementAccess!==nextAccess){agreementAccess=nextAccess;agreementEpoch++;naverAgreement.cancel();agreementAttempted=false;setNaverAgreementPending(false);}
-      if (memberUserIdRef.current !== nextId) { agreementEpoch++;naverAgreement.cancel();agreementAttempted=false;setNaverAgreementPending(false);memberUserIdRef.current=nextId; consentUserRef.current=null; setConsentStatus('checking'); setProfileStatus('checking'); setProfileCompleted(false); setMemberUserId(nextId); }
+      if(agreementAccess!==nextAccess){agreementAccess=nextAccess;agreementEpoch++;naverAgreement.cancel();agreementAttempted=false;setNaverAgreementPending(false);setNaverProfileLoading(false);}
+      if (memberUserIdRef.current !== nextId) { agreementEpoch++;naverAgreement.cancel();agreementAttempted=false;setNaverAgreementPending(false);memberUserIdRef.current=nextId; consentUserRef.current=null; setConsentStatus('checking'); setProfileStatus('checking'); setProfileCompleted(false); setNaverProfile(null); setNaverProfileLoading(false); setMemberUserId(nextId); }
       setSignedIn(Boolean(session?.user));
       setAccountEmail(session?.user?.email || null);
       setNaverIdentity(naverIdentityState(session?.user));
       const callbackToken=(event==='SIGNED_IN'||event==='INITIAL_SESSION')?takeNaverProviderCallback(session):null;
       const providerToken=session?.provider_token || callbackToken;
+      if(socialEnabled&&nextId&&nextAccess&&providerToken&&naverIdentityState(session?.user).linked&&(event==='SIGNED_IN'||event==='INITIAL_SESSION')){
+        const epoch=agreementEpoch;setNaverProfileLoading(true);
+        setTimeout(()=>{if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;void fetchNaverProfile({url:config.url,key:config.key,accessToken:nextAccess,providerToken}).then(profile=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverProfile(profile)}).finally(()=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverProfileLoading(false)})},0);
+      }
       if(socialEnabled&&process.env.NEXT_PUBLIC_NAVER_AGREEMENT_ENABLED==='true'&&!agreementAttempted&&nextId&&session&&providerToken&&naverIdentityState(session.user).linked&&(event==='SIGNED_IN'||event==='INITIAL_SESSION')){
         agreementAttempted=true;const epoch=agreementEpoch;setNaverAgreementPending(true);
         // Do not await within Supabase's auth callback; the SDK may hold its lock.
@@ -187,7 +194,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     }
     if (consentStatus !== 'accepted') return <p role="alert">회원 이용 안내를 확인하지 못했습니다. 다시 로그인해 주세요.</p>;
   }
-  if (process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && naverProfilePending && profileStatus==='pending') return <section className="member-signed-in"><MemberNaverProfile key={memberUserId} client={memberBrowserClient()!} userId={memberUserId} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setNaverProfilePending(false);setProfileStatus('ready')}}}/><button type="button" onClick={()=>void api.signOut()}>로그아웃</button></section>;
+  if (process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && naverProfilePending && profileStatus==='pending') return <section className="member-signed-in">{naverProfileLoading?<p role="status">네이버 회원 정보를 확인하고 있습니다.</p>:<MemberNaverProfile key={memberUserId} client={memberBrowserClient()!} userId={memberUserId} providerProfile={naverProfile} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setNaverProfilePending(false);setProfileStatus('ready')}}}/>}<button type="button" onClick={()=>void api.signOut()}>로그아웃</button></section>;
   const signupConsent=intakeEnabled && signupFlow ? {
     requestCode:signupFlow.requestCode, verifyCode:signupFlow.verifyCode, reset:signupFlow.reset,
     terms:{href:`${basePath}/terms/2026-11-23/`,version:MEMBER_TERMS_VERSION},
