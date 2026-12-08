@@ -86,8 +86,8 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   --kn-key-core:rgb(207 228 255 / .73);--kn-key-color:rgb(137 181 250 / .65);--kn-type-light:#edf4ff;
 }
 .kn-hero-stage[data-scene=morning]{
-  --kn-key-x:-7%;--kn-key-y:-25%;--kn-key-width:108%;--kn-key-height:91%;
-  --kn-key-core:rgb(255 237 202 / .81);--kn-key-color:rgb(238 223 196 / .70);--kn-type-light:#fff9ee;
+  --kn-key-x:108%;--kn-key-y:-13%;--kn-key-width:115%;--kn-key-height:102%;
+  --kn-key-core:rgb(243 231 200 / .97);--kn-key-color:rgb(233 192 94 / .88);--kn-type-light:#fff5dc;
   --kn-clock-alpha:1;
 }
 
@@ -109,7 +109,7 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   --kn-ambient-x:11%;--kn-ambient-y:8%;--kn-ambient-color:rgb(26 58 128 / .47);
 }
 .kn-hero-stage[data-scene=morning] .kn-light-ambient{
-  --kn-ambient-x:26%;--kn-ambient-y:1%;--kn-ambient-color:rgb(72 151 248 / .65);
+  --kn-ambient-x:91%;--kn-ambient-y:32%;--kn-ambient-color:rgb(151 198 233 / .36);
 }
 .kn-light-key{
   /* Dim the key while it passes between the two edges of the room. */
@@ -169,7 +169,7 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   .kn-hero-title{font-size:clamp(30px,8.6vw,46px);line-height:1.2;letter-spacing:-.05em}
   .kn-hero-stage[data-scene=dusk]{--kn-key-x:108%;--kn-key-width:96%;--kn-key-height:62%}
   .kn-hero-stage[data-scene=night]{--kn-key-width:91%;--kn-key-height:63%}
-  .kn-hero-stage[data-scene=morning]{--kn-key-width:145%;--kn-key-height:87%}
+  .kn-hero-stage[data-scene=morning]{--kn-key-width:151%;--kn-key-height:93%}
 }
 @media (max-width:360px){.kn-masthead .public-categories a{font-size:13px}.kn-masthead-mark{font-size:19px}}
 
