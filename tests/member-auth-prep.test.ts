@@ -54,7 +54,7 @@ test('naver login uses the custom provider and approved callback',async()=>{
   const auth:any={signInWithOAuth:async (options:any)=>{received=options;return {error:null}}};
   const social=createNaverAuth({auth,trustedOrigin:'https://example.test',redirectTo:'https://example.test/Kitsnode/store/login/',allowSignIn:true,allowLink:false});
   assert.equal((await social.signIn()).code,'redirecting');
-  assert.deepEqual(received,{provider:'custom:naver',options:{redirectTo:'https://example.test/Kitsnode/store/login/'}});
+  assert.deepEqual(received,{provider:'custom:naver',options:{redirectTo:'https://example.test/Kitsnode/store/login/',scopes:'openid profile'}});
   assert.equal((await social.link()).code,'disabled');
 });
 test('link status distinguishes a verified email user and a naver-only user',()=>{
@@ -95,6 +95,6 @@ test('authentication callback uses only HTTPS origin and canonical static base p
 test('naver reconsent requests reprompt without changing the normal sign-in flow',async()=>{
  let received:any;const auth:any={signInWithOAuth:async(options:any)=>{received=options;return {error:null}}};
  const social=createNaverAuth({auth,trustedOrigin:'https://example.test',redirectTo:'https://example.test/login/',allowSignIn:true,allowLink:false});
- assert.equal((await social.reconsent()).ok,true);assert.equal(received.provider,'custom:naver');assert.deepEqual(received.options.queryParams,{auth_type:'reprompt'});
+ assert.equal((await social.reconsent()).ok,true);assert.equal(received.provider,'custom:naver');assert.deepEqual(received.options.queryParams,{auth_type:'reprompt'});assert.equal(received.options.scopes,'openid profile');
  await social.signIn();assert.equal(received.options.queryParams,undefined);
 });
