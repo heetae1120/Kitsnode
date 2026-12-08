@@ -20,6 +20,7 @@ import {writeNaverIntent,readNaverIntent,clearNaverIntent,naverBoundaryEnabled,r
 import { MemberNaverSignIn } from './member-naver-sign-in';
 import { MemberNaverError } from './member-naver-error';
 import { MemberEmailProfile } from './member-email-profile';
+import { MemberNaverProfile } from './member-naver-profile';
 import {createUsernameClient} from '@/lib/member-username-client.mjs';
 import {createNaverAgreementBridge} from '@/lib/member-naver-agreement.mjs';
 
@@ -186,6 +187,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     }
     if (consentStatus !== 'accepted') return <p role="alert">회원 이용 안내를 확인하지 못했습니다. 다시 로그인해 주세요.</p>;
   }
+  if (process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && naverProfilePending && profileStatus==='pending') return <section className="member-signed-in"><MemberNaverProfile key={memberUserId} client={memberBrowserClient()!} userId={memberUserId} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setNaverProfilePending(false);setProfileStatus('ready')}}}/><button type="button" onClick={()=>void api.signOut()}>로그아웃</button></section>;
   const signupConsent=intakeEnabled && signupFlow ? {
     requestCode:signupFlow.requestCode, verifyCode:signupFlow.verifyCode, reset:signupFlow.reset,
     terms:{href:`${basePath}/terms/2026-11-23/`,version:MEMBER_TERMS_VERSION},
