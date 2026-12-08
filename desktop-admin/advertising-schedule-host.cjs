@@ -18,8 +18,8 @@ const validDate=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&!Number.i
 const validWindows=x=>Array.isArray(x)&&x.length>=1&&x.length<=42&&x.every(w=>exact(w,['day','startMinute','endMinute'])&&whole(w.day,0,6)&&whole(w.startMinute,0,1439)&&whole(w.endMinute,w.startMinute+1,1440));
 const validSchedule=x=>exact(x,['mode','startDate','endDate','endAction'])&&x.endAction==='stop_ad'&&(x.mode==='weekly'?x.startDate===null&&x.endDate===null:x.mode==='dated'&&validDate(x.startDate)&&validDate(x.endDate)&&x.startDate<=x.endDate);
 const validProfile=p=>object(p)&&uuid(p.id)&&whole(p.revision,1)&&p.selected===true&&p.device==='pc'&&p.searchSurface==='shopping'&&typeof p.representativeKeyword==='string'&&p.representativeKeyword===p.representativeKeyword.trim().normalize('NFC')&&p.representativeKeyword.length>0&&p.representativeKeyword.length<=100&&!/[\u0000-\u001f\u007f]/.test(p.representativeKeyword)&&object(p.settings)&&Array.isArray(p.settings.windows)&&validWindows(p.settings.windows.map(w=>pick(w,['day','startMinute','endMinute'])))&&validSchedule(p.schedule);
-const advertisingSchedulePhases=Object.freeze(['initializing','bootstrap_stopped','running','stop_sending','stopped','off_sending','off_confirmed','on_sending','on_confirmed','resume_sending','disarmed','hold']);
-const advertisingScheduleReasons=Object.freeze(['manual_disarmed','superseded','session_changed','profile_changed','control_changed','group_changed','profile_unavailable','control_unavailable','group_unavailable','in_flight_timeout','write_result_unknown','journal_unavailable','clock_unavailable','resume_unconfirmed','boundary_changed','invalid_record','expired_schedule','unavailable']);
+const advertisingSchedulePhases=Object.freeze(['initializing','bootstrap_stopped','running','stop_sending','stopped','off_sending','off_confirmed','campaign_on_sending','on_sending','on_confirmed','resume_sending','disarmed','hold']);
+const advertisingScheduleReasons=Object.freeze(['manual_disarmed','superseded','session_changed','profile_changed','control_changed','group_changed','profile_unavailable','control_unavailable','group_unavailable','campaign_unavailable','campaign_busy','campaign_on_unconfirmed','in_flight_timeout','write_result_unknown','journal_unavailable','clock_unavailable','resume_unconfirmed','boundary_changed','invalid_record','expired_schedule','unavailable']);
 const recordKeys=['schemaVersion','armId','actorId','sessionId','scope','profileId','profileRevision','profileFingerprint','ruleId','ruleVersion','controlVersion','settingsFingerprint','windows','schedule','phase','reason','armedAtMs','updatedAtMs','lastBoundaryAtMs','pendingOperationId'];
 function validAdvertisingScheduleRecord(r){
  return exact(r,recordKeys)&&r.schemaVersion===1&&[r.armId,r.actorId,r.sessionId,r.profileId,r.ruleId].every(uuid)&&validScope(r.scope)&&whole(r.profileRevision,1)&&whole(r.ruleVersion)&&whole(r.controlVersion)&&hash(r.profileFingerprint)&&hash(r.settingsFingerprint)&&validWindows(r.windows)&&validSchedule(r.schedule)&&advertisingSchedulePhases.includes(r.phase)&&(r.reason===null||advertisingScheduleReasons.includes(r.reason))&&time(r.armedAtMs)&&time(r.updatedAtMs)&&r.updatedAtMs>=r.armedAtMs&&(r.lastBoundaryAtMs===null||time(r.lastBoundaryAtMs)&&r.lastBoundaryAtMs<=r.updatedAtMs)&&(r.pendingOperationId===null||uuid(r.pendingOperationId))&&(!r.phase.endsWith('_sending')||uuid(r.pendingOperationId));
@@ -34,11 +34,11 @@ function schedulePosition(r,at){
 /** Main-only authenticated orchestration. This host owns no transport, API keys,
  * ad collector or raw file access. Durable journal writes precede every mutation.
  * All sending states recovered after a crash are held, never replayed. */
-function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,resumeProfile,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
+function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
  const disabled={enabled:false,busy:false,state:'disabled',records:[]};
  if(enabled!==true)return Object.freeze({start:()=>false,stop(){},runNow:async()=>disabled,status:()=>disabled,armAfterVerifiedUserStart:async()=>({ok:false,reason:'disabled'}),disarm:async()=>({ok:false,reason:'disabled'})});
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
- if(![getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,resumeProfile,journal?.load,journal?.save,now,setTimer,clearTimer].every(x=>typeof x==='function')||ensureTargetFresh!==undefined&&typeof ensureTargetFresh!=='function')throw TypeError('invalid_configuration');
+ if(![getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,journal?.load,journal?.save,now,setTimer,clearTimer].every(x=>typeof x==='function')||ensureTargetFresh!==undefined&&typeof ensureTargetFresh!=='function')throw TypeError('invalid_configuration');
  const records=new Map(),loaded=new Set(),cancelled=new Set();let active=false,busy=false,epoch=0,credentialEpoch=0,refreshing=null,owner=null,timer=null,unsubscribe=null,lastTime=-1,queue=Promise.resolve(),hostState='stopped';
  const clock=()=>{const t=now();if(!time(t)||t<lastTime)throw Error('clock_unavailable');lastTime=t;return t;};
  const sessionOK=s=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&time(s.expiresAtMs)&&s.expiresAtMs>clock();
@@ -60,13 +60,27 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
  async function checkedControl(r,ticket,running,allowInFlight=false){const s=await read(r,ticket,()=>readControl(pick(r.scope,['connectionId','productId'])));if(!sameControl(r,s,running,allowInFlight))throw Error(validExecutionControlState(s,clock())?'control_changed':'control_unavailable');return s;}
  const groupObserved=(r,g)=>g?.status==='ready'&&g.actorId===r.actorId&&g.sessionId===r.sessionId&&scopeKeys.every(k=>g[k]===r.scope[k])&&typeof g.groupEnabled==='boolean'&&g.writeEnabled===true&&typeof g.automationRunning==='boolean'&&typeof g.inFlight==='boolean';
  const groupValid=(r,g)=>groupObserved(r,g)&&!g.automationRunning&&!g.inFlight;
+ const campaignObserved=(r,c)=>c?.status==='ready'&&c.actorId===r.actorId&&c.sessionId===r.sessionId&&c.connectionId===r.scope.connectionId&&c.campaignId===r.scope.campaignId&&typeof c.campaignEnabled==='boolean'&&typeof c.automationRunning==='boolean'&&typeof c.inFlight==='boolean';
+ async function ensureCampaign(r,ticket,transaction){
+  await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
+  const c=await read(r,ticket,()=>readCampaign(pick(r.scope,['connectionId','campaignId'])));if(!campaignObserved(r,c))throw Error('campaign_unavailable');
+  if(c.campaignEnabled)return r;
+  if(c.automationRunning||c.inFlight)throw Error('campaign_busy');if(c.writeEnabled!==true)throw Error('campaign_unavailable');
+  const previous=r.phase;transaction.before=r;r=await phase(r,'campaign_on_sending',null,{pendingOperationId:randomUUID()});
+  await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
+  if(!await current(r,ticket)||!schedulePosition(r,clock()).inside)throw Error('boundary_changed');
+  transaction.writeIssued=true;const credentials=credentialEpoch,value=await updateCampaign({...pick(r.scope,['connectionId','campaignId']),enabled:true,operationId:r.pendingOperationId});
+  if(credentials!==credentialEpoch||!await current(r,ticket)||!campaignObserved(r,value)||value.applied!==true||!value.campaignEnabled)throw Error('campaign_on_unconfirmed');
+  r=await phase(r,previous,null,{pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;return r;
+ }
  async function switchGroup(r,ticket,enabled,transaction){
+  if(enabled)r=await ensureCampaign(r,ticket,transaction);
   await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
   const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupValid(r,g))throw Error('group_unavailable');
   // A fresh provider fingerprint must not absorb an external control change.
   await checkedControl(r,ticket,false);await checkedProfile(r,ticket);
   if(schedulePosition(r,clock()).inside!==enabled)throw Error('boundary_changed');
-  if(g.groupEnabled===enabled){if(enabled)throw Error('group_changed');return phase(r,'off_confirmed',null,{pendingOperationId:null});}
+  if(g.groupEnabled===enabled)return phase(r,enabled?'on_confirmed':'off_confirmed',null,{pendingOperationId:null});
   transaction.before=r;r=await phase(r,enabled?'on_sending':'off_sending',null,{pendingOperationId:randomUUID()});
   await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
   if(!await current(r,ticket)||schedulePosition(r,clock()).inside!==enabled)throw Error('write_result_unknown');
@@ -84,8 +98,9 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
     await checkedProfile(r,ticket);await checkedControl(r,ticket,true,true);
     const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,g)||!g.automationRunning)throw Error('group_unavailable');
     await checkedControl(r,ticket,true,true);await checkedProfile(r,ticket);
-    if(g.groupEnabled&&schedulePosition(r,clock()).inside){await phase(r,'running');return;}
-    bootstrap=!g.groupEnabled;
+    const c=await read(r,ticket,()=>readCampaign(pick(r.scope,['connectionId','campaignId'])));if(!campaignObserved(r,c))throw Error('campaign_unavailable');
+    if(c.campaignEnabled&&g.groupEnabled&&schedulePosition(r,clock()).inside){await phase(r,'running');return;}
+    bootstrap=!g.groupEnabled||!c.campaignEnabled;
    }
    if(r.phase==='running'||r.phase==='initializing'){
     // Stopping this already-owned rule must not depend on catalog/profile TTL.
@@ -115,6 +130,7 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
    }
    if(r.phase==='on_confirmed'){
     if(!schedulePosition(r,clock()).inside)return await switchGroup(r,ticket,false,transaction);
+    r=await ensureCampaign(r,ticket,transaction);
     await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
     const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupValid(r,g)||!g.groupEnabled)throw Error('group_changed');
     await checkedControl(r,ticket,false);await checkedProfile(r,ticket);
@@ -139,4 +155,4 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
  function stop(){active=false;epoch++;clear();try{unsubscribe?.();}catch{}unsubscribe=null;hostState='stopped';}
  return Object.freeze({start,stop,runNow,status:snapshot,armAfterVerifiedUserStart,disarm});
 }
-module.exports={createAdvertisingScheduleHost,validAdvertisingScheduleRecord,advertisingScheduleProfileFingerprint,advertisingSchedulePhases,advertisingScheduleReasons};
+module.exports={createAdvertisingScheduleHost,validAdvertisingScheduleRecord,advertisingScheduleProfileFingerprint,advertisingSchedulePhases,advertisingScheduleReasons,schedulePosition,validAdvertisingScheduleProfile:validProfile};
