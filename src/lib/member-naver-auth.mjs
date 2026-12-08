@@ -27,7 +27,7 @@ export function createNaverAuth({auth, redirectTo, trustedOrigin, allowSignIn, a
   if (target.protocol !== 'https:' || target.origin !== origin.origin || target.username || target.password || target.search || target.hash || origin.pathname !== '/' || origin.search || origin.hash) throw new TypeError('invalid_redirect');
   async function start(method, reprompt = false) {
     try {
-      const result = await method({provider:'custom:naver', options:{redirectTo:target.href,scopes:'openid profile',...(reprompt ? {queryParams:{auth_type:'reprompt'}} : {})}});
+      const result = await method({provider:'custom:naver', options:{redirectTo:target.href,scopes:'openid profile',...(reprompt ? {queryParams:{auth_type:'reprompt',prompt:'consent'}} : {})}});
       if (result && !result.error) return {ok:true,code:'redirecting'};
       const code = result?.error?.code;
       return {ok:false,code:code === 'identity_already_exists' || code === 'identity_already_linked' ? 'identity_conflict' : 'unavailable'};

@@ -95,6 +95,6 @@ test('authentication callback uses only HTTPS origin and canonical static base p
 test('naver reconsent requests reprompt without changing the normal sign-in flow',async()=>{
  let received:any;const auth:any={signInWithOAuth:async(options:any)=>{received=options;return {error:null}}};
  const social=createNaverAuth({auth,trustedOrigin:'https://example.test',redirectTo:'https://example.test/login/',allowSignIn:true,allowLink:false});
- assert.equal((await social.reconsent()).ok,true);assert.equal(received.provider,'custom:naver');assert.deepEqual(received.options.queryParams,{auth_type:'reprompt'});assert.equal(received.options.scopes,'openid profile');
+ assert.equal((await social.reconsent()).ok,true);assert.equal(received.provider,'custom:naver');assert.deepEqual(received.options.queryParams,{auth_type:'reprompt',prompt:'consent'});assert.equal(received.options.scopes,'openid profile');
  await social.signIn();assert.equal(received.options.queryParams,undefined);
 });
