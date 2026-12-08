@@ -32,3 +32,18 @@
 - 후보: `dist/releases/operations-monitoring-MQQN4R`
 - 새 명세 SHA-256: `e9fd18755839f88463c2b2a51bf9b469febae8a5aecc2338f7db1b53a1a8f2cf`
 - UI 번들·CSS·Electron archive의 3개 파일만 변경됨을 확인했다.
+
+## 공개 배포
+
+- 구현 커밋: `b892837` (원격 푸시 확인).
+- 릴리스: https://github.com/heetae1120/Kitsnode/releases/tag/autobid-operations-monitoring-20261208
+- ZIP: `KitsnodeAdmin-operations-monitoring-20261208-windows-x64.zip`, 304,792,827 bytes.
+- ZIP SHA-256: `60605e8bc0feeb8c69329526f221612ddc34bc5ddeaca4034701d34efab7416f`. GitHub 자산의 크기·digest와 일치 확인.
+- Windows 미설정 설치본 1,074개 파일 및 비활성 서버·미로그인 데스크톱 실행 검증 통과.
+
+## 설치 확인
+
+- 실행 앱이 없는 상태에서 공식 installer의 차단 사유 없음·설정 변경 없음 확인 후 업데이트를 적용했다. 이전 팝업 설정 릴리스는 rollback 대상으로 유지한다.
+- 구성·인증·인증서 파일 10개의 설치 전후 해시가 모두 일치한다.
+- 새 설치본 자동 실행 명세 `bb2a42602f2bab48ae4d77779512c8b50f5107eb4c8d3dd4e4c02bb00a4644bf` 등록·활성화 확인.
+- 새로 등록한 현재 사용자 자동 실행 작업을 통해 프로그램 실행을 요청했다. 도구의 광고 ON/OFF·입찰 시작·예약 재등록 요청은 수행하지 않았다.
