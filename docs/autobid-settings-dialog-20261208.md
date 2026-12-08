@@ -22,3 +22,18 @@
 - 새 릴리스 SHA-256: `2c7640093718f50ce5ee1168018bb6a2a51e0214afa3ecaa1a2bdd11fe12ec86`
 - 후보: `dist/releases/settings-dialog-l1lsMA`
 - 변경 파일은 UI 번들·CSS와 Electron archive의 3개뿐이다. 기존 캠페인 우선 시작 기능을 그대로 포함한다.
+
+## 공개 배포
+
+- 릴리스: https://github.com/heetae1120/Kitsnode/releases/tag/autobid-settings-dialog-20261208
+- 구현 커밋: `601de98` (원격 푸시 확인).
+- ZIP: `KitsnodeAdmin-settings-dialog-20261208-windows-x64.zip`, 304,789,507 bytes.
+- ZIP SHA-256: `289a3de751008f4717f6a0cae08e3495e8b76c36116cd1d76e0cf7d59447af68`. GitHub 자산 digest·크기와 일치 확인.
+- 미설정 설치본 실행 검증: 파일 1,074개, 비활성 서버와 미로그인 데스크톱 정상 실행 확인. 실제 사용자 광고 상태는 변경하지 않았다.
+
+## 로컬 설치 확인
+
+- 실행 중인 설치 앱이 없는 상태에서 공식 installer preview의 차단 사유 없음과 설정 변경 없음 확인 후 적용했다. 이전 캠페인 우선 시작 릴리스는 rollback 대상으로 유지한다.
+- 기존 구성·인증·인증서 파일 10개 해시가 설치 전후 모두 동일하다.
+- 새 설치본 자동 실행 명세 `6d0e382f12ca3289bfa79f4e1db543cd3d015d6e968797599665e789ec2a032d` 등록·활성화 확인.
+- 실제 광고 ON/OFF, 입찰 시작, 예약 재등록은 도구가 실행하지 않았다. 로그인 후 운영 시작을 통한 예약 재등록이 필요하다.
