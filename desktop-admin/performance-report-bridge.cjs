@@ -1,5 +1,6 @@
 'use strict';
 const {createHash}=require('node:crypto');
+const {scheduledReportSlots,summarizeScheduledSlots}=require('./scheduled-report.cjs');
 const {renderPortfolioSection}=require('./portfolio-report.cjs');
 const {validGenerateInput,validatePerformanceReport,renderPerformanceReportHtml}=require('./performance-report-schema.cjs');
 const exact=(value,keys)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
@@ -19,7 +20,7 @@ async function boundedJson(response,limit,signal){
  * validated target/period and explicitly requests a native save by report ID.
  * Each write authorization revalidates the current server-owned target scope;
  * it never refetches performance statistics or treats the hash as authority. */
-function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,exportReport,readPortfolio,
+function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,exportReport,readPortfolio,readScheduleRecords,
  serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,verifyTimeoutMs=45000}={}){
  if(enabled!==true)return()=>{};
  if(typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||![getSession,subscribeSession,transport,exportReport,now].every(value=>typeof value==='function'))throw Error('invalid_configuration');
@@ -60,7 +61,7 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
   return {actorId:current.actorId,sessionId:current.sessionId,token:current.token,expiresAtMs:current.expiresAtMs};
  }
  const generate=async(event,...args)=>{
-  if(!senderOK(event)||args.length!==1)return unavailable();let input;try{input=structuredClone(args[0]);}catch{return unavailable();}if(!validGenerateInput(input))return unavailable();
+  if(!senderOK(event)||args.length!==1)return unavailable();let input;try{input=structuredClone(args[0]);}catch{return unavailable();}const scheduled=input?.timeScope==='scheduled';if(scheduled){const {timeScope,...period}=input;input=period;}if(!validGenerateInput(input))return unavailable();
   proof=null;serial++;abortRequests();const ticket=epoch,generation=serial;
   try{
    const current=await getSession();if(!validSession(current,currentTime())||!senderOK(event)){invalidate();return unavailable();}
@@ -71,8 +72,10 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
    if(!exact(data,['ok','status','report','html'])||data.ok!==true||!['partial','observed','no_data'].includes(data.status)||typeof data.html!=='string'||Buffer.byteLength(data.html)>196608||!validatePerformanceReport(data.report,input,data.status))return unavailable();
    const time=currentTime();if(time===null||data.report.generatedAtMs>time+60000||data.report.generatedAtMs<time-120000)return unavailable();
    const html=renderPerformanceReportHtml(data.report);if(data.html!==html)return unavailable();
-   proof={epoch:ticket,serial:generation,refreshVersion,actorId:session.actorId,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs,tokenDigest:tokenDigest(session.token),reportId:data.report.id,connectionId:input.connectionId,productId:input.productId,bindingFingerprint:data.report.scope.bindingFingerprint,html};
-   return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,productId:input.productId,reportId:data.report.id,reportStatus:data.status,report:structuredClone(data.report)};
+   let scheduledSlots;
+   if(scheduled){if(typeof readScheduleRecords!=='function')return {status:'unavailable',reason:'schedule_unavailable'};scheduledSlots=scheduledReportSlots({records:await readScheduleRecords(),actorId:session.actorId,connectionId:input.connectionId,productId:input.productId,report:data.report});if(!scheduledSlots.length)return {status:'unavailable',reason:'schedule_not_found'};if(!senderOK(event)||ticket!==epoch||generation!==serial||!sameSession(await getSession(),session))return unavailable();}
+   proof={epoch:ticket,serial:generation,refreshVersion,actorId:session.actorId,sessionId:session.sessionId,expiresAtMs:session.expiresAtMs,tokenDigest:tokenDigest(session.token),reportId:data.report.id,connectionId:input.connectionId,productId:input.productId,bindingFingerprint:data.report.scope.bindingFingerprint,html:scheduled?renderPerformanceReportHtml(data.report,{scheduledSlots}):html,scheduled};
+   return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,productId:input.productId,reportId:data.report.id,reportStatus:data.status,report:structuredClone(data.report),...(scheduled?{scheduledSlots,total:summarizeScheduledSlots(scheduledSlots)}:{})};
   }catch(error){return ['signed_out','access_denied','rate_limited','timeout','cancelled'].includes(error?.reportReason)?{status:'unavailable',reason:error.reportReason}:unavailable();}
  };
  const save=async(event,...args)=>{
@@ -94,7 +97,7 @@ function installPerformanceReportBridge({enabled=false,ipcMain,webContents,getSe
     }catch(error){authorized=false;failure=exportFailure(error?.reportStage??'verify',['verification_timeout','session_changed','session_refreshing','session_unavailable','report_receipt_unavailable'].includes(error?.reportReason)?error.reportReason:'verification_unavailable');return false;}finally{authorizing=false;}
    };
    let html=item.html;
-   if(typeof readPortfolio==='function'){
+   if(!item.scheduled&&typeof readPortfolio==='function'){
     const snapshot=await readPortfolio(event,{connectionId:item.connectionId});await sessionFor(event,item);
     const bound=snapshot?.status==='ready'&&snapshot.actorId===item.actorId&&snapshot.sessionId===item.sessionId&&snapshot.connectionId===item.connectionId;
     html=html.replace('</body>',renderPortfolioSection(bound?snapshot:null)+'</body>');

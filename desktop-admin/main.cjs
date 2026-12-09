@@ -1,6 +1,8 @@
 'use strict';
 const electron = require('electron');
-if(process.env.KITS_ADMIN_SESSION_RECOVERY!==undefined){
+if(process.argv.includes('--show-existing')){
+ require('./existing-window-request.cjs').requestExistingWindow(electron.app);
+}else if(process.env.KITS_ADMIN_SESSION_RECOVERY!==undefined){
  void require('./session-recovery-entry.cjs').runSessionRecovery({app:electron.app});
 }else{
 const { install } = require('./runtime.cjs');

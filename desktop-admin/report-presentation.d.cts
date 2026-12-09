@@ -6,4 +6,4 @@ export type MetricInsight={key:string;label:string;unit:string;min:number|null;m
 export function buildMetricInsights(daily:DailyReportPresentationInput):MetricInsight[];
 export function renderMetricInsights(daily:DailyReportPresentationInput):string;
 export type HourlyReportSlot={date:string;hour:number;observed:boolean;cost:number|null;purchaseRevenue:number|null;roas?:number|null};
-export function renderHourlyDay(slots:HourlyReportSlot[],date:string):string;
+export function renderHourlyDay(slots:HourlyReportSlot[],date:string,options?:{selectedOnly?:boolean}):string;

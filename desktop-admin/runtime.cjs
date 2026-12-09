@@ -1,3 +1,6 @@
+const {installBackgroundLifecycle}=require('./background-lifecycle.cjs');
+const {createRuiControlHost,describeControlRequest}=require('./rui-control-host.cjs');
+const {createRuiPerformanceHost}=require('./rui-performance-host.cjs');
 const {createSupervisionCloud}=require('./supervision-cloud.cjs');
 const {createExposureObservationLedger}=require('./exposure-observation-ledger.cjs');
 const {installExposureObservationBridge}=require('./exposure-observation-bridge.cjs');
@@ -62,8 +65,8 @@ function createHandler(read = readFile) {
     } catch { return new Response(null, {status: 500}); }
   };
 }
-function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}, {isolatedBridge, isolatedSession} = {}) {
-  const advertisingScheduleRuntimes=new Set();
+function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell, Tray, Menu, nativeImage}, {isolatedBridge, isolatedSession} = {}) {
+  const advertisingScheduleRuntimes=new Set(),ruiReportHosts=new Set(),ruiControlHosts=new Set();let backgroundController;
   const collectionHosts=new Set(),operationsHosts=new Set(),rankCollectors=new Set(),rankPublishers=new Set(),rankCollectionHosts=new Set(),exposureLedgers=new Set(),telemetryWrites=new Set();
   if(isolatedBridge && isolatedSession) throw Error('invalid_configuration');
   // The session preload always sends credential input on login. Never enable
@@ -77,16 +80,20 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}
   app.enableSandbox();
   function makeWindow() {
     const win = new BrowserWindow({width:1180, height:800, minWidth:800, minHeight:600, show:false,
-      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
+      webPreferences:{nodeIntegration:false, contextIsolation:true, sandbox:true, webSecurity:true, webviewTag:false, ...(isolatedSession?.backgroundControlEnabled===true?{backgroundThrottling:false}:{}), ...(isolatedSession ? {preload:path.join(__dirname,'session-preload.cjs')} : isolatedBridge ? {preload:path.join(__dirname,'advertiser-preload.cjs')} : {})}});
     if (isolatedSession) {
       const disposeSession=installSessionIpc({enabled:true,ipcMain,webContents:win.webContents,lifecycle,...(broker?{loginWithCredentials:input=>broker.run(input,lifecycle.login)}:{})});
-      const bridgeOptions={enabled:true,ipcMain,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport,serverOrigin:isolatedSession.serverOrigin,requestOrigin:isolatedSession.requestOrigin};
+      const controlHandlers=new Map();
+      const controlIpc={handle:(name,fn)=>{ipcMain.handle(name,fn);controlHandlers.set(name,fn);},removeHandler:name=>{controlHandlers.delete(name);ipcMain.removeHandler(name);}};
+      const bridgeOptions={enabled:true,ipcMain:controlIpc,webContents:win.webContents,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,transport:isolatedSession.transport,serverOrigin:isolatedSession.serverOrigin,requestOrigin:isolatedSession.requestOrigin};
+      const ruiConfig=isolatedSession.trustedAdminActorId&&typeof app.getPath==='function'?path.join(app.getPath('userData'),'rui-report-bridge.json'):null;
+      if(ruiConfig&&require('node:fs').existsSync(ruiConfig)){const host=createRuiPerformanceHost({...bridgeOptions,ownerWindow:win,configPath:ruiConfig});ruiReportHosts.add(host);host.start();win.once('closed',()=>{host.stop();ruiReportHosts.delete(host)});}
       bridgeOptions.ensureTargetFresh=createExactTargetFreshener({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
       const disposeKeywordPerformance=installKeywordPerformanceBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
 
       let advertisingScheduleRuntime,disposeAdvertisingScheduleStatus;
       const exportReport=isolatedSession.exportReport??createNativePerformanceReportExport({enabled:typeof dialog?.showSaveDialog==='function',dialog,ownerWindow:win});
-      let supervisionCloud;let disposeBridge,disposeAccounts,disposeProducts,disposeReports,disposeBudgets,disposeControls,disposePreparation,disposeExecutionHost,disposeConnections,disposePortfolio,disposeExportPortfolio,disposeExportProfiles,disposeProfiles,disposePortfolioProfiles,disposeProfileOperationStop,disposeCampaignBudget,disposeProfileExecution,disposeGroupAdvertising,disposeCampaignAdvertising,disposeCrossExclusions,disposeSupervision,operationsSupervisor,disposeSupervisorPortfolio,disposeSupervisorProfiles,rankCollector,rankPublisher,rankCollectionHost,disposeSourceProfiles,disposeRank,collectionHost,exposureLedger,disposeExposure,disposeExposureControls;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);disposeReports=installPerformanceReportBridge({...bridgeOptions,exportReport,readPortfolio:(event,input)=>disposeExportPortfolio?.read(event,input),...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeBudgets=installDailyBudgetBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeControls=installExecutionControlBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{}),onState:value=>{if(value.action==='stop'&&advertisingScheduleRuntime){const job=advertisingScheduleRuntime.disarm({actorId:value.session.actorId,connectionId:value.input.connectionId,productId:value.input.productId});telemetryWrites.add(job);void job.then(()=>telemetryWrites.delete(job),()=>telemetryWrites.delete(job));}if(value.state.running||!exposureLedger)return;const records=exposureLedger.snapshotForCompany({actorId:value.session.actorId,connectionId:value.input.connectionId});for(const r of records.filter(r=>r.productId===value.input.productId&&r.ruleId===value.state.ruleId&&r.episodeState==='active')){const scope=Object.fromEntries(['connectionId','campaignId','groupId','productId'].map(k=>[k,r[k]]));const result=exposureLedger.stop({session:value.session,scope,execution:value.state});if(result.ok&&operationsSupervisor?.persistExposure){const job=operationsSupervisor.persistExposure({connectionId:scope.connectionId,episodeId:result.episodeId});telemetryWrites.add(job);void job.then(()=>telemetryWrites.delete(job),()=>telemetryWrites.delete(job));}}}});disposePreparation=installRulePreparationBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeExecutionHost=installExecutionHostBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
+      let supervisionCloud;let disposeBridge,disposeAccounts,disposeProducts,disposeReports,disposeBudgets,disposeControls,disposePreparation,disposeExecutionHost,disposeConnections,disposePortfolio,disposeExportPortfolio,disposeExportProfiles,disposeProfiles,disposePortfolioProfiles,disposeProfileOperationStop,disposeCampaignBudget,disposeProfileExecution,disposeGroupAdvertising,disposeCampaignAdvertising,disposeCrossExclusions,disposeSupervision,operationsSupervisor,disposeSupervisorPortfolio,disposeSupervisorProfiles,rankCollector,rankPublisher,rankCollectionHost,disposeSourceProfiles,disposeRank,collectionHost,exposureLedger,disposeExposure,disposeExposureControls;try{disposeBridge=installAdvertiserBridge(bridgeOptions);disposeAccounts=installAdminDataBridge(bridgeOptions);disposeProducts=installProductDataBridge(bridgeOptions);disposeReports=installPerformanceReportBridge({...bridgeOptions,exportReport,readScheduleRecords:()=>advertisingScheduleRuntime?.host.status().records,readPortfolio:(event,input)=>disposeExportPortfolio?.read(event,input),...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeBudgets=installDailyBudgetBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeControls=installExecutionControlBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{}),onState:value=>{if(value.action==='stop'&&advertisingScheduleRuntime){const job=advertisingScheduleRuntime.disarm({actorId:value.session.actorId,connectionId:value.input.connectionId,productId:value.input.productId});telemetryWrites.add(job);void job.then(()=>telemetryWrites.delete(job),()=>telemetryWrites.delete(job));}if(value.state.running||!exposureLedger)return;const records=exposureLedger.snapshotForCompany({actorId:value.session.actorId,connectionId:value.input.connectionId});for(const r of records.filter(r=>r.productId===value.input.productId&&r.ruleId===value.state.ruleId&&r.episodeState==='active')){const scope=Object.fromEntries(['connectionId','campaignId','groupId','productId'].map(k=>[k,r[k]]));const result=exposureLedger.stop({session:value.session,scope,execution:value.state});if(result.ok&&operationsSupervisor?.persistExposure){const job=operationsSupervisor.persistExposure({connectionId:scope.connectionId,episodeId:result.episodeId});telemetryWrites.add(job);void job.then(()=>telemetryWrites.delete(job),()=>telemetryWrites.delete(job));}}}});disposePreparation=installRulePreparationBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});disposeExecutionHost=installExecutionHostBridge({...bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{})});
         exposureLedger=createExposureObservationLedger({enabled:true,ownsSnapshot:capture=>rankCollector?.ownsSnapshot(capture)===true,getSession:lifecycle.getSession,subscribeSession:lifecycle.subscribe,...(isolatedSession.now?{now:isolatedSession.now}:{})});exposureLedgers.add(exposureLedger);
         const persistTelemetry=(connectionId,result)=>{if(!result?.ok||!result.episodeId||typeof operationsSupervisor?.persistExposure!=='function')return;const job=operationsSupervisor.persistExposure({connectionId,episodeId:result.episodeId});telemetryWrites.add(job);void job.then(()=>telemetryWrites.delete(job),()=>telemetryWrites.delete(job));};
         disposeExposure=installExposureObservationBridge({...bridgeOptions,ledger:exposureLedger,loadHistory:input=>operationsSupervisor?.readExposureHistory(input)??[],...(isolatedSession.now?{now:isolatedSession.now}:{})});
@@ -101,6 +108,18 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}
         disposeProfileOperationStop=installProfileOperationStopRuntime({bridgeOptions,...(isolatedSession.now?{now:isolatedSession.now}:{}),disarm:input=>advertisingScheduleRuntime?.disarm(input)??Promise.resolve({ok:false}),onStopped:value=>{const records=exposureLedger.snapshotForCompany({actorId:value.session.actorId,connectionId:value.input.connectionId});for(const r of records.filter(r=>r.productId===value.input.productId&&r.ruleId===value.state.ruleId&&r.episodeState==='active'))persistTelemetry(r.connectionId,exposureLedger.stop({session:value.session,scope:Object.fromEntries(['connectionId','campaignId','groupId','productId'].map(k=>[k,r[k]])),execution:value.state}));},onApplied:value=>exposureLedger.recordAdvertising({session:value.session,scope:Object.fromEntries(['connectionId','campaignId','groupId','productId'].map(k=>[k,value.input[k]])),response:value.response})});
         disposeAdvertisingScheduleStatus=installAdvertisingScheduleStatusBridge({...bridgeOptions,readStatus:()=>advertisingScheduleRuntime?.host.status()??{records:[]},...(isolatedSession.now?{now:isolatedSession.now}:{})});
         if(advertisingScheduleRuntime)advertisingScheduleRuntimes.add(advertisingScheduleRuntime);
+        const ruiControlConfig=isolatedSession.backgroundControlEnabled===true&&typeof app.getPath==='function'?path.join(app.getPath('userData'),'rui-control-bridge.json'):null;
+        if(ruiControlConfig&&require('node:fs').existsSync(ruiControlConfig)){
+          const call=(channel,input)=>controlHandlers.get(channel)({sender:win.webContents,senderFrame:win.webContents.mainFrame},input);
+          const bound=async(result,target)=>{const owner=await lifecycle.getSession();if(result?.status!=='ready'||result.actorId!==owner?.actorId||result.sessionId!==owner?.sessionId||result.connectionId!==target.connectionId)throw Error('control_unavailable');return result;};
+          const host=createRuiControlHost({configPath:ruiControlConfig,getSession:lifecycle.getSession,
+            readTarget:async target=>{const {expectedProfileRevision,...scope}=target;const result=await bound(await disposeProfiles.request({sender:win.webContents,senderFrame:win.webContents.mainFrame},{action:'read',...scope}),target);const catalog=await bound(await call('admin-catalog:read',{action:'products',connectionId:target.connectionId,campaignId:target.campaignId,groupId:target.groupId}),target);const product=catalog.items?.find(item=>item.id===target.productId);if(!product)throw Error('target_unavailable');return {...result.item,productName:product.name??target.productId,...Object.fromEntries(['campaignId','groupId','productId'].map(k=>{if(result[k]!==target[k])throw Error('target_changed');return [k,result[k]];}))};},
+            readState:async target=>{const scope=Object.fromEntries(['connectionId','campaignId','groupId','productId'].map(k=>[k,target[k]]));const control=await bound(await call('execution-control:status',{connectionId:target.connectionId,productId:target.productId}),target);const group=await bound(await call('group-advertising:request',{action:'read',...scope}),target);return {automationRunning:control.state.running,inFlight:control.state.inFlight,groupEnabled:group.groupEnabled,observedAtMs:group.fetchedAtMs};},
+            execute:async({action,target,operationId})=>call('profile-execution:'+action,{...target,operationId,...(action==='start'?{manageAdvertising:true}:{})}),
+            confirm:async({action,target,profile})=>{if(typeof dialog?.showMessageBox!=='function')return false;backgroundController?.show();win.show();const value=await dialog.showMessageBox(win,{type:'warning',title:'루이 광고 제어 요청',message:(action==='start'?'저장된 일정으로 광고 운영을 시작할까요?':'광고와 후속 예약을 중지할까요?'),detail:describeControlRequest({action,target,profile}),buttons:['취소','확인 후 실행'],defaultId:0,cancelId:0,noLink:true});return value.response===1;}
+          });ruiControlHosts.add(host);host.start();win.once('closed',()=>{host.stop();ruiControlHosts.delete(host);});
+        }
+
         const rankCollectorId=isolatedSession.rankCollectorSource??'desktop-isolated-pc-v1';
         if(!['desktop-isolated-pc-v1','chrome-existing-pc-v1'].includes(rankCollectorId))throw Error('invalid_configuration');
         rankCollector=rankCollectorId==='chrome-existing-pc-v1'?createChromeRankCollector({enabled:isolatedSession.shoppingRankCollectorEnabled===true,endpointFile:isolatedSession.chromeRankEndpointFile,...(isolatedSession.now?{now:isolatedSession.now}:{})}):createShoppingRankCollector({enabled:isolatedSession.shoppingRankCollectorEnabled===true,BrowserWindow,session,...(isolatedSession.now?{now:isolatedSession.now}:{})});rankCollectors.add(rankCollector);
@@ -114,6 +133,10 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}
     if (isolatedBridge) {
       const dispose=installAdvertiserBridge({enabled:true,ipcMain,webContents:win.webContents,getSession:isolatedBridge.getSession,subscribeSession:isolatedBridge.subscribeSession,transport:isolatedBridge.transport});
       win.once('closed',dispose);
+    }
+    if(isolatedSession?.backgroundControlEnabled===true){
+      backgroundController=installBackgroundLifecycle({app,win,Tray,Menu,nativeImage,dialog});
+      win.once('closed',()=>{backgroundController?.dispose();backgroundController=null;});
     }
     win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
     win.webContents.on('will-navigate', event => event.preventDefault());
@@ -133,7 +156,7 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}
     });
     renewalHost?.start();
     makeWindow();
-    app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) makeWindow(); });
+    app.on('activate', () => { if (backgroundController)backgroundController.show();else if (BrowserWindow.getAllWindows().length === 0) makeWindow(); });
   }).catch(() => app.quit());
   // A normal quit must wait for pending auth/remote revoke. Forced process
   // termination or Windows shutdown may still bypass this handler entirely.
@@ -142,6 +165,9 @@ function install({app, BrowserWindow, protocol, session, ipcMain, dialog, shell}
   if(!Number.isSafeInteger(timeoutMs)||timeoutMs<10||timeoutMs>30000)throw Error('invalid_configuration');
   const deadline=async(promise)=>new Promise(resolve=>{const timer=setTimeout(()=>resolve(null),timeoutMs);Promise.resolve(promise).then(value=>{clearTimeout(timer);resolve(value)},()=>{clearTimeout(timer);resolve(null)})});
   app.on('before-quit',event=>{
+    if(backgroundController?.interceptQuit(event))return;
+    for(const host of ruiControlHosts)host.stop();ruiControlHosts.clear();
+    for(const host of ruiReportHosts)host.stop();ruiReportHosts.clear();
     for(const runtime of advertisingScheduleRuntimes)runtime.dispose();advertisingScheduleRuntimes.clear();
     renewalHost?.stop();
     for(const host of rankCollectionHosts)host.stop();rankCollectionHosts.clear();

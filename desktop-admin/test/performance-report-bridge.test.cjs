@@ -118,3 +118,12 @@ test('combined export includes only a freshly bound account portfolio and escape
  assert.equal((await f.generate()).status,'ready');assert.equal((await f.save()).status,'saved');assert.equal(reads,1);assert.match(f.exports[0].html,/자동입찰 운영 현황/);assert.match(f.exports[0].html,/&lt;script&gt;other&lt;\/script&gt;/);assert.equal(f.exports[0].html.includes('<script>other'),false);f.dispose();
  const g=fixture({readPortfolio:async()=>({...snapshot,connectionId:other})});await g.generate();assert.equal((await g.save()).status,'saved');assert.equal(g.exports[0].html.includes('other&lt;'),false);assert.match(g.exports[0].html,/현황을 확인하지 못했습니다/);g.dispose();
 });
+
+ test('scheduled preview and HTML use the same six slots, freeze at generate and exclude portfolio',async()=>{
+ const {scheduleRecord}=require('./scheduled-report-fixture.cjs');let records=[scheduleRecord()];
+ const f=fixture({readScheduleRecords:()=>records,transport:async url=>url.endsWith('-verify')?Response.json({ok:true,scopeValid:true,bindingFingerprint:'a'.repeat(64)}):response(report({mode:'observed'}),'observed'),readPortfolio:()=>{throw Error('must not append other products');}});
+ const result=await f.generate({...input,timeScope:'scheduled'});assert.equal(result.status,'ready');assert.deepEqual(result.scheduledSlots.map(s=>s.hour),[12,13,14,15,16,17]);assert.equal(result.total.cost,600);records=[];assert.deepEqual(await f.save({reportId:result.reportId}),{status:'saved'});assert.equal((f.exports[0].html.match(/<tr><td>\d{2}시/g)||[]).length,6);assert.match(f.exports[0].html,/600원/);assert.doesNotMatch(f.exports[0].html,/>18시<|>11시</);f.dispose();
+ });
+ test('scheduled request without matching records never falls back to all hours or authorizes save',async()=>{
+ for(const readScheduleRecords of [undefined,()=>[]]){const f=fixture({readScheduleRecords});const result=await f.generate({...input,timeScope:'scheduled'});assert.equal(result.status,'unavailable');assert.ok(['schedule_unavailable','schedule_not_found'].includes(result.reason));assertUnavailable(await f.save());f.dispose();}
+ });
