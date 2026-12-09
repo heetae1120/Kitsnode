@@ -1615,7 +1615,7 @@
 .profit-tool .tool-roas-comparison {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  border: 1px solid #dbe6df;
+  border: 1px solid var(--ui-divider);
   border-radius: 10px;
   overflow: hidden;
   margin-bottom: 18px;
@@ -1625,7 +1625,7 @@
   padding: 18px 20px;
 }
 .profit-tool .tool-roas-comparison .tool-metric:nth-child(2) {
-  border-left: 1px solid #dbe6df;
+  border-left: 1px solid var(--ui-divider);
   background: #edf5ef;
 }
 .profit-tool .tool-roas-comparison .tool-metric > strong {
@@ -1639,7 +1639,7 @@
 }
 .profit-tool .tool-roas-verdict {
   grid-column: 1/-1;
-  border-top: 1px solid #dbe6df;
+  border-top: 1px solid var(--ui-divider);
   padding: 12px 18px;
   font-size: 11px;
   line-height: 1.8;

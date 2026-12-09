@@ -16,9 +16,9 @@
 .ad-profit-axis i[data-loss=true]{background:#a03c2e}.ad-plan meter{width:100%}
 .ad-plan a:not(.mp-primary){display:inline-block;margin-block:1rem;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){.ad-profit-axis i{transition:none}}
-.ds-ad-check .ds-ad-diagnosis,.ds-ad-check .ds-ad-diagnosis-metrics>div{background:#f2f0e7;color:#171717;border-color:#bbb9b1}
-.ds-ad-check .ds-ad-diagnosis :is(dt,p,small){color:#494943}
-.ds-ad-check .ds-ad-diagnosis :is(input,select){color:#171717;background:#fff}
+.ds-ad-check .ds-ad-diagnosis,.ds-ad-check .ds-ad-diagnosis-metrics>div{background:var(--ui-background);color:var(--ui-ink);border-color:#bbb9b1}
+.ds-ad-check .ds-ad-diagnosis :is(dt,p,small){color:var(--ui-secondary)}
+.ds-ad-check .ds-ad-diagnosis :is(input,select){color:var(--ui-ink);background:#fff}
 @media(max-width:650px){
  .ds-ad-check .ds-ad-check-form>div{display:grid;grid-template-columns:minmax(0,1fr)}
  .ds-ad-check .mp-story :is(.mp-secondary,.mp-primary){max-width:100%;white-space:normal;margin-inline:0}

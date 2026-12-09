@@ -11,7 +11,7 @@
   margin-bottom: 18px;
 }
 .profit-bento .pb-heading span {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 10px;
   letter-spacing: 1.5px;
   font-weight: 700;
@@ -19,11 +19,11 @@
 .profit-bento .pb-heading h2 {
   font-size: 23px;
   margin-top: 8px;
-  color: #17243b;
+  color: var(--ui-ink);
 }
 .profit-bento .pb-heading p {
   font-size: 11px;
-  color: #64748b;
+  color: var(--ui-muted);
 }
 .profit-bento .pb-grid {
   display: grid;
@@ -32,14 +32,14 @@
 }
 .profit-bento .pb-card {
   min-width: 0;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ui-divider);
   border-radius: 24px;
   padding: 24px;
   background: #fff;
 }
 .profit-bento .pb-forecast {
   grid-column: span 8;
-  background: radial-gradient(ellipse at top left, #294670, #142543 70%);
+  background: var(--ui-dark-surface);
   color: #fff;
 }
 .profit-bento .pb-card-top {
@@ -47,7 +47,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  color: #c3d0e6;
+  color: var(--ui-on-dark-muted);
   font-size: 12px;
 }
 .profit-bento .pb-forecast > strong {
@@ -58,13 +58,13 @@
   font-variant-numeric: tabular-nums;
 }
 .profit-bento .pb-gain {
-  color: #86efac;
+  color: var(--ui-on-dark);
 }
 .profit-bento .pb-loss {
-  color: #fda4af;
+  color: var(--ui-dark-accent);
 }
 .profit-bento .pb-forecast > p {
-  color: #c3d0e6;
+  color: var(--ui-on-dark-muted);
   font-size: 11px;
 }
 .profit-bento .pb-chart {
@@ -77,26 +77,26 @@
   flex-wrap: wrap;
   gap: 12px;
   font-size: 10px;
-  color: #93b4ff;
+  color: var(--ui-dark-accent);
 }
 .profit-bento .pb-legend > span:nth-child(2) {
-  color: #f3c77a;
+  color: var(--ui-on-dark-muted);
 }
 .profit-bento .pb-legend small {
-  color: #bfcee3;
+  color: var(--ui-on-dark-muted);
   margin-left: auto;
 }
 .profit-bento .pb-costs {
   grid-column: span 4;
-  background: #edf2fc;
+  background: var(--ui-subtle);
 }
 .profit-bento .pb-costs > span {
-  color: #526581;
+  color: var(--ui-secondary);
   font-size: 12px;
 }
 .profit-bento .pb-costs h3 {
   margin: 12px 0 24px;
-  color: #17243b;
+  color: var(--ui-ink);
   font-size: 18px;
   overflow-wrap: anywhere;
 }
@@ -108,16 +108,16 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-  color: #52627a;
+  color: var(--ui-secondary);
 }
 .profit-bento .pb-cost b {
-  color: #17243b;
+  color: var(--ui-ink);
 }
 .profit-bento .pb-track {
   height: 6px;
   border-radius: 8px;
   overflow: hidden;
-  background: #dce5f5;
+  background: var(--ui-divider);
   margin-top: 8px;
 }
 .profit-bento .pb-track > span {
@@ -126,7 +126,7 @@
   border-radius: inherit;
 }
 .profit-bento .pb-costs > p {
-  color: #64748b;
+  color: var(--ui-muted);
   line-height: 1.8;
   font-size: 11px;
 }
@@ -136,27 +136,27 @@
 .profit-bento .pb-kpi > span,
 .profit-bento .pb-kpi small {
   display: block;
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 11px;
 }
 .profit-bento .pb-kpi strong {
   display: block;
   margin: 12px 0 8px;
   font-size: clamp(22px, 2.5vw, 32px);
-  color: #1d4ed8;
+  color: var(--ui-accent);
   font-variant-numeric: tabular-nums;
 }
 .profit-bento .pb-kpi.pb-positive strong {
-  color: #15803d;
+  color: var(--ui-positive);
 }
 .profit-bento .pb-kpi.pb-negative strong {
-  color: #b91c1c;
+  color: var(--ui-negative);
 }
 .profit-bento .pb-click-target {
   padding: 18px 22px;
-  background: #e6eefb;
-  color: #234577;
-  border: 1px solid #d4e2f8;
+  background: var(--ui-subtle);
+  color: var(--ui-secondary);
+  border: 1px solid var(--ui-divider);
   border-radius: 16px;
   font-size: 14px;
   font-weight: 600;
@@ -165,7 +165,7 @@
 }
 .profit-bento .pb-click-target small {
   display: block;
-  color: #526581;
+  color: var(--ui-secondary);
   font-size: 11px;
   font-weight: 400;
 }
@@ -211,9 +211,9 @@
   display: inline-block;
   margin-left: 8px;
   padding: 8px 10px;
-  border: 1px solid #cbdffd;
-  color: #1d4ed8;
-  background: #eff6ff;
+  border: 1px solid var(--ui-divider);
+  color: var(--ui-accent);
+  background: var(--ui-selected);
   border-radius: 8px;
   white-space: nowrap;
 }

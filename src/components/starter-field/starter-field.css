@@ -9,16 +9,16 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow]{iso
 .kn-sf[data-room]:not([data-resting]) .kn-sf-svg{opacity:1}
 @media (prefers-reduced-motion:reduce){.kn-sf-svg{transition:none}}
 /* Fine lines in ink and indigo, kept quiet so the form stays the first thing read. */
-.kn-sf-line{fill:none;stroke:#171717;stroke-opacity:.17;stroke-width:.8;stroke-linecap:butt}
-.kn-sf-line.is-strong{stroke:#181b32;stroke-opacity:.3}
-.kn-sf-plane{fill:#d8d3c8;stroke:none}
-.kn-sf-plane.is-indigo{fill:#181b32;fill-opacity:.07}
-.kn-sf-outline{fill:none;stroke:#181b32;stroke-width:1;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
-.kn-sf-axis{stroke:#181b32;stroke-opacity:.4;stroke-width:.7}
+.kn-sf-line{fill:none;stroke:var(--ui-ink);stroke-opacity:.17;stroke-width:.8;stroke-linecap:butt}
+.kn-sf-line.is-strong{stroke:var(--ui-dark);stroke-opacity:.3}
+.kn-sf-plane{fill:var(--ui-divider);stroke:none}
+.kn-sf-plane.is-indigo{fill:var(--ui-dark);fill-opacity:.07}
+.kn-sf-outline{fill:none;stroke:var(--ui-dark);stroke-width:1;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+.kn-sf-axis{stroke:var(--ui-dark);stroke-opacity:.4;stroke-width:.7}
 /* Paper: the hero's grain, lighter, as fibre more than noise. */
 .kn-sf-paper{position:absolute;inset:0;opacity:.2;mix-blend-mode:multiply;
   background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='p'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .55 0 0 0 0 .52 0 0 0 0 .47 0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23p)'/></svg>")}
 
-/* Input step, readability only: the purchase-capacity figure was a light red (#d84c4c, 3.5:1)
+/* Input step, readability only: the purchase-capacity figure was a light red (var(--ui-negative), 3.5:1)
    on ivory although it is not a warning. It takes the ink of the other figures. */
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] #mp-quantity-capacity b{color:#171717!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] #mp-quantity-capacity b{color:var(--ui-ink)!important}

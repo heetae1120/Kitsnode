@@ -40,7 +40,7 @@ export function AdPolicyDialog({document, onClose}: {document: PolicyDocument | 
       .ad-policy-dialog__document p:first-child { font-size: 18px; font-weight: 700; }
       .ad-policy-dialog__document p:last-child { margin-bottom: 0; }
       .ad-policy-dialog__footer { margin: 0; padding: 14px 24px 18px; border-top: 1px solid #e9e9e9; color: #555; font-size: 13px; }
-      .ad-policy-dialog__footer a { color: #a23c1b; text-decoration: underline; }
+      .ad-policy-dialog__footer a { color: var(--ui-hover); text-decoration: underline; }
       @media (max-width: 520px) { .ad-policy-dialog__header { padding: 16px; } .ad-policy-dialog__header h2 { font-size: 16px; } .ad-policy-dialog__document { padding: 18px 16px; } .ad-policy-dialog__footer { padding: 12px 16px 16px; } }
     `}</style>
     <dialog ref={dialogRef} className="ad-policy-dialog" aria-labelledby="ad-policy-title" onClose={onClose}>

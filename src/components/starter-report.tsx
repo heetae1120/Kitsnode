@@ -1,9 +1,9 @@
 'use client';
-import {useState,type ReactNode} from 'react';
+import {useId,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {day,num,won} from '@/lib/starter-document';
-import {ConsultationForm} from './health-intake';
+import {ConsultationForm} from './consultation-form';
 import './starter-report.css';
 
 export function handoff(record:DiagnosisDocument,resume=false){
@@ -18,13 +18,15 @@ export function Rediagnose({record,label='다시 진단하기'}:{record:Diagnosi
 }
 export function StarterReport({record:r,children,back,market}:{record:DiagnosisDocument;children?:ReactNode;back?:()=>void;market?:(search?:boolean)=>void}){
  const [consult,setConsult]=useState(false);
+ const consultationId=useId();
+ const heading=useRef<HTMLHeadingElement>(null);
  const data=r.starter;
  if(!data)return <section><h2>{r.name}</h2><p>이전 형식의 진단서 · 예상 이익 {won(r.profit)}</p><p>{r.priority} · {r.action}</p>{children}</section>;
  const {chapters,input}=data;
  const summary=[r.name,'판매가 '+won(input.price),'원가 '+won(input.cost),'예산 '+won(input.available),...chapters.map(c=>c.headline),data.market?.term,data.ad&&'광고비 '+won(data.ad.result.spend),chapters[4].note].filter(Boolean).join(' · ').slice(0,500);
- return <section className="sr-doc">
+ return <><section className="sr-doc">
   <b>kitsnode®　 KITSNODE STARTER</b>
-  <h2 tabIndex={-1}>상품 판매 종합 진단서</h2>
+  <h2 ref={heading} tabIndex={-1}>상품 판매 종합 진단서</h2>
   <small>PRODUCT SALES DIAGNOSTIC REPORT</small>
   <h3>{r.name}</h3><p>진단일 {day(r.createdAt)}　 판매 목표 {r.months}개월 · {num(r.quantity)}개</p>
   {chapters.map((chapter,i)=>{
@@ -47,8 +49,8 @@ export function StarterReport({record:r,children,back,market}:{record:DiagnosisD
    {market&&<button className="mp-secondary" onClick={()=>market()}>광고비 시뮬레이션</button>}
   </div>
   <section><h4>숫자로 확인한 가능성. 이제, 더 깊이 살펴볼까요?</h4><p>상품의 경쟁력부터 판매 전략, 브랜딩까지. 혼자 판단하기 어려운 부분은 키츠노드와 함께 고민해 보세요.</p>
-   <div className="sr-actions"><button className="mp-secondary" aria-expanded={consult} onClick={()=>setConsult(!consult)}>내 상품 상담하기 →</button><Link href="/tools/">진단 종료하기</Link></div>
-   {consult&&<ConsultationForm diagnosis={summary}/>}
+   <div className="sr-actions">{consult?<a href={'#'+consultationId}>상담 신청으로 돌아가기</a>:<button type="button" className="mp-secondary" onClick={()=>setConsult(true)}>내 상품 상담하기 →</button>}<Link href="/tools/">진단 종료하기</Link></div>
   </section>
- </section>;
+ </section>
+ {consult&&<ConsultationForm titleId={consultationId} diagnosis={summary} report={{name:r.name,type:'STARTER',metrics:[['판매가',won(input.price)],['상품 원가',won(input.cost)],['예상 이익',won(r.profit)]],checks:[r.priority,r.action].filter(Boolean),view:()=>{heading.current?.focus();heading.current?.scrollIntoView({block:'center'});}}}/>}</>;
 }

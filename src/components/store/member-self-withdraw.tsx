@@ -34,7 +34,7 @@ export function MemberSelfWithdraw({withdraw}: {withdraw:()=>Promise<{ok:boolean
    dialog h2 { margin:0 0 16px; font-size:20px; }
    dialog p { line-height:1.6; color:#ededed; }
    dialog button { margin-top:12px; padding:10px 18px; border:1px solid #777; border-radius:8px; color:#fff; background:#303030; cursor:pointer; }
-   dialog button:last-child { border-color:#f26a36; background:#d84b1b; }
+   dialog button:last-child { border-color:var(--ui-dark-accent); background:var(--ui-negative); }
    dialog button:disabled { opacity:.55; cursor:wait; }
   `}</style>
  </section>;

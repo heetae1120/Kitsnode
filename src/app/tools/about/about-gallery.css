@@ -1,10 +1,10 @@
 /* About page photography and text overlays. */
-.profit-tool .about-gallery-page { background: #f5f1e8; }
+.profit-tool .about-gallery-page { background: var(--ui-background); }
 .profit-tool .about-gallery-page .dw-hero { padding: 16px clamp(12px,4.6vw,76px) clamp(56px,8vw,112px); }
 .dw-landing {
-  --dw-bg: #181b32;
-  --dw-ink: #f4f5fa;
-  --dw-sub: #b9bdd6;
+  --dw-bg: var(--ui-dark);
+  --dw-ink: var(--ui-on-dark);
+  --dw-sub: var(--ui-on-dark-muted);
   isolation: isolate;
   position: relative;
   display: grid;
@@ -50,8 +50,8 @@ html body .profit-tool .about-gallery-page .dw-discipline[aria-pressed=true] { o
 .dw-landing-controls button:focus-visible { outline: 2px solid var(--dw-ink); outline-offset: 4px; }
 .profit-tool .about-gallery-page .dw-copy { max-width: 1240px; margin: clamp(64px,9vw,128px) auto 0; text-align: left; }
 .profit-tool .about-gallery-page .dw-eyebrow { display: none; }
-html body .profit-tool .about-gallery-page .dw-copy h1 { font-size: clamp(40px,6vw,88px); line-height: 1.1; letter-spacing: -.055em; font-weight: 720; margin: 0; color: #171717 !important; }
-html body .profit-tool .about-gallery-page .dw-copy h1 em { font-style: normal; color: #171717 !important; }
+html body .profit-tool .about-gallery-page .dw-copy h1 { font-size: clamp(40px,6vw,88px); line-height: 1.1; letter-spacing: -.055em; font-weight: 720; margin: 0; color: var(--ui-ink) !important; }
+html body .profit-tool .about-gallery-page .dw-copy h1 em { font-style: normal; color: var(--ui-ink) !important; }
 .profit-tool .about-gallery-page .kp-section { padding-top: clamp(64px,8vw,112px); padding-bottom: clamp(64px,8vw,112px); }
 .profit-tool .about-gallery-page .kp-contrast { gap: 16px; }
 .profit-tool .about-gallery-page .kp-contrast > div { border-radius: 22px; }

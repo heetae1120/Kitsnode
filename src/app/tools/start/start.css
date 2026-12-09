@@ -1,7 +1,7 @@
 .business-intake .intake-hero > span,
 .business-intake .intake-section-heading > div > span,
 .business-intake .intake-report-heading > div > span {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.6px;
@@ -11,28 +11,28 @@
 }
 .business-intake .intake-hero h1 em {
   font-style: normal;
-  color: #086952;
+  color: var(--ui-accent);
 }
 .business-intake .intake-hero p {
-  color: #64748b;
+  color: var(--ui-muted);
   line-height: 1.8;
 }
 .business-intake .intake-panel {
   min-width: 0;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ui-divider);
   background: #fff;
   padding: 28px;
   border-radius: 22px;
 }
 .business-intake h2 {
   font-size: 20px;
-  color: #17243b;
+  color: var(--ui-ink);
 }
 .business-intake .intake-question {
   display: flex;
   gap: 18px;
   padding: 24px 0;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ui-divider);
 }
 .business-intake .intake-question:first-child {
   padding-top: 0;
@@ -43,8 +43,8 @@
   flex: 0 0 34px;
   height: 34px;
   border-radius: 10px;
-  color: #086952;
-  background: #f5fbf8;
+  color: var(--ui-accent);
+  background: var(--ui-subtle);
   font-size: 12px;
 }
 .business-intake .intake-choices {
@@ -56,16 +56,16 @@
 .business-intake button {
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--ui-divider);
   border-radius: 10px;
   background: #fff;
-  color: #475569;
+  color: var(--ui-secondary);
   font: inherit;
   font-size: 13px;
 }
 .business-intake button[aria-pressed="true"] {
-  color: #07654d;
-  background: #f5fbf8;
+  color: var(--ui-accent);
+  background: var(--ui-subtle);
   border-color: #93b4ff;
 }
 .business-intake button:disabled {
@@ -82,7 +82,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 20px;
-  color: #07654d;
+  color: var(--ui-accent);
   font-weight: 600;
 }
 .business-intake .intake-section-heading {
@@ -99,7 +99,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #086952;
+  color: var(--ui-accent);
   font-size: 12px;
 }
 .business-intake .intake-market-form {
@@ -112,11 +112,11 @@
   min-width: 0;
   gap: 10px;
   align-items: center;
-  border: 1px solid #dce3ed;
-  background: #f8fafc;
+  border: 1px solid var(--ui-divider);
+  background: var(--ui-subtle);
   border-radius: 10px;
   padding: 0 14px;
-  color: #086952;
+  color: var(--ui-accent);
 }
 .business-intake .intake-market-form input {
   min-width: 0;
@@ -124,17 +124,17 @@
   height: 48px;
   background: transparent;
   border: 0;
-  color: #17243b;
+  color: var(--ui-ink);
 }
 .business-intake .intake-market-form > button,
 .business-intake .intake-build {
-  background: #086952;
+  background: var(--ui-accent);
   color: #fff;
-  border-color: #086952;
+  border-color: var(--ui-accent);
 }
 .business-intake .intake-note {
   font-size: 11px;
-  color: #64748b;
+  color: var(--ui-muted);
   line-height: 1.9;
   margin-top: 12px;
 }
@@ -146,20 +146,20 @@
 }
 .business-intake .intake-market-stats article {
   padding: 22px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--ui-subtle);
+  border: 1px solid var(--ui-divider);
   border-radius: 16px;
   min-width: 0;
 }
 .business-intake .intake-market-stats span,
 .business-intake .intake-market-stats small {
-  color: #64748b;
+  color: var(--ui-muted);
   display: block;
   font-size: 11px;
   line-height: 1.8;
 }
 .business-intake .intake-market-stats strong {
-  color: #07654d;
+  color: var(--ui-accent);
   display: block;
   font-size: 30px;
   margin: 12px 0;
@@ -167,8 +167,8 @@
 }
 .business-intake .intake-market-stats button {
   margin-top: 12px;
-  color: #07654d;
-  background: #f5fbf8;
+  color: var(--ui-accent);
+  background: var(--ui-subtle);
   font-size: 11px;
 }
 .business-intake .intake-data-notice {
@@ -186,7 +186,7 @@
 }
 .business-intake .intake-competitors {
   margin-top: 24px;
-  border-top: 1px solid #e2e8f0;
+  border-top: 1px solid var(--ui-divider);
   padding-top: 20px;
 }
 .business-intake .intake-competitors summary {
@@ -201,14 +201,14 @@
   margin: 18px 0;
 }
 .business-intake .intake-product-grid article {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--ui-divider);
   border-radius: 12px;
   padding: 18px;
   min-width: 0;
 }
 .business-intake .intake-product-grid span {
   font-size: 10px;
-  color: #64748b;
+  color: var(--ui-muted);
 }
 .business-intake .intake-product-grid h3 {
   font-size: 14px;
@@ -217,10 +217,10 @@
   overflow-wrap: anywhere;
 }
 .business-intake .intake-product-grid strong {
-  color: #07654d;
+  color: var(--ui-accent);
 }
 .business-intake .intake-product-grid p {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 11px;
   margin-top: 8px;
 }
@@ -233,7 +233,7 @@
 .business-intake .intake-manual-row input {
   min-width: 0;
   padding: 10px;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--ui-divider);
   border-radius: 8px;
 }
 .business-intake .intake-manual-product {
@@ -266,9 +266,9 @@
   min-width: 0;
   padding: 12px;
   height: 46px;
-  border: 1px solid #dce3ed;
-  background: #f8fafc;
-  color: #17243b;
+  border: 1px solid var(--ui-divider);
+  background: var(--ui-subtle);
+  color: var(--ui-ink);
   border-radius: 8px;
   font: inherit;
 }
@@ -278,7 +278,7 @@
   gap: 8px;
 }
 .business-intake .intake-input-unit small {
-  color: #64748b;
+  color: var(--ui-muted);
   font-weight: 400;
 }
 .business-intake .intake-build {
@@ -288,7 +288,7 @@
   gap: 12px;
 }
 .business-intake .intake-error {
-  color: #b91c1c;
+  color: var(--ui-negative);
   background: #fef2f2;
   border-radius: 8px;
   padding: 12px;
@@ -309,7 +309,7 @@
   font-size: 26px;
 }
 .business-intake .intake-report-heading p {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 12px;
 }
 .business-intake .intake-report-actions {
@@ -326,11 +326,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 12px;
 }
 .business-intake .intake-next p {
-  color: #52627a;
+  color: var(--ui-secondary);
   line-height: 1.9;
   margin-top: 12px;
   font-size: 13px;
@@ -347,12 +347,12 @@
   gap: 10px;
   min-width: 0;
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--ui-subtle);
   padding: 18px;
   font-size: 12px;
 }
 .business-intake .intake-connection-grid span {
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 11px;
   line-height: 1.8;
 }
@@ -360,7 +360,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  color: #64748b;
+  color: var(--ui-muted);
   font-size: 12px;
 }
 @media (max-width: 900px) {
@@ -440,7 +440,7 @@
   }
   .business-intake .pb-forecast *,
   .business-intake .pb-card-top {
-    color: #17243b !important;
+    color: var(--ui-ink) !important;
   }
   .business-intake .intake-report > * {
     animation: none !important;

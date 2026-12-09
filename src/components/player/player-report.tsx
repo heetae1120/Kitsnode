@@ -1,5 +1,5 @@
 'use client';
-import {useState,type ReactNode} from 'react';
+import {useId,useRef,useState,type ReactNode} from 'react';
 import Link from 'next/link';
 import {won,pct,count,ceilCount,koreanAmount} from '@/lib/player/analysis';
 import * as v1 from '@/lib/player/survey-v1';
@@ -9,7 +9,7 @@ import type {Finding} from '@/lib/player/insights';
 import {scaleLabel} from '@/lib/player/strategies';
 import {ownerLabel} from '@/lib/player/plan';
 import {day} from '@/lib/starter-document';
-import {ConsultationForm} from '../health-intake';
+import {ConsultationForm} from '../consultation-form';
 import '../starter-report.css';
 import './player.css';
 import {GrowthChart} from './player-goal';
@@ -43,6 +43,9 @@ function FindingBasis({f}:{f:Finding}){
 export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:{s:PlayerSnapshot;createdAt:string;actions?:ReactNode;onEdit?:()=>void;previous?:{snapshot:PlayerSnapshot;createdAt:string}|null;consult?:boolean}){
  const {goal:g,profit:p,gap,ad,priorities}=s.results;
  const [open,setOpen]=useState(false);
+ const consultationId=useId();
+ const heading=useRef<HTMLHeadingElement>(null);
+ const [applying,setApplying]=useState(false);
  const v2=hasStyle(s);
  /** Step 1 was 사업 이해: section 02 shows that summary (and, for a record that also kept style answers, those too). */
  const discovery=hasDiscovery(s);
@@ -50,9 +53,9 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
  const diff=previous?compareReports(s,previous.snapshot):null;
  const scope=p.partial?'입력 비용 기준 ':'';
  const plan=s.plan;
- return <article className="sr-doc pl-doc" aria-labelledby="pl-doc-title">
+ return <><article className="sr-doc pl-doc" aria-labelledby="pl-doc-title">
   <b>kitsnode®　 KITSNODE PLAYER</b>
-  <h2 id="pl-doc-title" tabIndex={-1}>사업 성장 종합 진단서</h2>
+  <h2 ref={heading} id="pl-doc-title" tabIndex={-1}>사업 성장 종합 진단서</h2>
   <small>BUSINESS GROWTH DIAGNOSTIC REPORT</small>
   <h3>{s.goal.business}</h3>
   <p className="pl-doc-meta">진단일 {day(createdAt)}　 실적 기준 최근 {s.business.periodMonths}개월 월평균{s.business.scope==='product'?' · 대표 상품 기준':''}{!discovery&&<>　 운영 스타일 기준 {v2?SURVEY_PERIODS[s.surveyPeriod??'recent-3m']:'이전 설문'}</>}</p>
@@ -166,25 +169,25 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
 
   {actions}
   {onEdit&&<div className="sr-actions"><button type="button" className="mp-secondary" onClick={onEdit}>진단 조건 수정하기</button></div>}
-  {consult&&<ConsultBlock s={s}/>}
- </article>;
-}
-
-function ConsultBlock({s}:{s:PlayerSnapshot}){
- const [open,setOpen]=useState(false);
- const suggested=[...new Set([...s.results.priorities.map(f=>AREA_TO_CONSULT[f.area]),s.plan?.source==='strategy'?PART_TO_CONSULT[s.plan.ref]:undefined].filter((x):x is ConsultArea=>!!x))];
- const [areas,setAreas]=useState<string[]>(suggested);
- const details=consultationDetails(s);
- return <section className="pl-consult" aria-labelledby="pl-consult-title">
+  {consult&&<section className="pl-consult" aria-labelledby="pl-consult-title">
   <h4 id="pl-consult-title"><span>사업의 현재를 확인했습니다.</span><em>이제, 다음 성장을 함께 설계해 볼까요?</em></h4>
   <p>운영 방식과 실제 사업 데이터를 바탕으로,<br/>우리 사업에 필요한 전략을 더 깊이 살펴봅니다.</p>
-  <div className="sr-actions"><button type="button" className="mp-primary" aria-expanded={open} onClick={()=>setOpen(!open)}>전문가와 성장 전략 상담하기 →</button><Link href="/tools/">진단 종료하기</Link></div>
-  {open&&<div className="pl-consult-form">
-   <fieldset className="pl-consult-areas"><legend>상담 받고 싶은 분야 {suggested.length>0&&<small>· 진단 결과에서 확인된 분야를 먼저 선택해 두었어요</small>}</legend>
+  <div className="sr-actions">{applying?<a href={'#'+consultationId}>상담 신청으로 돌아가기</a>:<button type="button" className="mp-primary" onClick={()=>setApplying(true)}>전문가와 성장 전략 상담하기 →</button>}<Link href="/tools/">진단 종료하기</Link></div>
+  </section>}
+ </article>
+ {consult&&applying&&<ConsultBlock titleId={consultationId} s={s} view={()=>{heading.current?.focus();heading.current?.scrollIntoView({block:'center'});}}/>}</>;
+}
+function ConsultBlock({s,view,titleId}:{titleId:string;s:PlayerSnapshot;view:()=>void}){
+ const suggested=[...new Set([...s.results.priorities.map(f=>AREA_TO_CONSULT[f.area]),s.plan?.source==='strategy'?PART_TO_CONSULT[s.plan.ref]:undefined].filter((x):x is ConsultArea=>!!x))];
+ const [areas,setAreas]=useState<string[]>([]);
+ const details=consultationDetails(s);
+ return <ConsultationForm titleId={titleId} diagnosis={consultationSummary(s)} details={details} support={areas} report={{
+   name:s.goal.business,type:'PLAYER',view,metrics:[['월평균 매출',won(s.results.profit.sales)],['입력 비용 기준 월 이익',won(s.results.profit.profit)]],
+   checks:s.results.priorities.map(f=>f.title),plan:details.pains,
+ }}>
+   <fieldset className="pl-consult-areas"><legend>상담 받고 싶은 분야 <small>선택</small></legend>
+    {suggested.length>0&&<p>진단에서 확인된 분야 · {suggested.join(', ')}</p>}
     {CONSULT_AREAS.map(area=><label key={area}><input type="checkbox" checked={areas.includes(area)} onChange={e=>setAreas(e.target.checked?[...areas,area]:areas.filter(x=>x!==area))}/>{area}</label>)}
    </fieldset>
-   <p className="pl-doc-note">상담은 무료 진단 완료와 관계없는 선택 사항입니다. 아래 ‘진단 요약 제공’에 동의한 경우에만 사업명, 사업 규모, 매출·이익, 목표, 광고 효율, 우선 점검 사항{details.stage?', 운영 스타일 결과':''}{details.pains?', 90일 실행 계획':''}을 요약한 글이 상담 신청과 함께 전달됩니다. 설문 문항별 응답과 세부 입력값은 전달하지 않습니다. 앞에서 입력한 사업 정보는 다시 쓰지 않아도 됩니다.</p>
-   <ConsultationForm diagnosis={consultationSummary(s)} details={details} extra={areas.length?{support:areas.slice(0,8)}:undefined}/>
-  </div>}
- </section>;
+ </ConsultationForm>;
 }

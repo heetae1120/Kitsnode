@@ -11,7 +11,7 @@
 .dp-resume .dp-confirm { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--dp-line); }
 .dp-resume .dp-confirm p { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; }
 .dp-resume .dp-confirm > div { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.dp-resume .dp-danger { color: #b42332; }
+.dp-resume .dp-danger { color: var(--ui-negative); }
 .dp-resume .dp-note { margin: 0; color: var(--dp-sub); font-size: 13px; line-height: 1.6; word-break: keep-all; }
 
 .dp-savebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 14px; }

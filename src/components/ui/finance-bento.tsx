@@ -91,14 +91,14 @@ export function FinanceBento({
                 <CartesianGrid stroke="#ffffff14" vertical={false} />
                 <XAxis
                   dataKey="percent"
-                  tick={{ fill: "#becce4", fontSize: 10 }}
+                  tick={{ fill: "var(--ui-on-dark-muted)", fontSize: 10 }}
                   axisLine={false}
                   tickLine={false}
                 />
                 <YAxis
                   width={45}
                   tickFormatter={(v) => `${num(v / 10000)}만`}
-                  tick={{ fill: "#becce4", fontSize: 10 }}
+                  tick={{ fill: "var(--ui-on-dark-muted)", fontSize: 10 }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -109,8 +109,8 @@ export function FinanceBento({
                   ]}
                   labelFormatter={(v) => `입력 예산의 ${v}`}
                   contentStyle={{
-                    background: "#142543",
-                    border: "1px solid #526581",
+                    background: "var(--ui-dark-surface)",
+                    border: "1px solid var(--ui-dark-line)",
                     borderRadius: 10,
                     color: "#fff",
                     fontFamily: "var(--font-pretendard), sans-serif",
@@ -119,8 +119,8 @@ export function FinanceBento({
                 <Area
                   type="linear"
                   dataKey="revenue"
-                  stroke="#93b4ff"
-                  fill="#2563eb"
+                  stroke="var(--ui-dark-accent)"
+                  fill="var(--ui-chart-primary)"
                   fillOpacity={0.18}
                   strokeWidth={2.5}
                   isAnimationActive={false}
@@ -128,8 +128,8 @@ export function FinanceBento({
                 <Area
                   type="linear"
                   dataKey="expenses"
-                  stroke="#f3c77a"
-                  fill="transparent"
+                  stroke="var(--ui-on-dark-muted)"
+                  fill="transparent" strokeDasharray="5 3"
                   strokeWidth={2}
                   isAnimationActive={false}
                 />
@@ -155,7 +155,7 @@ export function FinanceBento({
                 <span
                   style={{
                     width: `${totalCost > 0 ? ((row.value ?? 0) / totalCost) * 100 : 0}%`,
-                    background: ["#93b4ff", "#b8c8eb", "#d2dcf3", "#f3c77a"][
+                    background: ["var(--ui-dark-accent)", "#b8c8eb", "#d2dcf3", "var(--ui-on-dark-muted)"][
                       index
                     ],
                   }}

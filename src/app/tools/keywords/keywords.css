@@ -9,31 +9,31 @@ html body .profit-tool .keyword-page .kr-shopping-button:disabled{opacity:1;curs
 
 .profit-tool .keyword-page {
   /* Wayfind, platform colourway: cool grey paper, blue-black ink, cobalt for data. */
-  --kw-paper: #f2f0e7;
-  --kw-sheet: #f2f0e7;
-  --kw-sheet-2: #d8d6cd;
-  --kw-active: #e8ee9c;
-  --kw-ink: #171717;
-  --kw-ink-2: #171717;
-  --kw-muted: #55554f;
-  --kw-rule: #d8d6cd;
-  --kw-rule-soft: #d8d6cd;
+  --kw-paper: var(--ui-background);
+  --kw-sheet: var(--ui-background);
+  --kw-sheet-2: var(--ui-divider);
+  --kw-active: var(--ui-selected);
+  --kw-ink: var(--ui-ink);
+  --kw-ink-2: var(--ui-ink);
+  --kw-muted: var(--ui-secondary);
+  --kw-rule: var(--ui-divider);
+  --kw-rule-soft: var(--ui-divider);
   --kw-rule-strong: #666666;
   --kw-control: #666666;
-  --kw-grid: #d8d6cd;
-  --kw-accent: #2525e8;
-  --kw-accent-hover: #2020bf;
-  --kw-accent-soft: #2525e8;
-  --kw-accent-wash: #e8ee9c;
+  --kw-grid: var(--ui-divider);
+  --kw-accent: var(--ui-accent);
+  --kw-accent-hover: var(--ui-hover);
+  --kw-accent-soft: var(--ui-accent);
+  --kw-accent-wash: var(--ui-selected);
   --kw-on-accent: #ffffff;
-  --kw-focus: #2525e8;
+  --kw-focus: var(--ui-accent);
   /* the ink plate that carries the search */
-  --kw-plate: #f2f0e7;
-  --kw-plate-2: #d8d6cd;
+  --kw-plate: var(--ui-background);
+  --kw-plate-2: var(--ui-divider);
   --kw-plate-rule: #555555;
-  --kw-plate-ink: #171717;
-  --kw-plate-muted: #55554f;
-  --kw-plate-focus: #2525e8;
+  --kw-plate-ink: var(--ui-ink);
+  --kw-plate-muted: var(--ui-secondary);
+  --kw-plate-focus: var(--ui-accent);
   /* status pairs */
   --kw-pos-bg: #14271d;
   --kw-pos-ink: #a8dab7;

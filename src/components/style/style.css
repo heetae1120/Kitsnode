@@ -14,10 +14,10 @@
 .st-root .st-next-links b { font-size: clamp(18px, 1.6vw, 22px); font-weight: 750; letter-spacing: -.03em; }
 .st-root .st-next-links svg { position: absolute; top: 22px; right: 20px; color: var(--k-blue); }
 .st-library ul { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }
-.st-library li { display: grid; gap: 6px; padding: 16px 0; border-top: 1px solid var(--k-line, #d8d3c8); }
-.st-library li > p { margin: 0; color: var(--k-sub, #625e55); }
+.st-library li { display: grid; gap: 6px; padding: 16px 0; border-top: 1px solid var(--k-line, var(--ui-divider)); }
+.st-library li > p { margin: 0; color: var(--k-sub, var(--ui-secondary)); }
 .st-bars { padding-top: 4px; }
-.st-bars-meta { margin: 0 0 6px; color: var(--k-sub, #625e55); font-size: 13px; }
+.st-bars-meta { margin: 0 0 6px; color: var(--k-sub, var(--ui-secondary)); font-size: 13px; }
 @media (max-width: 720px) {
   .st-root .st-leans { grid-template-columns: 1fr 1fr; }
   .st-root .st-next-links { grid-template-columns: 1fr; }

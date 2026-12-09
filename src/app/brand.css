@@ -1,6 +1,6 @@
 :root {
-  --brand-mint: #2525e8;
-  --brand-accent: #086952;
+  --brand-mint: var(--ui-accent);
+  --brand-accent: var(--ui-accent);
   --paper: #fff;
   --lime: var(--brand-mint);
   --green: var(--brand-accent);

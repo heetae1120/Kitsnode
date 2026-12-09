@@ -36,7 +36,7 @@
 .profit-tool .kn-tablet-slide .mp-reorder-metrics{padding:9px 0;gap:12px}
 .profit-tool .kn-tablet-slide .mp-reorder-metrics span{font-size:10px}
 .profit-tool .kn-tablet-slide .mp-reorder-metrics b{font-size:17px;margin-top:3px}
-.profit-tool .kn-tablet-slide .mp-reorder-metric-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:12px 0;border-top:1px solid #e1e8f4}
+.profit-tool .kn-tablet-slide .mp-reorder-metric-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;padding:12px 0;border-top:1px solid var(--ui-divider)}
 .profit-tool .kn-tablet-slide .mp-reorder-metric-grid .mp-reorder-metrics{display:contents}
 .profit-tool .kn-tablet-slide .mp-reorder-metric-grid b{font-size:15px}
 .profit-tool .kn-tablet-slide .mp-reorder-note{font-size:10px;line-height:1.6;margin:5px 0}
