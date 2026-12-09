@@ -1,6 +1,6 @@
 'use strict';
 const path=require('node:path'),{spawn}=require('node:child_process');
-const {createConfiguredDesktopSession}=require('./configured-main.cjs');
+const {createConfiguredRecoverySession}=require('./configured-main.cjs');
 const {recoverSessionJournal}=require('./session-recovery.cjs');
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 function createRecoveryProof({nodeExecutable,env=process.env,spawnChild=spawn}={}){
@@ -24,7 +24,7 @@ async function runSessionRecovery({app,env=process.env,write=message=>process.st
  let configured,result={ok:false,phase:'unavailable'};
  try{
   if(!['inspect','resolve'].includes(env.KITS_ADMIN_SESSION_RECOVERY))throw Error('invalid_recovery_configuration');
-  configured=createConfiguredDesktopSession({app,configPath:env.KITS_ADMIN_CONFIG,transport:()=>{throw Error('network_disabled')}});
+  configured=createConfiguredRecoverySession({app,configPath:env.KITS_ADMIN_CONFIG});
   if(!configured)throw Error('invalid_recovery_configuration');
   result=await recoverSessionJournal({journal:configured.journal,trustedAdminActorId:configured.trustedAdminActorId,operationId:env.KITS_ADMIN_RECOVERY_OPERATION_ID,resolve:env.KITS_ADMIN_SESSION_RECOVERY==='resolve',proveAbsent:createRecoveryProof({nodeExecutable:env.KITS_ADMIN_RECOVERY_NODE,env})});
  }catch(error){if(error?.message==='administrator_instance_locked')result={ok:false,phase:'application_running'}}

@@ -24,6 +24,19 @@ function validateConfig(value){
  }
  return Object.freeze(Object.fromEntries([...fields,...optional.filter(k=>Object.hasOwn(value,k))].map(key=>[key,key==='administratorLogin'?Object.freeze({...value[key]}):value[key]])));
 }
+/** Recovery owns only the ordinary userData lease and identifier journal.
+ * It cannot construct Auth, advertising or rank publishing clients. */
+function createConfiguredRecoverySession({app,configPath}={}){
+ if(typeof configPath!=='string'||!path.isAbsolute(configPath)||!['requestSingleInstanceLock','releaseSingleInstanceLock','getPath'].every(key=>typeof app?.[key]==='function'))throw Error('invalid_administrator_configuration');
+ let config;try{const info=fs.lstatSync(configPath);if(!info.isFile()||info.isSymbolicLink()||info.size>8192)throw Error('invalid_file');config=validateConfig(JSON.parse(fs.readFileSync(configPath,'utf8')))}catch{throw Error('invalid_administrator_configuration')}
+ let held=false,journal;
+ try{
+  if(app.requestSingleInstanceLock()!==true)throw Error('administrator_instance_locked');held=true;
+  const userData=app.getPath('userData');if(typeof userData!=='string'||!path.isAbsolute(userData))throw Error('invalid_administrator_configuration');
+  journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
+  return Object.freeze({trustedAdminActorId:config.trustedAdminActorId,journal});
+ }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}
+}
 /** Main-only explicit bootstrap. No configuration means the disabled shell.
  * Configuration must be distributed from a trusted administrator-controlled
  * file; it contains public configuration only, never API keys or passwords.
@@ -49,4 +62,4 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}
 }
-module.exports={createConfiguredDesktopSession,validateConfig};
+module.exports={createConfiguredDesktopSession,createConfiguredRecoverySession,validateConfig};

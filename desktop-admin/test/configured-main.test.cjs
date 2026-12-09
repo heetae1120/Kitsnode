@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {createConfiguredDesktopSession,validateConfig}=require('../configured-main.cjs');
+const {createConfiguredDesktopSession,createConfiguredRecoverySession,validateConfig}=require('../configured-main.cjs');
 const {createSessionLifecycle}=require('../session-lifecycle.cjs');
 const actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222';
 const config={serverOrigin:'https://api.example.invalid',requestOrigin:'https://admin.example.invalid',supabaseOrigin:'https://example.supabase.co',trustedProjectRef:'example',publishableKey:'sb_publishable_abcdefghij',trustedAdminActorId:actorId};
@@ -96,4 +96,13 @@ test('optional pinned loopback configuration composes local TLS proof with publi
  fs.writeFileSync(f.configPath,JSON.stringify({...config,serverOrigin:`https://localhost:${port}`,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint}));
  const configured=createConfiguredDesktopSession({...f,transport:async url=>{assert.equal(new URL(url).origin,config.supabaseOrigin);publicCalls++;if(url.includes('/token?'))return Response.json({access_token:token,refresh_token:'REFRESH-FIXTURE'});if(url.endsWith('/user'))return Response.json({id:actorId,email:'fixture@example.invalid',email_confirmed_at:'yes'});return new Response(null,{status:204})}});
  const lifecycle=createSessionLifecycle({enabled:true,journal:configured.journal,provider:configured.providerFactory({getCredentials:async()=>({email:'fixture@example.invalid',password:'PASSWORD-FIXTURE'})})});assert.equal((await lifecycle.login()).status,'authenticated');assert.equal(localProofs,1);assert.equal(publicCalls,2);assert.deepEqual(await lifecycle.shutdown(),{status:'signed_out',revocation:'confirmed'});configured.journal.close();
+});
+
+
+test('recovery bootstrap requires ordinary identity/lease but no rank publishing credential or Auth client',t=>{
+ const f=fixture(t);fs.writeFileSync(f.configPath,JSON.stringify({...config,shoppingRankCollectorEnabled:true,rankObservationPublishingEnabled:true,rankCollectorSource:'chrome-existing-pc-v1'}));
+ const configured=createConfiguredRecoverySession(f);assert.deepEqual(Object.keys(configured).sort(),['journal','trustedAdminActorId']);assert.equal(configured.trustedAdminActorId,actorId);assert.equal(f.requests,1);
+ const id=configured.journal.begin({kind:'login',actorId:null,sessionId:null});configured.journal.identify(id,{actorId,sessionId});assert.equal(configured.journal.read().kind,'active');
+ assert.throws(()=>createConfiguredRecoverySession(f),/administrator_instance_locked/);configured.journal.close();assert.equal(f.releases,1);
+ fs.writeFileSync(f.configPath,JSON.stringify({...config,password:'forbidden'}));assert.throws(()=>createConfiguredRecoverySession(f),/invalid_administrator_configuration/);assert.equal(f.requests,2,'invalid configuration cannot acquire the lease');
 });
