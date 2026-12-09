@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {ArrowUpRight} from 'lucide-react';
+import {PLAYER_STEPS} from './player-ui';
 
 const features=[
  ['FEATURE 01 — BUSINESS DNA','어떻게 사업을 운영하고 있나요?','기획과 전략, 상품, 마케팅, 자금 관리 방식을 살펴봅니다.'],
@@ -41,7 +42,7 @@ export function PlayerIntro({film,onStart}:{film:boolean;onStart:()=>void}){
     </li>)}
    </ol>
    <ol className="si-steps" aria-label="진단 진행 순서">
-    {['운영 방식','성장 목표','사업 현황','성장 분석','종합 진단'].map((label,index)=><li key={label}><span aria-hidden="true">0{index+1}</span>{label}</li>)}
+    {PLAYER_STEPS.map((label,index)=><li key={label}><span aria-hidden="true">0{index+1}</span>{label}</li>)}
    </ol>
   </section>
  </main>;

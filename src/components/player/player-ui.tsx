@@ -5,7 +5,7 @@ import {ArrowLeft,ArrowRight,Check} from 'lucide-react';
 import {FormattedNumberInput} from '../formatted-number-input';
 import {koreanAmount} from '@/lib/player/analysis';
 
-export const PLAYER_STEPS=['운영 방식','성장 목표','사업 현황','성장 분석','종합 진단'] as const;
+export const PLAYER_STEPS=['사업 이해','성장 목표','사업 현황','성장 분석','종합 진단'] as const;
 
 export function PlayerSteps({current}:{current:number}){
  return <ol className="mp-steps pl-steps" aria-label="진단 진행 단계">{PLAYER_STEPS.map((label,index)=><li key={label} aria-current={current===index+1?'step':undefined} data-complete={current>index+1||undefined}>

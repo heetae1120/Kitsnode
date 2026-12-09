@@ -5,21 +5,24 @@ import {Check} from 'lucide-react';
 import {SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER,SCALE,activeSurveyItems,type SurveyAnswer,type SurveyAnswers,type SurveyPeriod} from '@/lib/player/survey';
 import {Choice,PlayerNav} from './player-ui';
 
-export function SurveyIntro({period,onPeriod,onStart,onBack,rediagnosis}:{period:SurveyPeriod;onPeriod:(p:SurveyPeriod)=>void;onStart:()=>void;onBack:()=>void;rediagnosis?:boolean}){
+/**
+ * Intro of BUSINESS STYLE (/tools/style/). The 20 questions and their calculation are the survey
+ * that used to be PLAYER step 1, unchanged; only the framing is the separate service's.
+ */
+export function SurveyIntro({period,onPeriod,onStart,onBack,backLabel='진단 선택'}:{period:SurveyPeriod;onPeriod:(p:SurveyPeriod)=>void;onStart:()=>void;onBack:()=>void;backLabel?:string}){
  const items=activeSurveyItems();
  return <section className="pl-stage pl-survey-intro" aria-labelledby="pl-survey-intro-title">
   <p className="pl-eyebrow">BUSINESS STYLE · {items.length} QUESTIONS</p>
-  <h1 id="pl-survey-intro-title" tabIndex={-1} className="pl-display"><span>지금까지,</span><span>어떤 방식으로 사업을 운영해 왔나요?</span></h1>
-  <p className="pl-lead">최근 3개월 동안 실제로 운영한 사업을 떠올려 주세요.<br/>정답은 없습니다. 우리 회사의 모습과 가까운 쪽을 선택하면 됩니다.</p>
+  <h1 id="pl-survey-intro-title" tabIndex={-1} className="pl-display"><span>당신은 어떤 방식으로</span><span>사업을 운영하나요?</span></h1>
+  <p className="pl-lead">정답은 없습니다.<br/>지금까지의 선택과 판단을 돌아보며 나만의 사업 운영 스타일을 발견해 보세요.</p>
   <ul className="pl-part-index">{PART_ORDER.map((key,index)=>{const part=SURVEY_PARTS[key];return <li key={key}><span>0{index+1}</span><b>{part.label}</b><small>{part.a} ↔ {part.b} · {items.filter(i=>i.part===key).length}문항</small></li>;})}</ul>
   <Choice label="운영 기간" value={period} onChange={onPeriod} options={[['recent-3m','3개월 이상 운영했어요'],['since-start','운영한 지 3개월이 안 됐어요']]}/>
   <ul className="pl-survey-notes">
-   <li>{period==='since-start'?'운영한 지 3개월이 안 됐다면 지금까지의 운영 경험을 기준으로 답해 주세요.':`응답 기준: ${SURVEY_PERIODS[period]}. 이후 입력하는 매출·비용 실적의 기준 기간과는 따로 관리됩니다.`}</li>
+   <li>{period==='since-start'?'운영한 지 3개월이 안 됐다면 지금까지의 운영 경험을 기준으로 답해 주세요.':`응답 기준: ${SURVEY_PERIODS[period]} 동안 실제로 운영한 사업을 떠올려 주세요.`}</li>
    <li>1인 기업이라면 조직 운영 질문에서 외주사나 협업 파트너와 일하는 방식을 떠올려 주세요.</li>
    <li>각 질문은 A와 B 중 우리 회사에 더 가까운 정도를 5단계로 고릅니다. 해 본 적 없는 일은 ‘해당 경험이 없어요’를 선택하세요.</li>
-   {rediagnosis&&<li>다시 진단할 때는 설문에 새로 응답합니다. 이전 진단의 사업 정보는 다음 단계에 채워져 있어요.</li>}
   </ul>
-  <PlayerNav next="운영 스타일 진단 시작하기" onNext={onStart} onBack={onBack} backLabel="인트로"/>
+  <PlayerNav next="나의 사업 스타일 찾기" onNext={onStart} onBack={onBack} backLabel={backLabel}/>
  </section>;
 }
 

@@ -1,7 +1,7 @@
 'use client';
 import {motion,useReducedMotion} from 'framer-motion';
 import {SURVEY_PARTS,PART_ORDER,NEED_MORE_ANSWERS,MIN_VALID_ANSWERS,type PartStyle,type SurveyPart} from '@/lib/player/survey';
-import {CountUp,Transition} from './player-ui';
+import {CountUp} from './player-ui';
 
 type Row=PartStyle&{line:string};
 
@@ -31,15 +31,4 @@ export function StyleBars({style,compact}:{style:Record<string,Row>;compact?:boo
     {s.na>0&&<small className="pl-style-na">해당 경험 없음 {s.na}문항은 계산에서 제외했습니다.</small>}
    </motion.li>;})}
  </ul>;
-}
-
-export function StyleResult({style,onNext,onBack}:{style:Record<string,Row>;onNext:()=>void;onBack:()=>void}){
- return <section className="pl-stage pl-style-result" aria-labelledby="pl-style-title">
-  <p className="pl-eyebrow">BUSINESS STYLE · RESULT</p>
-  <h1 id="pl-style-title" tabIndex={-1} className="pl-display"><span>우리 회사의 운영 스타일.</span></h1>
-  <p className="pl-lead">최근 사업 운영 방식에 대한 응답을 바탕으로 분석한 결과입니다.</p>
-  <StyleBars style={style}/>
-  <p className="pl-quiet">퍼센트는 응답이 어느 쪽에 가까운지를 나타내는 비율입니다. 실제 예산 비중이나 경영 능력, 성공 가능성을 뜻하지 않으며 어느 한쪽이 더 좋은 방식이라는 의미도 아닙니다.</p>
-  <Transition lines={['사업을 운영하는 방식은 확인했습니다.','이제, 실제 성과도 살펴볼까요?']} note="운영 방식과 실제 매출, 수익 구조를 함께 살펴보면 다음 성장에 필요한 조건을 확인할 수 있습니다." next="내 사업 현황 진단하기" onNext={onNext} onBack={onBack} backLabel="마지막 질문"/>
- </section>;
 }

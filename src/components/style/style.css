@@ -1,0 +1,25 @@
+/* BUSINESS STYLE (/tools/style/) — reuses the PLAYER tokens and components; only its own pieces here. */
+.st-root .st-leans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.st-root .st-leans li { display: grid; gap: 4px; padding-top: 12px; border-top: 1.5px solid var(--k-ink); }
+.st-root .st-leans small { color: var(--k-sub); font-size: 13px; font-weight: 600; }
+.st-root .st-leans b { font-size: clamp(18px, 1.7vw, 23px); font-weight: 750; letter-spacing: -.03em; color: var(--k-blue); }
+.st-root .st-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.st-root .st-actions :is(a, button) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; text-decoration: none; }
+.st-root .st-status { min-height: 22px; margin: -6px 0 0; color: var(--k-sub); font-size: 14px; line-height: 1.6; }
+.st-root .st-saved summary { cursor: pointer; font-size: 15px; font-weight: 650; }
+.st-root .st-next-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.st-root .st-next-links a { position: relative; display: grid; gap: 6px; padding: 22px 56px 22px 22px; border: 1px solid var(--k-line); border-radius: 6px; background: var(--k-surface); color: var(--k-ink); text-decoration: none; transition: border-color .2s, transform .35s var(--pl-ease); }
+.st-root .st-next-links a:hover { border-color: var(--k-blue); transform: translateY(-2px); }
+.st-root .st-next-links small { color: var(--k-sub); font-size: 14px; }
+.st-root .st-next-links b { font-size: clamp(18px, 1.6vw, 22px); font-weight: 750; letter-spacing: -.03em; }
+.st-root .st-next-links svg { position: absolute; top: 22px; right: 20px; color: var(--k-blue); }
+.st-library ul { display: grid; gap: 0; margin: 10px 0 0; padding: 0; list-style: none; }
+.st-library li { display: grid; gap: 6px; padding: 16px 0; border-top: 1px solid var(--k-line, #d8d3c8); }
+.st-library li > p { margin: 0; color: var(--k-sub, #625e55); }
+.st-bars { padding-top: 4px; }
+.st-bars-meta { margin: 0 0 6px; color: var(--k-sub, #625e55); font-size: 13px; }
+@media (max-width: 720px) {
+  .st-root .st-leans { grid-template-columns: 1fr 1fr; }
+  .st-root .st-next-links { grid-template-columns: 1fr; }
+}
+.st-root .st-leans b[data-empty] { color: var(--k-sub); }

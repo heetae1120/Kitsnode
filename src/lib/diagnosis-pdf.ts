@@ -5,8 +5,9 @@ import {diagnosisAnalysis} from './diagnosis-analysis';
 import type {DiagnosisDocument} from './diagnosis-document';
 import {won,pct,count,ceilCount,koreanAmount} from './player/analysis';
 import * as v1 from './player/survey-v1';
-import {SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER} from './player/survey';
-import {hasStyle} from './player/document';
+import {SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER,styleSummary} from './player/survey';
+import {hasStyle,hasDiscovery} from './player/document';
+import {discoverySummary} from './player/discovery';
 import {scaleLabel,isRevenueStage,STAGES} from './player/strategies';
 import {ownerLabel,PLAN_PHASES} from './player/plan';
 
@@ -50,6 +51,16 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   text(`현재 연매출 ${won(g.current)}${s.goal.basis==='annualized'?' (월평균 × 12)':''}  /  목표 연매출 ${won(g.target)}  /  목표 기간 ${g.months}개월`,10);
   text(`매출 단계 ${s.scale?scaleLabel(s.scale):'이전 버전 · 미수집'}  /  추가 필요 월매출 ${won(Math.max(0,gap.monthlyGap))}`,10);
   text(g.pathKind==='compound'?`목표 경로는 매월 ${pct(g.monthlyCompound??0,2)}씩 일정하게 성장한다고 가정한 값이며 예상 매출이 아닙니다.`:'목표 경로는 같은 금액씩 늘어난다고 가정한 값이며 예상 매출이 아닙니다.',9,muted);
+  if(hasDiscovery(s)){
+   // Step 1 was 사업 이해: its short summary, current → wished direction, never a score.
+   section('02  BUSINESS DISCOVERY · 사업의 현재와 원하는 방향');
+   for(const group of discoverySummary(s.discovery!.answers)){
+    y-=4;text(group.title,11);
+    for(const row of group.rows)text(row.next===undefined?`${row.label}: ${row.value}`:`${row.label}: 현재 ${row.value} → 희망 ${row.next}`,10,muted);
+   }
+   text('사업 이해 단계의 응답을 정리한 내용이며 점수나 평가가 아닙니다.',9,muted);
+   if(v2){y-=4;text('이전 운영 스타일 설문 응답',11);for(const part of PART_ORDER)text(styleSummary(s.results.style![part]),10,muted);}
+  }else{
   section('02  BUSINESS STYLE · 우리 회사의 운영 스타일');
   if(v2){
    text(`응답 기준 ${SURVEY_PERIODS[s.surveyPeriod??'recent-3m']} · 응답이 어느 쪽에 가까운지 나타내는 비율이며 점수나 우열이 아닙니다.`,9,muted);
@@ -77,6 +88,7 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
    if(!parts.length)text('설문 응답이 없습니다.',10);
    parts.forEach(part=>{text(v1.SURVEY_PARTS[part.part].label,11);text(part.sentence,10,muted);y-=4;});
    text(`이전 설문(${s.surveyVersion})으로 진단한 기록입니다. 최신 설문과 문항·분석 축이 달라 퍼센트로 변환하지 않았습니다.`,9,muted);
+  }
   }
   section('03  PERFORMANCE · 현재 사업의 실제 성과');
   text(`${scope}월평균 이익 ${won(p.profit)}`,19,p.profit<0?red:pos);
@@ -111,7 +123,7 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
    PLAN_PHASES.forEach(ph=>text(`${ph.range} ${ph.label}: ${plan.phases[ph.key].trim()||'세부 내용 미작성'}`,10,muted));
    text(`90일 뒤 지표: ${plan.metric.trim()||'지표 미정'}  ·  현재 ${plan.current.trim()||'미확인'} → 목표 ${plan.target.trim()||'미정'}`,11,orange);
   }
-  y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');text(`계산 로직 버전 ${s.logic} · 설문 버전 ${s.surveyVersion}${s.rules?` · 분석 규칙 ${s.rules}`:''}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
+  y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');text(`계산 로직 버전 ${s.logic} · ${hasDiscovery(s)?`사업 이해 설문 버전 ${s.discovery!.version}`:`설문 버전 ${s.surveyVersion}`}${s.rules?` · 분석 규칙 ${s.rules}`:''}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
   const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
   return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
  }

@@ -2,10 +2,11 @@
  * In-progress diagnosis, kept in this browser (localStorage) so a visitor can leave and continue later.
  * Nothing here is sent to a server. Saved diagnoses ('내 진단서') are a separate store and are never touched.
  */
-export type ProgressTool='player'|'starter';
+/** 'style' is BUSINESS STYLE (/tools/style/): kept apart, so it never replaces a PLAYER draft. */
+export type ProgressTool='player'|'starter'|'style';
 export type SavedProgress<T>={version:1;tool:ProgressTool;savedAt:string;step:string;name:string;data:T};
 
-const KEY:Record<ProgressTool,string>={player:'kitsnode-progress-player-v1',starter:'kitsnode-progress-starter-v1'};
+const KEY:Record<ProgressTool,string>={player:'kitsnode-progress-player-v1',starter:'kitsnode-progress-starter-v1',style:'kitsnode-progress-style-v1'};
 /** A draft older than this is treated as abandoned and removed. */
 export const PROGRESS_MAX_AGE_MS=30*24*60*60*1000;
 

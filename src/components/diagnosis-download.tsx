@@ -10,6 +10,8 @@ import {isDraftPreviewMode} from '@/lib/draft-preview-stage';
 import {encodeDiagnoses,decodeDiagnoses} from '@/lib/diagnosis-storage';
 import {playerHandoff} from '@/lib/player/document';
 import {PlayerReport} from './player/player-report';
+import {StyleLibrary} from './style/style-library';
+import {STYLE_METADATA_KEY,readStyleRecords,updateStyleRecords,type StyleRecord} from '@/lib/business-style';
 
 /** Re-open a saved PLAYER report as a new diagnosis; the saved record is never overwritten. */
 function PlayerRediagnose({record}:{record:DiagnosisDocument}){
@@ -20,11 +22,13 @@ const playerLine=(r:DiagnosisDocument)=>{const s=r.player!;const g=s.results.goa
 export function useSavedDiagnoses(){
  const [owner,setOwner]=useState<string>();
  const [saved,setSaved]=useState<DiagnosisDocument[]>([]),[signedIn,setSignedIn]=useState(false);
- useEffect(()=>{if(isDraftPreviewMode())return;const client=memberBrowserClient();if(!client)return;let active=true,revision=0;const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{if(active){setOwner(session?.user.id);setSignedIn(!!session?.user);setSaved([]);const currentRevision=++revision;void decodeDiagnoses(session?.user.user_metadata?.kitsnode_diagnoses).then(rows=>{if(active&&revision===currentRevision)setSaved(rows);});}});return()=>{active=false;subscription.unsubscribe();};},[]);
- return {saved,signedIn,owner,setSaved};
+ /** BUSINESS STYLE results: a separate metadata key, never mixed into the three reports. */
+ const [styles,setStyles]=useState<StyleRecord[]>([]);
+ useEffect(()=>{if(isDraftPreviewMode())return;const client=memberBrowserClient();if(!client)return;let active=true,revision=0;const {data:{subscription}}=client.auth.onAuthStateChange((_event,session)=>{if(active){setOwner(session?.user.id);setSignedIn(!!session?.user);setSaved([]);setStyles(readStyleRecords(session?.user.user_metadata?.[STYLE_METADATA_KEY]));const currentRevision=++revision;void decodeDiagnoses(session?.user.user_metadata?.kitsnode_diagnoses).then(rows=>{if(active&&revision===currentRevision)setSaved(rows);});}});return()=>{active=false;subscription.unsubscribe();};},[]);
+ return {saved,signedIn,owner,setSaved,styles};
 }
 export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger,onLibraryOpenChange,onCountChange}:{snapshot?:DiagnosisDocument;libraryTrigger?:ReactNode;onCountChange?:(count:number|null)=>void;onLibraryOpenChange?:(open:boolean)=>void;report?:Omit<DiagnosisDocument,'version'|'id'|'createdAt'>;trailingAction?:ReactNode}){
- const {saved,signedIn,owner}=useSavedDiagnoses();
+ const {saved,signedIn,owner,styles}=useSavedDiagnoses();
  const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
  useEffect(()=>{onCountChange?.(signedIn?saved.length:null);},[signedIn,saved.length,onCountChange]);
  const library=useRef<HTMLDialogElement>(null);
@@ -66,6 +70,13 @@ export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger
   };
   if(navigator.locks)await navigator.locks.request('kitsnode-reports-'+owner,write);else await write();
  }
+ async function removeStyle(id:string){
+  if(isDraftPreviewMode())throw Error('편집 미리보기에서는 저장하지 않습니다.');
+  const client=memberBrowserClient();
+  if(!client||!owner)throw Error('로그인 상태를 확인해 주세요.');
+  await updateStyleRecords(client as unknown as Parameters<typeof updateStyleRecords>[0],owner,latest=>latest.filter(r=>r.id!==id));
+  setMessage('사업 스타일 결과를 삭제했습니다.');
+ }
  const collecting=report?.analysis?.ads?.status==='loading';
  useEffect(()=>{setView(undefined);detail.current?.close();setMessage('');},[owner]);
  if(!report&&!signedIn&&!libraryTrigger)return null;
@@ -79,6 +90,7 @@ export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger
  {r.starter&&<Rediagnose record={r}/>}
  {r.player&&<PlayerRediagnose record={r}/>}
  <button disabled={busy} onClick={()=>{if(confirm(r.name+' 진단서를 삭제할까요?'))void run(()=>update(r.id));}}>삭제하기</button></div></section>)}
+ {styles.length>0&&<StyleLibrary records={styles} busy={busy} onDelete={r=>void run(()=>removeStyle(r.id))}/>}
  <dialog className="sr-dialog" ref={detail} onClose={()=>setView(undefined)}><button onClick={()=>detail.current?.close()} data-diagnosis-back>닫기 ×</button>
  {viewed?.player&&<PlayerReport key={viewed.id} s={viewed.player} createdAt={viewed.createdAt} consult={false} previous={(()=>{const older=saved.filter(r=>r.player&&r.id!==viewed.id&&r.createdAt<viewed.createdAt&&r.name.trim()===viewed.name.trim()).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];return older?{snapshot:older.player!,createdAt:older.createdAt}:null;})()} actions={<div className="sr-actions"><button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(viewed))}>PDF 다운로드</button><PlayerRediagnose record={viewed}/>{message&&<p>{message}</p>}</div>}/>}
  {viewed&&!viewed.player&&<StarterReport key={viewed.id} record={viewed}><button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(viewed))}>PDF 다운로드</button>{message&&<p>{message}</p>}</StarterReport>}</dialog>

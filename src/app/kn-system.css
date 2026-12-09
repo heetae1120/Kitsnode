@@ -206,6 +206,25 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][dat
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card:is(.ds-starter,.ds-player) .ds-card-title{font-size:clamp(36px,4vw,56px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card.ds-player:focus-visible{outline-color:var(--k-ink)!important}
 
+/* BUSINESS STYLE: a quiet horizontal row under the two diagnoses (left name · centre text · right action). */
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-card{display:grid;grid-template-columns:minmax(220px,1.05fr) minmax(0,1.4fr) auto;align-items:center;gap:clamp(20px,3vw,44px);margin-top:16px;padding:clamp(22px,2.6vw,34px) clamp(26px,3vw,44px);border:1px solid var(--k-line);border-radius:var(--k-radius-l);background:var(--k-surface)!important;color:var(--k-ink)!important;text-decoration:none!important;transition:transform .45s cubic-bezier(.2,.75,.12,1),box-shadow .45s,border-color .3s}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-card:is(:hover,:focus-visible){transform:translateY(-3px);box-shadow:var(--k-shadow);border-color:var(--k-field)}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-name{display:grid;gap:8px}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-name small{font-family:Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--k-sub)}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-name b{font-size:clamp(22px,2.2vw,30px);font-weight:720;letter-spacing:-.045em;line-height:1.2}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-text{color:var(--k-sub);font-size:15px;line-height:1.65;word-break:keep-all}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-go{display:grid;justify-items:end;gap:10px;text-align:right}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-go b{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:650;white-space:nowrap}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-go b svg{width:20px;height:20px;transition:transform .35s cubic-bezier(.2,.75,.12,1)}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-card:hover .ds-style-go b svg{transform:translate(3px,-3px)}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-go small{color:var(--k-sub);font-size:13px}
+/* The five-circle answer scale of the test, one answer chosen. */
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots{display:flex;align-items:center;gap:8px}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots i{display:block;width:var(--d,14px);height:var(--d,14px);border:1.5px solid var(--k-ink);border-radius:50%}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots i:is(:first-child,:last-child){--d:20px}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots i:nth-child(3){--d:10px}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots i:nth-child(4){background:var(--k-blue);border-color:var(--k-blue)}
+
 /* Marks: a starting point with its first line of travel; lines opening outward. */
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-art{top:clamp(26px,3vw,44px)!important;right:clamp(26px,3vw,44px)!important;width:clamp(64px,7vw,104px)!important;transform:none;transition:transform .6s cubic-bezier(.2,.75,.12,1)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card:hover .ds-choice-art{transform:translate(4px,-4px)!important}
@@ -237,6 +256,9 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][dat
   html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-card{min-height:180px!important}
   html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-choice-art{width:44px!important}
   html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-card-description{margin-right:56px!important}
+  html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-card{grid-template-columns:1fr;gap:14px;margin-top:12px}
+  html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-go{justify-items:start;text-align:left;grid-template-columns:auto auto;align-items:center;column-gap:16px}
+  html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis[data-kn][data-kn] .ds-style-dots{grid-column:1 / -1}
 }
 
 /* --------------------------------------------------------------------------

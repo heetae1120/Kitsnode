@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {won,pct,count,ceilCount,koreanAmount} from '@/lib/player/analysis';
 import * as v1 from '@/lib/player/survey-v1';
 import {SURVEY_ITEMS,SURVEY_PARTS,SURVEY_PERIODS,PART_ORDER,scaleLabel as answerLabel,type SurveyAnswer} from '@/lib/player/survey';
-import {compareReports,consultationSummary,consultationDetails,hasStyle,type PlayerSnapshot} from '@/lib/player/document';
+import {compareReports,consultationSummary,consultationDetails,hasStyle,hasDiscovery,type PlayerSnapshot} from '@/lib/player/document';
 import type {Finding} from '@/lib/player/insights';
 import {scaleLabel} from '@/lib/player/strategies';
 import {ownerLabel} from '@/lib/player/plan';
@@ -16,6 +16,7 @@ import {GrowthChart} from './player-goal';
 import {Waterfall} from './player-results';
 import {RoasBar} from './player-ads';
 import {StyleBars} from './player-style';
+import {DiscoverySummaryList,DiscoveryAnswerTable} from './player-discovery';
 import {StageStrategies,PlanTimeline} from './player-plan';
 
 const CONSULT_AREAS=['사업 성장 전략','기획·전략','마케팅·광고','조직 운영','브랜딩','상품 기획','비용 구조·수익성','운영자금·재고'] as const;
@@ -43,7 +44,9 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
  const {goal:g,profit:p,gap,ad,priorities}=s.results;
  const [open,setOpen]=useState(false);
  const v2=hasStyle(s);
- const legacyParts=v2?[]:(Object.keys(v1.SURVEY_PARTS) as v1.SurveyPart[]).map(part=>v1.summarizePart(part,s.answers as unknown as v1.SurveyAnswers)).filter(x=>x!==null);
+ /** Step 1 was 사업 이해: section 02 shows that summary (and, for a record that also kept style answers, those too). */
+ const discovery=hasDiscovery(s);
+ const legacyParts=v2||discovery?[]:(Object.keys(v1.SURVEY_PARTS) as v1.SurveyPart[]).map(part=>v1.summarizePart(part,s.answers as unknown as v1.SurveyAnswers)).filter(x=>x!==null);
  const diff=previous?compareReports(s,previous.snapshot):null;
  const scope=p.partial?'입력 비용 기준 ':'';
  const plan=s.plan;
@@ -52,7 +55,7 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
   <h2 id="pl-doc-title" tabIndex={-1}>사업 성장 종합 진단서</h2>
   <small>BUSINESS GROWTH DIAGNOSTIC REPORT</small>
   <h3>{s.goal.business}</h3>
-  <p className="pl-doc-meta">진단일 {day(createdAt)}　 실적 기준 최근 {s.business.periodMonths}개월 월평균{s.business.scope==='product'?' · 대표 상품 기준':''}　 운영 스타일 기준 {v2?SURVEY_PERIODS[s.surveyPeriod??'recent-3m']:'이전 설문'}</p>
+  <p className="pl-doc-meta">진단일 {day(createdAt)}　 실적 기준 최근 {s.business.periodMonths}개월 월평균{s.business.scope==='product'?' · 대표 상품 기준':''}{!discovery&&<>　 운영 스타일 기준 {v2?SURVEY_PERIODS[s.surveyPeriod??'recent-3m']:'이전 설문'}</>}</p>
 
   <dl className="pl-doc-summary">
    <div><dt>목표까지</dt><dd>{koreanAmount(g.current)} → {koreanAmount(g.target)}</dd></div>
@@ -74,7 +77,13 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
    </dl>
   </section>
 
-  <section aria-labelledby="pl-doc-02">
+  {discovery?<section aria-labelledby="pl-doc-02">
+   <h4 id="pl-doc-02"><b>02</b> BUSINESS DISCOVERY · 사업의 현재와 원하는 방향</h4>
+   <DiscoverySummaryList answers={s.discovery!.answers} compact/>
+   <DiscoveryAnswerTable answers={s.discovery!.answers}/>
+   <p className="pl-doc-note">사업 이해 단계의 응답을 정리한 내용이며 점수나 평가가 아닙니다.</p>
+   {v2&&<><h5>이전 운영 스타일 설문 응답 · {SURVEY_PERIODS[s.surveyPeriod??'recent-3m']}</h5><StyleBars style={s.results.style!} compact/><p className="pl-doc-note">설문 응답이 어느 쪽에 가까운지를 나타내며 점수나 우열, 실제 예산 비중을 뜻하지 않습니다.</p></>}
+  </section>:<section aria-labelledby="pl-doc-02">
    <h4 id="pl-doc-02"><b>02</b> BUSINESS STYLE · 우리 회사의 운영 스타일</h4>
    {v2?<>
     <StyleBars style={s.results.style!} compact/>
@@ -89,7 +98,7 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
     <p className="pl-doc-note">이전 설문({s.surveyVersion})으로 진단한 기록입니다. 최신 설문과 문항·분석 축이 달라 퍼센트로 변환하지 않았습니다.</p>
    </>}
    <p className="pl-doc-note">설문 응답이 어느 쪽에 가까운지를 나타내며 점수나 우열, 실제 예산 비중을 뜻하지 않습니다.</p>
-  </section>
+  </section>}
 
   <section aria-labelledby="pl-doc-03">
    <h4 id="pl-doc-03"><b>03</b> PERFORMANCE · 현재 사업의 실제 성과</h4>
@@ -139,7 +148,7 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
    <h5>입력 기준</h5>
    <p>월평균 매출 {won(p.sales)} · 판매 수량 {p.units===null?'미확인':`${count(Math.round(p.units))}개${p.unitsBasis==='estimated'?' (추정)':''}`} · 평균 판매가 {p.price===null?'미확인':won(p.price)} · {p.lines.map(l=>`${l.label} ${l.value===null?'미확인':won(l.value)}${l.partial?' (일부 항목 미확인)':''}`).join(' · ')}{s.business.inventory!==null?` · 재고 ${count(s.business.inventory)}개`:''}{s.business.cash!==null?` · 운영자금 ${won(s.business.cash)}`:''}</p>
    {ad.status==='running'&&<p>광고 매출 {ad.revenue===null?'미확인':won(ad.revenue)} · 광고 주문 {ad.orders===null?'미확인':`${count(ad.orders)}건`} · CPA {ad.cpa===null?'—':won(ad.cpa)} · CPC {ad.cpc===null?'—':won(ad.cpc)} · CVR {ad.cvr===null?'—':pct(ad.cvr,2)}</p>}
-   <p className="pl-doc-note">계산 로직 버전 {s.logic} · 설문 버전 {s.surveyVersion}{s.rules?` · 분석 규칙 ${s.rules}`:''}{s.strategyVersion?` · 전략 매핑 ${s.strategyVersion}`:''}. 저장된 진단서는 저장 당시의 입력값과 결과를 그대로 보관합니다.</p>
+   <p className="pl-doc-note">계산 로직 버전 {s.logic} · {discovery?`사업 이해 설문 버전 ${s.discovery!.version}`:`설문 버전 ${s.surveyVersion}`}{s.rules?` · 분석 규칙 ${s.rules}`:''}{s.strategyVersion?` · 전략 매핑 ${s.strategyVersion}`:''}. 저장된 진단서는 저장 당시의 입력값과 결과를 그대로 보관합니다.</p>
   </details>
 
   {previous!==undefined&&<section aria-labelledby="pl-doc-history">
@@ -149,7 +158,7 @@ export function PlayerReport({s,createdAt,actions,onEdit,previous,consult=true}:
     <table className="pl-history"><thead><tr><th>지표</th><th>이전</th><th>이번</th><th>변화</th></tr></thead><tbody>{diff.rows.map(r=><tr key={r.label}><th>{r.label}</th><td>{r.before===null?'—':r.unit==='won'?won(r.before):pct(r.before)}</td><td>{r.now===null?'—':r.unit==='won'?won(r.now):pct(r.now)}</td><td data-loss={r.delta!==null&&r.delta<0}>{r.delta===null?'—':(r.delta>0?'+':'')+(r.unit==='won'?won(r.delta):pct(r.delta)+'p')}</td></tr>)}
      {diff.styles?.map(st=><tr key={st.part}><th>{st.label} · {st.pole}</th><td>{st.before===null?'—':st.before+'%'}</td><td>{st.now===null?'—':st.now+'%'}</td><td>{st.now===null||st.before===null?'—':(st.now-st.before>0?'+':'')+(st.now-st.before)+'%p'}</td></tr>)}
     </tbody></table>
-    {!diff.styles&&<p className="pl-doc-note">{diff.sameSurvey?'운영 스타일 비율을 계산할 수 없는 기록이 있어 비교하지 않았습니다.':'설문 버전이 달라 운영 스타일 비율은 같은 척도로 비교하지 않았습니다.'}</p>}
+    {!diff.styles&&!discovery&&<p className="pl-doc-note">{diff.sameSurvey?'운영 스타일 비율을 계산할 수 없는 기록이 있어 비교하지 않았습니다.':'설문 버전이 달라 운영 스타일 비율은 같은 척도로 비교하지 않았습니다.'}</p>}
     {diff.changedAnswers!==null&&<p className="pl-doc-note">운영 방식 응답 변경 {diff.changedAnswers}문항</p>}
     {diff.plan&&<p className="pl-doc-note">이전 90일 계획 ‘{diff.plan.problem}’ · {diff.plan.metric||'지표 미정'} {diff.plan.before||'미확인'} → 목표 {diff.plan.target||'미정'}{diff.plan.now?` · 이번 진단의 현재값 ${diff.plan.now}`:' · 같은 지표의 이번 값이 없어 결과를 비교하지 않았습니다.'}</p>}
    </>}

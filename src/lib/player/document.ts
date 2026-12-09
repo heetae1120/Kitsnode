@@ -11,9 +11,14 @@ import { SURVEY_VERSION, SCALE, cleanAnswers, operatingStyle, styleLine, styleSu
 import { findings, priorities, styleQuestions, cleanObservations, INSIGHT_RULES_VERSION, type Finding, type MarketEvidence, type Observations, type StyleQuestion } from './insights';
 import { stageStrategies, scaleLabel, STRATEGY_VERSION, type BusinessScale, type StageStrategy } from './strategies';
 import { cleanPlan, ownerLabel, type ActionPlan } from './plan';
+import { DISCOVERY_VERSION, finalDiscovery, type DiscoverySnapshot } from './discovery';
 
 export type PlayerDraft = {
-  /** v2: 'a2' … 'na'. Records saved with survey v1 keep their 'a' | 'b' | 'unsure' answers. */
+  /**
+   * Operating-style answers. v2: 'a2' … 'na'. Records saved with survey v1 keep their 'a' | 'b' | 'unsure'
+   * answers. Since step 1 became 사업 이해 (BUSINESS DISCOVERY) new records keep this empty: the style
+   * test is the separate BUSINESS STYLE service and is never required here.
+   */
   answers: SurveyAnswers;
   goal: GoalInput;
   business: BusinessInput;
@@ -24,6 +29,8 @@ export type PlayerDraft = {
   scale?: BusinessScale;
   observations?: Observations;
   plan?: ActionPlan | null;
+  /** Step 1 · 사업 이해 answers, kept apart from `answers`. Absent in records saved before it. */
+  discovery?: DiscoverySnapshot;
 };
 
 /** Stored per-area style: percentages plus the reading shown at the time. */
@@ -43,7 +50,7 @@ export type PlayerSnapshot = PlayerDraft & {
     ad: AdResult;
     findings: Finding[];
     priorities: Finding[];
-    /** v2 only. */
+    /** v2 records with operating-style answers only. */
     style?: Record<string, StoredStyle>;
     strategies?: StageStrategy[];
     questions?: StyleQuestion[];
@@ -56,6 +63,8 @@ export function storedStyle(style: OperatingStyle): Record<string, StoredStyle> 
   return Object.fromEntries(PART_ORDER.map(p => [p, { ...style[p], line: styleLine(style[p]) }]));
 }
 
+const hasAnswers = (answers: SurveyAnswers | undefined) => !!answers && Object.keys(answers).length > 0;
+
 export function analyse(d: PlayerDraft): PlayerAnalysis | null {
   const goal = growthTarget(d.goal), profit = profitability(d.business);
   if (!goal || !profit) return null;
@@ -63,13 +72,16 @@ export function analyse(d: PlayerDraft): PlayerAnalysis | null {
   const ad = adAnalysis(d.ad, profit.contributionRate);
   const style = operatingStyle(d.answers);
   const list = findings({ answers: d.answers, goal, business: d.business, profit, gap, ad, market: d.market, observations: d.observations });
-  return { goal, profit, gap, ad, findings: list, priorities: priorities(list), style: storedStyle(style), strategies: stageStrategies(d.scale?.stage, style), questions: styleQuestions(style, list) };
+  // Without any style answer there is no style to show: nothing is filled in as 50:50.
+  return { goal, profit, gap, ad, findings: list, priorities: priorities(list), ...(hasAnswers(d.answers) ? { style: storedStyle(style) } : {}), strategies: stageStrategies(d.scale?.stage, style), questions: styleQuestions(style, list) };
 }
 
 export function snapshot(d: PlayerDraft): PlayerSnapshot | null {
   const results = analyse(d);
+  const { discovery, ...rest } = d;
   return results && {
-    ...d, answers: cleanAnswers(d.answers), surveyPeriod: d.surveyPeriod ?? 'recent-3m',
+    ...rest, ...(discovery ? { discovery: { version: DISCOVERY_VERSION, answers: finalDiscovery(discovery.answers) } } : {}),
+    answers: cleanAnswers(d.answers), surveyPeriod: d.surveyPeriod ?? 'recent-3m',
     observations: cleanObservations(d.observations), plan: cleanPlan(d.plan),
     logic: PLAYER_LOGIC_VERSION, surveyVersion: SURVEY_VERSION, rules: INSIGHT_RULES_VERSION, strategyVersion: STRATEGY_VERSION, results,
   };
@@ -77,6 +89,8 @@ export function snapshot(d: PlayerDraft): PlayerSnapshot | null {
 
 /** True for records saved with the current survey (v2 percentages are available). */
 export const hasStyle = (s: PlayerSnapshot) => s.surveyVersion === SURVEY_VERSION && !!s.results.style;
+/** True for records whose step 1 was 사업 이해. */
+export const hasDiscovery = (s: PlayerSnapshot) => !!s.discovery && !!s.discovery.answers && typeof s.discovery.answers === 'object';
 
 /** Map to the common fields used by the shared library, list and validation. */
 export function playerDocument(s: PlayerSnapshot): Omit<DiagnosisDocument, 'version' | 'id' | 'createdAt'> {
@@ -158,7 +172,7 @@ export function compareReports(newer: PlayerSnapshot, older: PlayerSnapshot) {
   const styles = sameSurvey && hasStyle(newer) && hasStyle(older)
     ? PART_ORDER.map(p => ({ part: p, label: SURVEY_PARTS[p].label, pole: SURVEY_PARTS[p].a, now: a.style![p].a, before: b.style![p].a }))
     : null;
-  const changed = sameSurvey && newer.answers && older.answers
+  const changed = sameSurvey && hasAnswers(newer.answers) && hasAnswers(older.answers)
     ? Object.keys(newer.answers).filter(k => older.answers[k] !== undefined && newer.answers[k] !== older.answers[k]).length
     : null;
   const plan = older.plan ? {
