@@ -21,11 +21,21 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
  if(!uuid(trustedAdminActorId)||typeof verifyAdminSession!=='function')throw Error('invalid_configuration');
  let state=null,busy=false,epoch=0,unknown=false,confirming=false;
  const quarantine=new Set();
- async function call(path,{method='POST',body,token}={}){
+ async function call(path,{method='POST',body,token,timeoutMs=10000}={}){
   const headers={apikey:publishableKey,accept:'application/json'};if(body!==undefined)headers['content-type']='application/json';if(token)headers.authorization=`Bearer ${token}`;
-  return transport(`${origin}${path}`,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(10000)});
+  return transport(`${origin}${path}`,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(timeoutMs)});
  }
- async function revokeToken(token){if(!opaque(token)){unknown=true;return false}try{const r=await call('/auth/v1/logout?scope=local',{token});if(r?.status===204||r?.status===200)return true}catch{}quarantine.add(token);return false}
+ async function revokeToken(token){
+  if(!opaque(token)){unknown=true;return false}
+  // Revoke only this credential's local session. Two bounded attempts fit below
+  // the normal 10s quit budget; token issuance/refresh is never retried here.
+  for(let attempt=0;attempt<2;attempt++){
+   try{const r=await call('/auth/v1/logout?scope=local',{token,timeoutMs:4000});if(r?.status===204||r?.status===200){quarantine.delete(token);return true}if(r?.status!==408&&!(r?.status>=500&&r?.status<=599))break;}catch{}
+   if(attempt===0)await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  quarantine.add(token);return false;
+ }
+
  async function validate(response,expectedActor,expectedEmail){
   if(response?.status!==200){unknown=true;throw Error('auth_unavailable')}let raw;try{raw=await boundedJson(response)}catch{unknown=true;throw Error('auth_unavailable')}
   const access=raw?.access_token,refresh=raw?.refresh_token;
