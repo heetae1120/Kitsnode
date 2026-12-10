@@ -284,8 +284,10 @@ export function AdConnectionPanel({transport,onRefresh,onManualStatusChange,manu
         <li>선택한 계정에서 <strong>설정 → 권한 관리 → 회원 관리</strong>로 이동합니다.</li>
         <li><strong>권한 받은 회원</strong> 화면에서 <strong>회원 초대</strong>를 누르고, 네이버의 회원 초대 정책을 확인한 뒤 동의합니다.</li>
         <li>초대할 회원 ID에 <strong>kitsnode</strong>를 입력하고 <strong>가입 여부 조회</strong>를 누릅니다.</li>
-        <li>권한을 <strong>운영 조회</strong>로 선택하고 초대를 완료합니다. <strong>초대 중인 회원</strong>에서 발송 여부를 확인해 주세요.</li>
+        <li>필요에 따라 <strong>운영 조회</strong> 또는 <strong>운영 관리</strong>를 직접 선택하고 초대를 완료합니다. <strong>초대 중인 회원</strong>에서 발송 여부를 확인해 주세요.</li>
       </ol>
+      <p>운영 조회는 광고 성과 확인과 진단에 사용합니다. 운영 관리는 광고 관리, 회원 관리, 충전·환불 요청 등 더 넓은 권한을 포함합니다. 상담 후 자동 입찰은 준비 중이며 권한 선택만으로 실행되지 않습니다.</p>
+      <p>자동 초대 기능은 현재 운영 조회 요청만 지원합니다. 운영 관리 초대는 네이버 광고주센터에서 직접 진행해 주세요.</p>
       {active.map(c=><p key={c.requestId}><a className="store-text-link" href={`https://ads.naver.com/manage/ad-accounts/${c.adAccountId}/settings/authorities/members/invited`} target="_blank" rel="noopener noreferrer">등록된 계정 {c.adAccountId} 회원 관리 바로가기 (새 창)</a></p>)}
       <ManualInviteRequest userId={currentUser} refreshKey={refreshKey} onRefresh={onRefresh} onStatusChange={onManualStatusChange}/>
       <p className="ad-invitation-footer">초대 발송 후 키츠노드에서 초대를 확인하고 수락해야 광고계정 연결이 완료됩니다. 연결 완료 후 광고 데이터를 조회할 수 있습니다.</p></section>
