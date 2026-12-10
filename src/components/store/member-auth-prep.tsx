@@ -152,10 +152,10 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     const checkedUserId=memberUserId;
     consentUserRef.current=null;
     setConsentStatus('checking');
-    void consent.hasCurrent().then(async result => {
+    void consentCheckWithDeadline(consent.hasCurrent).then(async result => {
       if (active && checkedUserId && memberUserIdRef.current===checkedUserId) {
         if(result.ok && !result.accepted && requiresNaverSignupIntent(naverBoundary,naverIdentity.linked,readNaverIntent(naverStorage()))){
-          const history=await consent.hasAny();
+          const history=await consentCheckWithDeadline(consent.hasAny);
           if(!active || memberUserIdRef.current!==checkedUserId)return;
           if(!history.ok){setConsentStatus('error');return;}
           if(!history.accepted){
