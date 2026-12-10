@@ -2,7 +2,7 @@ import {verifyNaverAgreements} from './naver-agreement.mjs';
 
 // Inert until wired to an authenticated, session-aware service and a durable
 // server-only evidence store. Never take the expected subject from the client.
-export function createNaverAgreementHandler({origin, authenticate, recordEvidence, clientId, requiredTermCodes, termsVersion, privacyVersion, fetchImpl=fetch}) {
+export function createNaverAgreementHandler({origin, authenticate, recordEvidence, clientId, requiredTermCodes, termsVersion, privacyVersion, fetchImpl=fetch, reportVerificationFailure=(code)=>{void code}}) {
   const site = new URL(origin);
   if(site.origin!==origin || site.protocol!=='https:' || !clientId || !termsVersion || !privacyVersion || !Array.isArray(requiredTermCodes) || !requiredTermCodes.length || typeof authenticate!=='function' || typeof recordEvidence!=='function') throw TypeError('invalid_config');
   return async request=>{
@@ -23,8 +23,15 @@ export function createNaverAgreementHandler({origin, authenticate, recordEvidenc
       if(!body || Object.keys(body).length!==1 || typeof body.providerToken!=='string')return fail();
       const session=await authenticate(auth[1]);
       if(!session?.userId||!session?.sessionId||!session?.naverSubject)return fail(401);
-      const verified=await verifyNaverAgreements({providerToken:body.providerToken,expectedSubject:session.naverSubject,expectedClientId:clientId,requiredTermCodes,fetchImpl});
-      if(!verified.ok)return fail(403);
+      const verified=await verifyNaverAgreements({providerToken:body.providerToken,expectedSubject:session.naverSubject,expectedClientId:clientId,requiredTermCodes,fetchImpl,reportAgreementFailure:reportVerificationFailure});
+      if(!verified.ok){
+        // Report only fixed categories, never upstream content or exception text.
+        const allowed=new Set(['invalid_input','identity_mismatch','missing_agreement','unavailable']);
+        try{reportVerificationFailure(allowed.has(verified.code)?verified.code:'other')}catch{}
+        if(verified.code==='missing_agreement' && verified.canReprompt===true)
+          return Response.json({ok:false,code:'reconsent_required'},{status:409,headers});
+        return fail(403);
+      }
       // recordEvidence must atomically recheck the same active session and bind
       // the configured terms, versions and verified evidence before storing.
       if(await recordEvidence({userId:session.userId,sessionId:session.sessionId,naverSubject:session.naverSubject,clientId,termsVersion,privacyVersion,agreements:verified.agreements})!==true)return fail(503);

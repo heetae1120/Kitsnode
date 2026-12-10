@@ -15,7 +15,7 @@ function validAgreeDate(value){
   return Number(h)>=1&&Number(h)<=12&&Number(mi)<60&&Number(s)<60&&date.getUTCFullYear()===Number(year)&&date.getUTCMonth()===Number(month)-1&&date.getUTCDate()===Number(day);
 }
 
-export async function verifyNaverAgreements({providerToken, expectedSubject, expectedClientId, requiredTermCodes, fetchImpl=fetch}) {
+export async function verifyNaverAgreements({providerToken, expectedSubject, expectedClientId, requiredTermCodes, fetchImpl=fetch,reportAgreementFailure=()=>{}}) {
   if(typeof providerToken!=='string'||!providerToken||providerToken.length>8192||/[\r\n]/.test(providerToken)||
      typeof expectedSubject!=='string'||!expectedSubject||typeof expectedClientId!=='string'||!expectedClientId||
      !Array.isArray(requiredTermCodes)||requiredTermCodes.length===0||requiredTermCodes.some(x=>typeof x!=='string'||!x)||
@@ -35,9 +35,15 @@ export async function verifyNaverAgreements({providerToken, expectedSubject, exp
     const result=await get(AGREEMENT_URL);
     if(result?.result!=='success'||!Array.isArray(result.agreementInfos))return {ok:false,code:'unavailable'};
     const agreements=[];
-    for(const code of requiredTermCodes){
+    for(const [index,code] of requiredTermCodes.entries()){
       const matches=result.agreementInfos.filter(x=>x?.termCode===code&&x?.clientId===expectedClientId);
-      if(matches.length!==1||!validAgreeDate(matches[0].agreeDate))return {ok:false,code:'missing_agreement'};
+      if(matches.length!==1||!validAgreeDate(matches[0].agreeDate)){
+        const slot=index===0?'first':index===1?'second':null;
+        const reason=matches.length>1?'duplicate':matches.length===1?'invalid_date':
+          result.agreementInfos.some(x=>x?.termCode===code)?'other_client':'absent';
+        if(slot)try{reportAgreementFailure(`${slot}_${reason}`)}catch{}
+        return {ok:false,code:'missing_agreement',canReprompt:reason==='absent'};
+      }
       agreements.push({termCode:code,agreeDate:matches[0].agreeDate});
     }
     return {ok:true,agreements};

@@ -6,17 +6,21 @@ export function createNaverAgreementBridge({enabled,url,key,fetchImpl=fetch}={})
  if(typeof key!=='string'||!key||typeof fetchImpl!=='function')throw TypeError('invalid_dependencies');
  let closed=false,generation=0;const inflight=new Set();
  return Object.freeze({
-  async verify(session){
-   if(enabled!==true||closed)return false;
+  async verifyDetailed(session){
+   if(enabled!==true||closed)return 'unavailable';
    const bearer=session?.access_token,providerToken=session?.provider_token,identities=session?.user?.identities;
-   if(typeof bearer!=='string'||!bearer||bearer.length>8192||typeof providerToken!=='string'||!providerToken||providerToken.length>8192||!Array.isArray(identities)||!identities.some(i=>i?.provider==='custom:naver'))return false;
+   if(typeof bearer!=='string'||!bearer||bearer.length>8192||typeof providerToken!=='string'||!providerToken||providerToken.length>8192||!Array.isArray(identities)||!identities.some(i=>i?.provider==='custom:naver'))return 'unavailable';
    const current=generation,controller=new AbortController();inflight.add(controller);const timer=setTimeout(()=>controller.abort(),8000);
    try{
     const response=await fetchImpl(`${origin}/functions/v1/kitsnode-naver-agreement`,{method:'POST',headers:{'content-type':'application/json',apikey:key,authorization:`Bearer ${bearer}`},body:JSON.stringify({providerToken}),credentials:'omit',redirect:'error',signal:controller.signal});
-    if(closed||current!==generation||!response.ok)return false;
-    const data=await response.json();return !closed&&current===generation&&data?.ok===true&&Object.keys(data).length===1;
-   }catch{return false}finally{clearTimeout(timer);inflight.delete(controller)}
+    if(closed||current!==generation)return 'unavailable';
+    const data=await response.json();if(closed||current!==generation)return 'unavailable';
+    if(response.ok&&data?.ok===true&&Object.keys(data).length===1)return 'verified';
+    if(response.status===409&&data?.ok===false&&data?.code==='reconsent_required'&&Object.keys(data).length===2)return 'reconsent_required';
+    return 'unavailable';
+   }catch{return 'unavailable'}finally{clearTimeout(timer);inflight.delete(controller)}
   },
+  async verify(session){return await this.verifyDetailed(session)==='verified'},
   cancel(){generation++;for(const c of inflight)c.abort();inflight.clear()},
   dispose(){closed=true;generation++;for(const c of inflight)c.abort();inflight.clear()}
  });

@@ -23,6 +23,6 @@ test('member account controls remain unique across logout and subsequent logins'
   assert.equal(await page.locator('[aria-label="네이버 정보 확인"]').count(),0);
   assert.equal(warnings.length,0, 'duplicate React keys detected');
   await page.getByRole('button',{name:'로그아웃'}).click();
-  await page.getByRole('button',{name:'네이버 로그인'}).waitFor();
+  await page.getByRole('button',{name:'네이버로 시작하기'}).waitFor();
  }
 });
