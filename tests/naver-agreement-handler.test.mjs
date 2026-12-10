@@ -35,5 +35,28 @@ test('one-screen consent accepts absent optional contact without saving supplied
 test('one-screen missing age evidence and failed persistence never complete signup',async()=>{
   let writes=0;
   const handler=createNaverAgreementHandler({...config,signupTerms:{age:'age',contact:'contact'},authenticate:async()=>({userId:'user',sessionId:'session',naverSubject:'naver-id'}),recordEvidence:async()=>{writes++;return true},fetchImpl:async url=>Response.json(url.endsWith('/me')?{resultcode:'00',response:{id:'naver-id'}}:agreement)});
-  assert.equal((await handler(request({providerToken:'token'}))).status,403);assert.equal(writes,0);
+  assert.equal((await handler(request({providerToken:'token'}))).status,409);assert.equal(writes,0);
+});
+
+test('verification diagnostics contain only safe fixed categories and never affect auth',async()=>{
+ for(const scenario of ['identity_mismatch','missing_agreement','unavailable']){
+  const reports=[];
+  const handler=createNaverAgreementHandler({...config,authenticate:async()=>({userId:'private-user',sessionId:'private-session',naverSubject:'private-subject'}),recordEvidence:async()=>{throw Error('must not record')},reportVerificationFailure:code=>{reports.push(code);throw Error('logger unavailable')},fetchImpl:async url=>{
+    if(scenario==='unavailable')throw Error('private-provider-token');
+    if(url.endsWith('/me'))return Response.json({resultcode:'00',response:{id:scenario==='identity_mismatch'?'other-subject':'private-subject'}});
+    return Response.json({result:'success',agreementInfos:[]});
+  }});
+  assert.equal((await handler(request({providerToken:'private-provider-token'}))).status,scenario==='missing_agreement'?409:403);
+  assert.deepEqual(reports,scenario==='missing_agreement'?['first_absent',scenario]:[scenario]);
+  assert.doesNotMatch(JSON.stringify(reports),/private|token|subject|user|session/);
+ }
+});
+test('malformed or other-client agreement does not ask the browser to reprompt',async()=>{
+ for(const bad of [
+  {...agreement.agreementInfos[0],clientId:'other'},
+  {...agreement.agreementInfos[0],agreeDate:'bad-date'},
+ ]){
+  const handler=createNaverAgreementHandler({...config,authenticate:async()=>({userId:'user',sessionId:'session',naverSubject:'naver-id'}),recordEvidence:async()=>{throw Error('not allowed')},fetchImpl:async url=>Response.json(url.endsWith('/me')?{resultcode:'00',response:{id:'naver-id'}}:{result:'success',agreementInfos:[bad,agreement.agreementInfos[1]]})});
+  assert.equal((await handler(request({providerToken:'synthetic'}))).status,403);
+ }
 });

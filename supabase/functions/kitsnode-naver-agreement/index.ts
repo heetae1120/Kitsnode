@@ -20,6 +20,7 @@ function configure(){
  const oneScreen=Deno.env.get('KITS_NAVER_ONE_SCREEN_ENABLED')==='true';
  return createNaverAgreementHandler({origin:'https://heetae1120.github.io',clientId,termsVersion,privacyVersion,requiredTermCodes,
   signupTerms:oneScreen?{age:'kits_age_20261210',contact:'kits_member_contact_20261210'}:null,
+  reportVerificationFailure:(code:string)=>console.warn('naver_agreement_verification_failed',code),
   authenticate:createNaverAuthContext({authClient}),
   recordEvidence:async(e:any)=>{const args=oneScreen?{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_base_agreements:e.agreements,p_age_date:e.ageDate,p_contact_date:e.contactDate,p_name:e.profile.name,p_phone:e.profile.phone,p_contact_email:e.profile.email}:{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_agreements:e.agreements};const {data,error}=await admin.rpc(oneScreen?'kits_naver_complete_one_screen':'kits_naver_agreement_record_candidate',args);return !error&&data===true;}
  });

@@ -8,3 +8,12 @@ test('verified response uses only fixed endpoint with no ambient credentials',as
 test('unverified responses, errors and disposal do not establish consent',async()=>{for(const fetchImpl of [async()=>new Response(null,{status:503}),async()=>Response.json({ok:true,extra:1}),async()=>{throw Error('offline')}]){const b=createNaverAgreementBridge({...config,enabled:true,fetchImpl});assert.equal(await b.verify(session),false)}let finish;const bridge=createNaverAgreementBridge({...config,enabled:true,fetchImpl:()=>new Promise(r=>finish=r)});const pending=bridge.verify(session);bridge.dispose();finish(Response.json({ok:true}));assert.equal(await pending,false);assert.equal(await bridge.verify(session),false)});
 test('rejects unsafe endpoints',()=>{for(const url of ['http://abcdefghijklmnopqrst.supabase.co','https://evil.test','https://abcdefghijklmnopqrst.supabase.co/extra'])assert.throws(()=>createNaverAgreementBridge({...config,url}))});
 test('session change aborts pending request and prevents stale success',async()=>{let finish,signal;const bridge=createNaverAgreementBridge({...config,enabled:true,fetchImpl:(_url,options)=>{signal=options.signal;return new Promise(r=>finish=r)}});const pending=bridge.verify(session);bridge.cancel();assert.equal(signal.aborted,true);finish(Response.json({ok:true}));assert.equal(await pending,false);bridge.dispose()});
+test('only the precise absent-term response requests one consent retry',async()=>{
+ const response=(code,status,extra={})=>async()=>Response.json({ok:false,code,...extra},{status});
+ for(const [fetchImpl,want] of [[response('reconsent_required',409),'reconsent_required'],[response('reconsent_required',403),'unavailable'],[response('reconsent_required',409,{extra:1}),'unavailable'],[response('unavailable',409),'unavailable'],[response('unavailable',503),'unavailable'],[async()=>Response.json({ok:true}),'verified']]){
+  const b=createNaverAgreementBridge({...config,enabled:true,fetchImpl});assert.equal(await b.verifyDetailed(session),want);
+ }
+});
+test('a stale absent-term response cannot initiate consent retry',async()=>{
+ let finish;const b=createNaverAgreementBridge({...config,enabled:true,fetchImpl:()=>new Promise(r=>finish=r)});const p=b.verifyDetailed(session);b.cancel();finish(Response.json({ok:false,code:'reconsent_required'},{status:409}));assert.equal(await p,'unavailable');
+});

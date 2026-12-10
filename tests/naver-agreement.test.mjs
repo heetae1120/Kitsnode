@@ -38,3 +38,22 @@ test('optional contact consent is recorded only when present with valid app and 
   }
   assert.equal((await verifyNaverAgreements({...request,optionalTermCodes:['terms'],fetchImpl:mock()})).code,'invalid_input');
 });
+
+test('missing agreement diagnostic emits only fixed term position and failure type',async()=>{
+ for(const index of [0,1]){
+  const slot=index===0?'first':'second',target=agreement.agreementInfos[index];
+  const others=agreement.agreementInfos.filter((_,i)=>i!==index);
+  for(const [reason,items] of [
+   ['absent',[]],
+   ['other_client',[{...target,clientId:'sensitive-other-client'}]],
+   ['duplicate',[target,target]],
+   ['invalid_date',[{...target,agreeDate:'sensitive-date'}]],
+  ]){
+   const reports=[];
+   const result=await verifyNaverAgreements({...config,fetchImpl:mock(profile,{result:'success',agreementInfos:[...others,...items]}),reportAgreementFailure:value=>{reports.push(value);throw Error('must not change response')}});
+   assert.equal(result.code,'missing_agreement');
+   assert.deepEqual(reports,[`${slot}_${reason}`]);
+   assert.doesNotMatch(JSON.stringify(reports),/sensitive|terms|privacy/);
+  }
+ }
+});
