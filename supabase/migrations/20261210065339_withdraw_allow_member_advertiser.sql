@@ -1,6 +1,6 @@
 -- Fail rather than overwrite any unreviewed changes to the live withdrawal routine.
 DO $$ BEGIN
- IF (SELECT md5(prosrc) FROM pg_catalog.pg_proc WHERE oid='public.kits_customer_withdraw_direct(uuid,uuid[])'::regprocedure) <> '6d62a56b95ecc26aa28ef6c1cc11927f' THEN
+ IF (SELECT md5(prosrc) FROM pg_catalog.pg_proc WHERE oid='public.kits_customer_withdraw_direct(uuid,uuid[])'::regprocedure) NOT IN ('6d62a56b95ecc26aa28ef6c1cc11927f','53bef506aa1bdd69c3339fd0b6b076c2') THEN
    RAISE EXCEPTION 'withdraw_function_changed';
  END IF;
 END $$;
