@@ -20,7 +20,8 @@ import {plannerMarketFees} from '@/lib/planner-market-fees';
 import {plannerLiveCosts} from '@/lib/planner-live-costs';
 import {useDiagnosisInputGuide} from './use-diagnosis-input-guide';
 import {PlayerStory} from './player-story/player-story';
-import {StarterField} from './starter-field/starter-field';
+import {SignalWaveBackground} from './signal-wave-background';
+import './starter-field/starter-daylight.css';
 import {ResumeChoice,ProgressSaveBar} from './diagnosis-progress';
 import {loadProgress,saveProgress,clearProgress,type SavedProgress} from '@/lib/diagnosis-progress';
 import '@/app/tools/marketing-planner.css';
@@ -336,8 +337,22 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const unitProfit=price!==null&&unitCost!==null?price-unitCost:null;
  const itemName=completedReport?.name??draft.name.trim();
  const hasLoss=unitProfit!==null&&unitProfit<0;
+ function signalFraction(){
+  if(step>=3)return 1;
+  if(step===1){
+   return [draft.name.trim(),budget!==null&&budget>=0,price!==null&&price>0,
+    originalCost!==null&&originalCost>=0,quantity!==null&&Number.isSafeInteger(quantity)&&quantity>0].filter(Boolean).length/5;
+  }
+  const checks=extras.map(([key])=>{
+   const value=enteredNumber(draft[key]);
+   return value!==null&&value>=0&&(!(key==='feePercent'||key==='returnRate')||value<=100);
+  });
+  checks.push(Boolean(market));
+  if(Number(draft.returnRate)>0)checks.push((enteredNumber(draft.returnHandling)??-1)>=0);
+  return checks.filter(Boolean).length/checks.length;
+ }
  return <div ref={guideRoot} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn={mode==='player'?'':undefined} data-kn-player={mode==='player'?'':undefined} data-starter-flow={mode==='starter'?'':undefined} data-preview-stage={step===3&&report&&previewStage==='3-keywords'?'3-keywords':String(step)} data-diagnosis-stage={step}>
-  {mode==='starter'&&<StarterField step={step}/>}
+  {mode==='starter'&&<SignalWaveBackground step={Math.min(step,3)} steps={3} fraction={signalFraction()} quiet={step>=3}/>}
   <div className="ds-sticky-summary" ref={stickySummary}>
   <DiagnosisHeader mode={mode} onChoose={()=>{setSelectedMode(null);requestAnimationFrame(()=>{choiceHeading.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});}}/>
   {(step<3||mode==='starter')&&<aside className={`mp-live-bar ${hasLoss?'is-loss':''}`} aria-label="실시간 상품 손익" aria-live="polite">

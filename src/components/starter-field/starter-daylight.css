@@ -264,3 +264,5 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow[data
     & .mp-tablet-budget .sd-result-summary>div:first-child dd {font-size:clamp(23px,6vw,30px);}
   }
 }
+/* The purchase capacity is an ordinary quantity on the input surface. */
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow] #mp-quantity-capacity b{color:var(--ui-ink)!important}

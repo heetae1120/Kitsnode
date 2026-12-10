@@ -1,0 +1,60 @@
+.mp-shell:is([data-starter-flow], [data-player-flow]) { isolation: isolate; }
+.kn-signal {
+  position: sticky;
+  top: 100svh;
+  height: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+  color: #777;
+  color: light-dark(#777, #d9d9d9);
+}
+.kn-signal svg {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: block;
+  width: 93%;
+  height: 67svh;
+  /* Leave the form clear while preserving the full sweep along the bottom and right margin. */
+  mask-image: linear-gradient(90deg, transparent 54%, #0002 70%, #000 92%),
+    linear-gradient(0deg, #000, #000b 13%, transparent 38%);
+}
+.kn-signal :is(path, line) {
+  stroke: currentColor;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  fill: none;
+  transition: opacity 600ms ease-out;
+}
+.kn-signal-fan path { opacity: .15; stroke-width: .8px; }
+.kn-signal .kn-signal-lower path { opacity: .13; }
+.kn-signal .kn-signal-guide { opacity: .24; }
+.kn-signal .kn-signal-active { opacity: .25; transition: stroke-dashoffset 650ms ease-out; }
+.kn-signal-stem line { opacity: .12; }
+.kn-signal-stem circle { fill: currentColor; opacity: .45; }
+.kn-signal-stem[data-connected] line { opacity: .21; }
+.kn-signal-node {
+  fill: #d6251b;
+  opacity: .74;
+  offset-path: var(--signal-path);
+  offset-distance: var(--node-distance);
+  transition: offset-distance 650ms ease-out;
+}
+.kn-signal[data-quiet] svg { opacity: .48; }
+.mp-shell:has(.sr-doc, .kn-consult, dialog[open]) > .kn-signal { display: none; }
+@media (max-width: 1024px) {
+  .kn-signal svg { width: 94%; height: 54svh; }
+  .kn-signal-fan path:nth-child(even), .kn-signal-stem:nth-of-type(even) { display: none; }
+}
+@media (max-width: 600px) {
+  .kn-signal svg {
+    width: 92%;
+    height: min(26svh, 200px);
+    mask-image: linear-gradient(90deg, transparent 74%, #0008 98%),
+      linear-gradient(0deg, #000, #0006 23%, transparent 54%);
+  }
+  .kn-signal-fan path:not(:nth-child(4n+1)) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .kn-signal * { transition: none !important; } }
+@media print { .kn-signal { display: none !important; } }

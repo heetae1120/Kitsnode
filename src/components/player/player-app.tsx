@@ -2,12 +2,13 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {DiagnosisHeader} from '../diagnosis-header';
+import {SignalWaveBackground} from '../signal-wave-background';
 import {DiagnosisDownload} from '../diagnosis-download';
 import {useDiagnosisBack} from '../use-diagnosis-back';
 import {growthTarget,profitability,goalErrors,businessErrors} from '@/lib/player/analysis';
 import {activeSurveyItems,cleanAnswers,surveyComplete,type SurveyAnswers,type SurveyPeriod} from '@/lib/player/survey';
 import {analyse,snapshot,playerDocument,takePlayerHandoff,type PlayerSnapshot} from '@/lib/player/document';
-import {DISCOVERY_PARTS,DISCOVERY_VERSION,cleanDiscovery,discoveryComplete,hasDiscoveryInput,type DiscoveryAnswers} from '@/lib/player/discovery';
+import {DISCOVERY_PARTS,DISCOVERY_VERSION,cleanDiscovery,discoveryComplete,hasDiscoveryInput,isVisible,missingAnswers,partQuestions,type DiscoveryAnswers} from '@/lib/player/discovery';
 import {cleanObservations,emptyObservations,type MarketEvidence,type Observations} from '@/lib/player/insights';
 import {emptyScale,type BusinessScale} from '@/lib/player/strategies';
 import {cleanPlan,planSuggestions,type ActionPlan} from '@/lib/player/plan';
@@ -50,6 +51,25 @@ type Draft={stage:Stage;discoveryPart:number;discovery:DiscoveryAnswers;answers:
 const initial:Draft={stage:'intro',discoveryPart:0,discovery:{},answers:{},surveyPeriod:'recent-3m',goal:emptyGoal,scale:emptyScale,business:emptyBusiness,observations:emptyObservations,ad:emptyAd,market:null,plan:null};
 
 const STAGES=Object.keys(STEP_OF) as Stage[];
+function signalFraction(stage:Stage,d:Draft){
+ if(stage==='discovery'){
+  const part=DISCOVERY_PARTS[d.discoveryPart].key;
+  const count=partQuestions(part).filter(q=>isVisible(q,d.discovery)).length;
+  const answered=count?1-missingAnswers(part,d.discovery).length/count:1;
+  return (d.discoveryPart+answered)/DISCOVERY_PARTS.length;
+ }
+ if(stage==='discovery-summary')return 1;
+ if(stage==='goal')return 1-Object.keys(goalErrors(goalInput(d.goal))).length/4;
+ if(stage==='business'){
+  const errors=businessErrors(businessInput(d.business));
+  const fields=(['monthlySales','productCost','monthlyUnits','avgPrice'] as const)
+   .filter(key=>key==='monthlySales'||key==='productCost'||d.business[key]!=='');
+  return fields.filter(key=>!errors[key]).length/fields.length;
+ }
+ if(STEP_OF[stage]===4)return ['profit','growth','market','ads'].indexOf(stage)/4;
+ if(stage==='plan')return d.plan?.problem.trim()?1:0;
+ return 0;
+}
 /** Restore only known fields with the default's type, so an old or partial draft can never break a step. */
 function mergeStrings<T extends Record<string,string>>(base:T,raw:unknown):T{
  const out={...base};
@@ -183,6 +203,8 @@ export function PlayerApp({film}:{film:boolean}){
  const stage:Stage=d.stage==='discovery-summary'&&!discoveryComplete(d.discovery)?'discovery':later&&needsDiscovery(d)&&!(d.stage==='report'&&doc)?'discovery-intro':(['profit','growth','market','ads','plan','report'] as Stage[]).includes(d.stage)&&!results?(goal?'business':'goal'):d.stage;
 
  return <div ref={root} className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis pl-root" data-player-flow="" data-stage={stage}>
+  {!pending&&stage!=='intro'&&stage!=='report'&&<SignalWaveBackground step={STEP_OF[stage]} steps={5}
+    fraction={signalFraction(stage,d)} quiet={STEP_OF[stage]>=4}/>}
   <DiagnosisHeader mode="player" onChoose={()=>router.push('/tools/')}/>
   {pending?<main className="mp-main pl-main"><ResumeChoice className="pl-resume" title="PLAYER" nameLabel={pending.data.goal.business.trim()?'사업명':'상품·서비스'} step={pending.step} name={pending.name} savedAt={pending.savedAt}
     onResume={()=>{const draft=pending.data;setPending(null);setSavedAt(pending.savedAt);go(draft.stage);setD(draft);}}
