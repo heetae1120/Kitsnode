@@ -21,6 +21,9 @@ test('member account controls remain unique across logout and subsequent logins'
   assert.equal(await page.locator('.member-menu[aria-labelledby="member-settings-title"] dialog.member-profile-dialog').count(),1);
   assert.equal(await page.getByRole('button',{name:'네이버 정보 다시 가져오기'}).count(),0);
   assert.equal(await page.locator('[aria-label="네이버 정보 확인"]').count(),0);
+  const order=await page.locator('.member-menu[aria-labelledby="member-settings-title"]').evaluate(menu=>({advertiser:[...menu.children].findIndex(e=>e.textContent?.includes('광고주 계정')),withdraw:[...menu.children].findIndex(e=>e.getAttribute('aria-label')==='회원 탈퇴'),last:menu.children.length-1}));
+  assert.ok(order.advertiser>=0&&order.withdraw>order.advertiser);
+  assert.equal(order.withdraw,order.last);
   assert.equal(warnings.length,0, 'duplicate React keys detected');
   await page.getByRole('button',{name:'로그아웃'}).click();
   await page.getByRole('button',{name:'네이버로 시작하기'}).waitFor();
