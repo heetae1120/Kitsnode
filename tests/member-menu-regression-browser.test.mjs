@@ -19,6 +19,8 @@ test('member account controls remain unique across logout and subsequent logins'
   await page.waitForTimeout(100);
   assert.equal(await page.locator('.member-menu[aria-labelledby="member-settings-title"] button').filter({hasText:'계정 정보 수정'}).count(),1);
   assert.equal(await page.locator('.member-menu[aria-labelledby="member-settings-title"] dialog.member-profile-dialog').count(),1);
+  assert.equal(await page.getByRole('button',{name:'네이버 정보 다시 가져오기'}).count(),0);
+  assert.equal(await page.locator('[aria-label="네이버 정보 확인"]').count(),0);
   assert.equal(warnings.length,0, 'duplicate React keys detected');
   await page.getByRole('button',{name:'로그아웃'}).click();
   await page.getByRole('button',{name:'네이버 로그인'}).waitFor();
