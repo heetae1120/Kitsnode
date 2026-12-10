@@ -18,6 +18,7 @@ function configure(){
  // separate consent to collect, use, share, or market personal information.
  const requiredTermCodes=['kits_terms_174ef0291b6cbedf2a0f5d38','kits_privacy_1c353080eb8976c31e6c675c'];
  return createNaverAgreementHandler({origin:'https://heetae1120.github.io',clientId,termsVersion,privacyVersion,requiredTermCodes,
+  reportVerificationFailure:(code:string)=>console.warn('naver_agreement_verification_failed',code),
   authenticate:createNaverAuthContext({authClient}),
   recordEvidence:async(e:any)=>{const {data,error}=await admin.rpc('kits_naver_agreement_record_candidate',{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_agreements:e.agreements});return !error&&data===true;}
  });

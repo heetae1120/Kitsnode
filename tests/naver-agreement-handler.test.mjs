@@ -21,3 +21,25 @@ test('session, origin, bounds, and persistence failure are fail-closed',async()=
   let x=setup();assert.equal((await x.handler(request({providerToken:'n'},{authorization:'Bearer bad'}))).status,401);assert.equal((await x.handler(request({providerToken:'n'},{origin:'https://other.test'}))).status,403);assert.equal((await x.handler(request({providerToken:'n'.repeat(12000)}))).status,400);assert.equal(x.writes.length,0);
   x=setup({store:false});assert.equal((await x.handler(request({providerToken:'naver-token'}))).status,503);
 });
+test('verification diagnostics contain only safe fixed categories and never affect auth',async()=>{
+ for(const scenario of ['identity_mismatch','missing_agreement','unavailable']){
+  const reports=[];
+  const handler=createNaverAgreementHandler({...config,authenticate:async()=>({userId:'private-user',sessionId:'private-session',naverSubject:'private-subject'}),recordEvidence:async()=>{throw Error('must not record')},reportVerificationFailure:code=>{reports.push(code);throw Error('logger unavailable')},fetchImpl:async url=>{
+    if(scenario==='unavailable')throw Error('private-provider-token');
+    if(url.endsWith('/me'))return Response.json({resultcode:'00',response:{id:scenario==='identity_mismatch'?'other-subject':'private-subject'}});
+    return Response.json({result:'success',agreementInfos:[]});
+  }});
+  assert.equal((await handler(request({providerToken:'private-provider-token'}))).status,scenario==='missing_agreement'?409:403);
+  assert.deepEqual(reports,scenario==='missing_agreement'?['first_absent',scenario]:[scenario]);
+  assert.doesNotMatch(JSON.stringify(reports),/private|token|subject|user|session/);
+ }
+});
+test('malformed or other-client agreement does not ask the browser to reprompt',async()=>{
+ for(const bad of [
+  {...agreement.agreementInfos[0],clientId:'other'},
+  {...agreement.agreementInfos[0],agreeDate:'bad-date'},
+ ]){
+  const handler=createNaverAgreementHandler({...config,authenticate:async()=>({userId:'user',sessionId:'session',naverSubject:'naver-id'}),recordEvidence:async()=>{throw Error('not allowed')},fetchImpl:async url=>Response.json(url.endsWith('/me')?{resultcode:'00',response:{id:'naver-id'}}:{result:'success',agreementInfos:[bad,agreement.agreementInfos[1]]})});
+  assert.equal((await handler(request({providerToken:'synthetic'}))).status,403);
+ }
+});

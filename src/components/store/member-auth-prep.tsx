@@ -25,6 +25,7 @@ import { MemberNaverProfile } from './member-naver-profile';
 import {fetchNaverProfile} from '@/lib/member-naver-profile.mjs';
 import {createUsernameClient} from '@/lib/member-username-client.mjs';
 import {createNaverAgreementBridge} from '@/lib/member-naver-agreement.mjs';
+import {claimNaverReconsent,clearNaverReconsent,consentCheckWithDeadline} from '@/lib/member-naver-reconsent.mjs';
 
 const naverErrorText: Record<string,string> = {
   identity_conflict:'이미 다른 계정에 연결된 네이버 계정입니다. 기존 연결을 확인해 주세요.',
@@ -100,6 +101,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     const socialEnabled=canUseMemberNaver(config);
     const naver = createNaverAuth({auth:current.auth,trustedOrigin:window.location.origin,redirectTo,allowSignIn:socialEnabled,allowLink:socialEnabled && config.link});
     const naverAgreement=createNaverAgreementBridge({enabled:socialEnabled&&process.env.NEXT_PUBLIC_NAVER_AGREEMENT_ENABLED==='true',url:config.url,key:config.key});
+    const memberConsent=createMemberConsent(current);
     let active=true, agreementAttempted=false, agreementEpoch=0, agreementAccess:string|null=null;
     const {data:{subscription}} = current.auth.onAuthStateChange((event,session) => {
       const nextId=session?.user?.id || null;
@@ -118,13 +120,27 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
       if(socialEnabled&&process.env.NEXT_PUBLIC_NAVER_AGREEMENT_ENABLED==='true'&&!agreementAttempted&&nextId&&session&&providerToken&&naverIdentityState(session.user).linked&&(event==='SIGNED_IN'||event==='INITIAL_SESSION')){
         agreementAttempted=true;const epoch=agreementEpoch;setNaverAgreementPending(true);
         // Do not await within Supabase's auth callback; the SDK may hold its lock.
-        setTimeout(()=>{if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;void naverAgreement.verify({...session,provider_token:providerToken}).then(ok=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId){if(ok)setConsentRefresh(n=>n+1);setNaverAgreementPending(false)}}).catch(()=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverAgreementPending(false)})},0);
+        setTimeout(()=>{if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;void (async()=>{
+          const result=await naverAgreement.verifyDetailed({...session,provider_token:providerToken});
+          if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;
+          if(result==='verified'){clearNaverReconsent(naverStorage(),nextId);setConsentRefresh(n=>n+1);setNaverAgreementPending(false);return;}
+          if(result==='reconsent_required'){
+            const currentConsent=await consentCheckWithDeadline(memberConsent.hasCurrent);
+            if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;
+            if(currentConsent.ok&&!currentConsent.accepted&&claimNaverReconsent(naverStorage(),nextId)){
+              const redirect=await naver.reconsent();
+              if(!active||epoch!==agreementEpoch||memberUserIdRef.current!==nextId)return;
+              if(redirect.ok){setTimeout(()=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverAgreementPending(false)},10000);return;}
+            }
+          }
+          setNaverAgreementPending(false);
+        })().catch(()=>{if(active&&epoch===agreementEpoch&&memberUserIdRef.current===nextId)setNaverAgreementPending(false)})},0);
       }
       if(event === 'PASSWORD_RECOVERY') setRecovery(true);
       if(event === 'SIGNED_OUT') setRecovery(false);
     });
     setApi({...email,updatePassword:async password=>{const result=await email.updatePassword(password);if(result.ok)setRecovery(false);return result;}});
-    setConsent(createMemberConsent(current));
+    setConsent(memberConsent);
     setSocial(naver);
     return () => { active=false;agreementEpoch++;naverAgreement.dispose();subscription.unsubscribe(); email.dispose(); usernameClient?.dispose(); };
   // Configuration is build-time only and does not change in this component's lifetime.
