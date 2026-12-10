@@ -1,0 +1,25 @@
+.member-advertiser { border-bottom: 1px solid #e2e2e2; }
+.member-advertiser > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 4px; font-weight: 700; }
+.member-advertiser > summary::-webkit-details-marker { display: none; }
+.member-advertiser > summary small { color: #666; font-size: 13px; font-weight: 400; overflow-wrap: anywhere; text-align: right; }
+.member-advertiser__content { padding: 4px 4px 24px; font-size: 14px; line-height: 1.6; }
+.member-advertiser__content h3 { margin: 0 0 10px; font-size: 18px; }
+.member-advertiser__content p { margin: 10px 0; }
+.member-advertiser__content fieldset { padding: 14px; border: 1px solid #ddd; border-radius: 8px; }
+.member-advertiser__content legend { font-weight: 700; }
+.member-advertiser__content fieldset label { display: block; margin: 10px 0; }
+.member-advertiser__content fieldset label span { display: block; margin-left: 23px; color: #555; }
+.member-advertiser__content details { margin: 12px 0; padding: 12px; background: #f6f6f6; border-radius: 8px; }
+.member-advertiser__content details summary { font-weight: 700; cursor: pointer; }
+.member-advertiser__content ol { padding-left: 22px; }
+.member-advertiser__content li { margin: 8px 0; }
+.member-advertiser__guide li { margin: 16px 0; }
+.member-advertiser__guide li > strong { display: block; }
+.member-advertiser__guide li > div { background: white; border: 1px solid #d7d7d7; border-radius: 6px; margin: 8px 0; padding: 10px; }
+.member-advertiser__guide li > div span, .member-advertiser__guide li > div b { display: block; overflow-wrap: anywhere; }
+.member-advertiser__guide li > div span { font-size: 12px; color: #666; }
+.member-advertiser__guide li > div b { margin: 4px 0; padding: 7px; background: #f2f2f2; font-weight: 600; }
+.member-advertiser__content form label { display: block; margin: 12px 0; font-weight: 600; }
+.member-advertiser__content form input:not([type=radio]) { display: block; box-sizing: border-box; width: 100%; margin-top: 6px; padding: 10px; border: 1px solid #bbb; border-radius: 6px; font: inherit; }
+.member-advertiser__content button { padding: 10px 16px; border: 0; border-radius: 6px; background: #222; color: #fff; font: inherit; font-weight: 600; }
+.member-advertiser__content button:disabled { opacity: .5; }
