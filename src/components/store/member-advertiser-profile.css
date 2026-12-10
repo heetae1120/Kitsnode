@@ -1,4 +1,6 @@
-.member-advertiser__summary { max-width: 44%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-advertiser__label { display: grid; gap: 3px; padding: 5px 0; }
+.member-advertiser__summary { display: block; overflow-wrap: anywhere; line-height: 1.5; }
+.member-panel .member-advertiser__saved { margin: 8px 0; color: var(--ui-secondary); font-size: 12px; }
 .member-advertiser-dialog { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-width: none; max-height: min(760px, calc(100dvh - 32px)); margin: auto; padding: 0; overflow: auto; border: 1px solid #454545; border-radius: 18px; background: #191919; color: #f7f7f7; box-shadow: 0 24px 80px #0009; }
 .member-advertiser-dialog::backdrop { background: #000b; }
 .member-advertiser-dialog__header { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 24px 26px 20px; border-bottom: 1px solid #383838; background: #191919; }
