@@ -19,13 +19,14 @@ export function MemberAdvertiserProfile({userId}:{userId:string}) {
   const [loadAttempt,setLoadAttempt]=useState(0);
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
+  const [savedMessage,setSavedMessage]=useState('');
   const generation=useRef(0);
   const inFlight=useRef(false);
   const dialog=useRef<HTMLDialogElement>(null);
 
   useEffect(()=>{
     const ticket=++generation.current;
-    setLoading(true);setLoadError(false);setProfile(null);setName('');setAccountId('');setPermission('view');setMessage('');
+    setLoading(true);setLoadError(false);setProfile(null);setName('');setAccountId('');setPermission('view');setMessage('');setSavedMessage('');
     const client=memberBrowserClient();
     if(!client){setLoading(false);setLoadError(true);setMessage('로그인 상태를 확인하지 못했습니다.');return;}
     void (async()=>{
@@ -61,18 +62,20 @@ export function MemberAdvertiserProfile({userId}:{userId:string}) {
       if(result.error)throw result.error;
       if(generation.current!==ticket)return;
       setProfile({advertiser_name:cleanName,ad_account_id:cleanId,desired_permission:permission});
-      setMessage('광고주 정보를 저장했습니다. 네이버 권한은 별도로 확인해 주세요.');
+      setName(cleanName);setAccountId(cleanId);
+      setMessage('');setSavedMessage('광고주 정보를 저장했습니다. 네이버 권한은 별도로 확인해 주세요.');
+      dialog.current?.close();
     } catch {if(generation.current===ticket)setMessage('저장하지 못했습니다. 로그인 상태를 확인한 후 다시 시도해 주세요.');}
     finally {inFlight.current=false;if(generation.current===ticket)setBusy(false);}
   }
 
   return <>
-    <button type="button" className="member-menu__row" onClick={()=>dialog.current?.showModal()} aria-haspopup="dialog">
+    <button type="button" className="member-menu__row" onClick={()=>{setSavedMessage('');if(!loadError)setMessage('');setName(profile?.advertiser_name ?? '');setAccountId(profile?.ad_account_id ?? '');setPermission(profile?.desired_permission ?? 'view');dialog.current?.showModal()}} aria-haspopup="dialog">
       <span className="member-menu__icon"><Building2 size={20} aria-hidden="true"/></span>
-      <span className="member-menu__label">광고주 계정</span>
-      <span className="member-menu__meta member-advertiser__summary">{profile ? `${profile.advertiser_name} · ${profile.ad_account_id}` : loading ? '확인 중' : loadError ? '불러오기 실패' : '미등록'}</span>
+      <span className="member-menu__label member-advertiser__label"><span>광고주 계정</span><span className="member-menu__meta member-advertiser__summary">{profile ? `${profile.advertiser_name} · ${profile.ad_account_id} · ${profile.desired_permission === 'manage' ? '운영 관리' : '운영 조회'}` : loading ? '확인 중' : loadError ? '불러오기 실패' : '미등록'}</span></span>
       <ChevronRight size={19} aria-hidden="true"/>
     </button>
+    {savedMessage && <p className="member-advertiser__saved" role="status">{savedMessage}</p>}
     <dialog ref={dialog} className="member-advertiser-dialog" aria-labelledby="member-advertiser-title" onCancel={event=>{if(inFlight.current)event.preventDefault()}}>
       <header className="member-advertiser-dialog__header"><div><span className="member-advertiser-dialog__eyebrow">ACCOUNT SETTINGS</span><h2 id="member-advertiser-title">광고주 계정</h2><p>네이버 광고 계정을 등록하고 키츠노드를 초대해 주세요.</p></div><button className="member-advertiser-dialog__close" type="button" aria-label="닫기" disabled={busy} onClick={()=>dialog.current?.close()}><X size={20} aria-hidden="true"/></button></header>
       <div className="member-advertiser__content">
