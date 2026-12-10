@@ -23,3 +23,18 @@ test('upstream failures and invalid configuration never establish consent',async
   assert.equal((await verifyNaverAgreements({...config,providerToken:'bad\r\n',fetchImpl:mock()})).code,'invalid_input');
   assert.equal((await verifyNaverAgreements({...config,fetchImpl:async()=>{throw Error('secret message')}})).code,'unavailable');
 });
+test('optional contact consent is recorded only when present with valid app and date',async()=>{
+  const contact={termCode:'contact',clientId:'client',agreeDate:'10:30:00.000 AM 12/10/2026'};
+  const request={...config,optionalTermCodes:['contact']};
+  const given=await verifyNaverAgreements({...request,fetchImpl:mock(profile,{result:'success',agreementInfos:[...agreement.agreementInfos,contact]})});
+  assert.deepEqual(given.optionalAgreements,[{termCode:'contact',agreed:true,agreeDate:contact.agreeDate}]);
+  for(const list of [agreement.agreementInfos,[...agreement.agreementInfos,{...contact,clientId:'other'}]]){
+    const missing=await verifyNaverAgreements({...request,fetchImpl:mock(profile,{result:'success',agreementInfos:list})});
+    assert.deepEqual(missing.optionalAgreements,[{termCode:'contact',agreed:false}]);
+  }
+  for(const extra of [[contact,contact],[{...contact,agreeDate:'invalid'}]]){
+    const malformed=await verifyNaverAgreements({...request,fetchImpl:mock(profile,{result:'success',agreementInfos:[...agreement.agreementInfos,...extra]})});
+    assert.equal(malformed.code,'invalid_agreement');
+  }
+  assert.equal((await verifyNaverAgreements({...request,optionalTermCodes:['terms'],fetchImpl:mock()})).code,'invalid_input');
+});

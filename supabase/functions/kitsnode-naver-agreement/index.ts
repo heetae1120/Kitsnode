@@ -17,9 +17,11 @@ function configure(){
  // Its evidence records acknowledgement of the notice only; it is not a
  // separate consent to collect, use, share, or market personal information.
  const requiredTermCodes=['kits_terms_174ef0291b6cbedf2a0f5d38','kits_privacy_1c353080eb8976c31e6c675c'];
+ const oneScreen=Deno.env.get('KITS_NAVER_ONE_SCREEN_ENABLED')==='true';
  return createNaverAgreementHandler({origin:'https://heetae1120.github.io',clientId,termsVersion,privacyVersion,requiredTermCodes,
+  signupTerms:oneScreen?{age:'kits_age_20261210',contact:'kits_member_contact_20261210'}:null,
   authenticate:createNaverAuthContext({authClient}),
-  recordEvidence:async(e:any)=>{const {data,error}=await admin.rpc('kits_naver_agreement_record_candidate',{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_agreements:e.agreements});return !error&&data===true;}
+  recordEvidence:async(e:any)=>{const args=oneScreen?{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_base_agreements:e.agreements,p_age_date:e.ageDate,p_contact_date:e.contactDate,p_name:e.profile.name,p_phone:e.profile.phone,p_contact_email:e.profile.email}:{p_user:e.userId,p_session:e.sessionId,p_naver_subject:e.naverSubject,p_terms_version:e.termsVersion,p_privacy_version:e.privacyVersion,p_client_id:e.clientId,p_agreements:e.agreements};const {data,error}=await admin.rpc(oneScreen?'kits_naver_complete_one_screen':'kits_naver_agreement_record_candidate',args);return !error&&data===true;}
  });
 }
 Deno.serve(async request=>{try{return await configure()(request)}catch{return Response.json({ok:false,code:'unavailable'},{status:503,headers:{'cache-control':'no-store'}})}});

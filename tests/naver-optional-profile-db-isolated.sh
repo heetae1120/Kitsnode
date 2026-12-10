@@ -29,19 +29,26 @@ SELECT set_config('test.uid','00000000-0000-4000-8000-000000000001',false);
 SELECT set_config('test.jwt','{"session_id":"00000000-0000-4000-8000-000000000011"}',false);
 DO $$ DECLARE u uuid:='00000000-0000-4000-8000-000000000001'; BEGIN
  IF NOT public.kitsnode_my_naver_profile_pending() THEN RAISE EXCEPTION 'new profile not pending'; END IF;
- IF public.kitsnode_complete_naver_profile_v3(u,'','','',true,false)<>'invalid_input' THEN RAISE EXCEPTION 'consent omitted'; END IF;
+ INSERT INTO public.kitsnode_email_profiles(user_id,username,name,phone) VALUES(u,'legacy','Legacy','01012345678');
+ IF NOT public.kitsnode_my_naver_profile_pending() THEN RAISE EXCEPTION 'legacy row without collection evidence bypassed gate'; END IF;
+ DELETE FROM public.kitsnode_email_profiles WHERE user_id=u;
+ IF public.kitsnode_complete_naver_profile_v3(u,'홍길동','','',true,false)<>'invalid_input' THEN RAISE EXCEPTION 'unconsented data accepted'; END IF;
+ IF public.kitsnode_complete_naver_profile_v3(u,'','','',true,false)<>'created' THEN RAISE EXCEPTION 'declining consent should allow signup'; END IF;
+ IF public.kitsnode_my_naver_profile_pending() THEN RAISE EXCEPTION 'declined contact pending'; END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'홍길동','','','',false)<>'collection_consent_required' THEN RAISE EXCEPTION 'unconsented edit accepted'; END IF;
+ DELETE FROM public.kitsnode_email_profiles WHERE user_id=u;
  IF public.kitsnode_complete_naver_profile_v3(u,'','','',false,true)<>'invalid_input' THEN RAISE EXCEPTION 'age omitted'; END IF;
  IF public.kitsnode_complete_naver_profile_v3('00000000-0000-4000-8000-000000000002','','','',true,true)<>'verification_required' THEN RAISE EXCEPTION 'cross user accepted'; END IF;
  IF public.kitsnode_complete_naver_profile_v3(u,'','','',true,true)<>'created' THEN RAISE EXCEPTION 'empty profile rejected'; END IF;
  IF public.kitsnode_my_naver_profile_pending() THEN RAISE EXCEPTION 'empty profile incorrectly pending'; END IF;
- IF public.kitsnode_update_member_profile_v2(u,'홍길동','01012345678','','test@example.test')<>'updated' THEN RAISE EXCEPTION 'edit failed: %',public.kitsnode_update_member_profile_v2(u,'홍길동','01012345678','','test@example.test'); END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'홍길동','01012345678','','test@example.test',true)<>'updated' THEN RAISE EXCEPTION 'edit failed: %',public.kitsnode_update_member_profile_v2(u,'홍길동','01012345678','','test@example.test',true); END IF;
  IF public.kitsnode_complete_naver_profile_v3(u,'New name','01098765432','other@example.test',true,true)<>'updated' THEN RAISE EXCEPTION 'repeat failed'; END IF;
  IF NOT EXISTS(SELECT 1 FROM public.kitsnode_email_profiles WHERE user_id=u AND name='홍길동' AND phone='01012345678' AND contact_email='test@example.test') THEN RAISE EXCEPTION 'manual profile overwritten'; END IF;
- IF public.kitsnode_update_member_profile_v2(u,'','wrong','','')<>'invalid_input' THEN RAISE EXCEPTION 'invalid phone accepted'; END IF;
- IF public.kitsnode_update_member_profile_v2(u,'','---','','')<>'invalid_input' THEN RAISE EXCEPTION 'empty phone formatting accepted'; END IF;
- IF public.kitsnode_update_member_profile_v2(u,'','','','')<>'updated' THEN RAISE EXCEPTION 'clear optional fields failed'; END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'','wrong','','',false)<>'invalid_input' THEN RAISE EXCEPTION 'invalid phone accepted'; END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'','---','','',false)<>'invalid_input' THEN RAISE EXCEPTION 'empty phone formatting accepted'; END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'','','','',false)<>'updated' THEN RAISE EXCEPTION 'clear optional fields failed'; END IF;
  DELETE FROM auth.sessions WHERE user_id=u;
- IF public.kitsnode_update_member_profile_v2(u,'','','','')<>'verification_required' THEN RAISE EXCEPTION 'revoked session accepted'; END IF;
+ IF public.kitsnode_update_member_profile_v2(u,'','','','',false)<>'verification_required' THEN RAISE EXCEPTION 'revoked session accepted'; END IF;
 END $$;
 UPDATE auth.users SET email_confirmed_at=now() WHERE id='00000000-0000-4000-8000-000000000002';
 INSERT INTO auth.sessions VALUES ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000002',NULL);
@@ -51,8 +58,8 @@ INSERT INTO public.kitsnode_email_profiles(user_id,username,name,phone) VALUES (
 SELECT set_config('test.uid','00000000-0000-4000-8000-000000000002',false);
 SELECT set_config('test.jwt','{"session_id":"00000000-0000-4000-8000-000000000012"}',false);
 DO $$ BEGIN
- IF public.kitsnode_update_member_profile_v2('00000000-0000-4000-8000-000000000002','','','','')<>'invalid_input' THEN RAISE EXCEPTION 'email required fields relaxed'; END IF;
- IF public.kitsnode_update_member_profile_v2('00000000-0000-4000-8000-000000000002','Test','01012345678','','')<>'updated' THEN RAISE EXCEPTION 'email profile update failed'; END IF;
+ IF public.kitsnode_update_member_profile_v2('00000000-0000-4000-8000-000000000002','','','','',false)<>'invalid_input' THEN RAISE EXCEPTION 'email required fields relaxed'; END IF;
+ IF public.kitsnode_update_member_profile_v2('00000000-0000-4000-8000-000000000002','Test','01012345678','','',false)<>'updated' THEN RAISE EXCEPTION 'email profile update failed'; END IF;
 END $$;
 SQL
 printf '%s\n' 'Optional Naver profile: isolated database tests passed.'

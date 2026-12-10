@@ -2,7 +2,8 @@ import {verifyNaverAgreements} from './naver-agreement.mjs';
 
 // Inert until wired to an authenticated, session-aware service and a durable
 // server-only evidence store. Never take the expected subject from the client.
-export function createNaverAgreementHandler({origin, authenticate, recordEvidence, clientId, requiredTermCodes, termsVersion, privacyVersion, fetchImpl=fetch}) {
+/** @param {{origin:string,authenticate:Function,recordEvidence:Function,clientId:string,requiredTermCodes:string[],termsVersion:string,privacyVersion:string,signupTerms?:{age:string,contact:string}|null,fetchImpl?:typeof fetch}} options */
+export function createNaverAgreementHandler({origin, authenticate, recordEvidence, clientId, requiredTermCodes, termsVersion, privacyVersion, signupTerms=null, fetchImpl=fetch}) {
   const site = new URL(origin);
   if(site.origin!==origin || site.protocol!=='https:' || !clientId || !termsVersion || !privacyVersion || !Array.isArray(requiredTermCodes) || !requiredTermCodes.length || typeof authenticate!=='function' || typeof recordEvidence!=='function') throw TypeError('invalid_config');
   return async request=>{
@@ -23,8 +24,26 @@ export function createNaverAgreementHandler({origin, authenticate, recordEvidenc
       if(!body || Object.keys(body).length!==1 || typeof body.providerToken!=='string')return fail();
       const session=await authenticate(auth[1]);
       if(!session?.userId||!session?.sessionId||!session?.naverSubject)return fail(401);
-      const verified=await verifyNaverAgreements({providerToken:body.providerToken,expectedSubject:session.naverSubject,expectedClientId:clientId,requiredTermCodes,fetchImpl});
+      const requested=signupTerms?[...requiredTermCodes,signupTerms.age]:requiredTermCodes;
+      const verified=await verifyNaverAgreements({providerToken:body.providerToken,expectedSubject:session.naverSubject,expectedClientId:clientId,requiredTermCodes:requested,optionalTermCodes:signupTerms?[signupTerms.contact]:[],fetchImpl});
       if(!verified.ok)return fail(403);
+      if(signupTerms){
+        const age=verified.agreements.find(x=>x.termCode===signupTerms.age);
+        const contact=verified.optionalAgreements?.find(x=>x.termCode===signupTerms.contact);
+        if(!age||!contact)return fail(403);
+        let profile={name:'',phone:'',email:''};
+        if(contact.agreed){
+          const upstream=await fetchImpl('https://openapi.naver.com/v1/nid/me',{headers:{authorization:`Bearer ${body.providerToken}`},redirect:'error',signal:AbortSignal.timeout(5000)});
+          if(!upstream.ok)return fail(502);
+          const payload=await upstream.json(),data=payload?.response;
+          if(payload?.resultcode!=='00'||data?.id!==session.naverSubject)return fail(403);
+          const clean=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)?v.trim():'';
+          const phone=clean(data.mobile,30).replace(/[ -]/g,''),email=clean(data.email,254);
+          profile={name:clean(data.name,100),phone:/^01[016789][0-9]{7,8}$/.test(phone)?phone:'',email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)?email:''};
+        }
+        if(await recordEvidence({userId:session.userId,sessionId:session.sessionId,naverSubject:session.naverSubject,clientId,termsVersion,privacyVersion,agreements:verified.agreements.filter(x=>x.termCode!==signupTerms.age),ageDate:age.agreeDate,contactDate:contact.agreed?contact.agreeDate:null,profile})!==true)return fail(503);
+        return Response.json({ok:true},{headers});
+      }
       // recordEvidence must atomically recheck the same active session and bind
       // the configured terms, versions and verified evidence before storing.
       if(await recordEvidence({userId:session.userId,sessionId:session.sessionId,naverSubject:session.naverSubject,clientId,termsVersion,privacyVersion,agreements:verified.agreements})!==true)return fail(503);

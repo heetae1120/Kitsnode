@@ -15,11 +15,13 @@ function validAgreeDate(value){
   return Number(h)>=1&&Number(h)<=12&&Number(mi)<60&&Number(s)<60&&date.getUTCFullYear()===Number(year)&&date.getUTCMonth()===Number(month)-1&&date.getUTCDate()===Number(day);
 }
 
-export async function verifyNaverAgreements({providerToken, expectedSubject, expectedClientId, requiredTermCodes, fetchImpl=fetch}) {
+export async function verifyNaverAgreements({providerToken, expectedSubject, expectedClientId, requiredTermCodes, optionalTermCodes=[], fetchImpl=fetch}) {
   if(typeof providerToken!=='string'||!providerToken||providerToken.length>8192||/[\r\n]/.test(providerToken)||
      typeof expectedSubject!=='string'||!expectedSubject||typeof expectedClientId!=='string'||!expectedClientId||
      !Array.isArray(requiredTermCodes)||requiredTermCodes.length===0||requiredTermCodes.some(x=>typeof x!=='string'||!x)||
-     new Set(requiredTermCodes).size!==requiredTermCodes.length) return {ok:false,code:'invalid_input'};
+     new Set(requiredTermCodes).size!==requiredTermCodes.length ||
+     !Array.isArray(optionalTermCodes)||optionalTermCodes.some(x=>typeof x!=='string'||!x)||
+     new Set([...requiredTermCodes,...optionalTermCodes]).size!==requiredTermCodes.length+optionalTermCodes.length) return {ok:false,code:'invalid_input'};
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),5000);
   const get=async url=>{
@@ -40,6 +42,15 @@ export async function verifyNaverAgreements({providerToken, expectedSubject, exp
       if(matches.length!==1||!validAgreeDate(matches[0].agreeDate))return {ok:false,code:'missing_agreement'};
       agreements.push({termCode:code,agreeDate:matches[0].agreeDate});
     }
-    return {ok:true,agreements};
+    // An absent optional term means no consent has been demonstrated. Never
+    // infer that it was declined or that the provider displayed it to this
+    // particular account. Malformed or duplicate evidence fails closed.
+    const optionalAgreements=[];
+    for(const code of optionalTermCodes){
+      const matches=result.agreementInfos.filter(x=>x?.termCode===code&&x?.clientId===expectedClientId);
+      if(matches.length>1||(matches.length===1&&!validAgreeDate(matches[0].agreeDate)))return {ok:false,code:'invalid_agreement'};
+      optionalAgreements.push({termCode:code,agreed:matches.length===1,...(matches.length===1?{agreeDate:matches[0].agreeDate}:{})});
+    }
+    return optionalTermCodes.length?{ok:true,agreements,optionalAgreements}:{ok:true,agreements};
   } catch {return {ok:false,code:'unavailable'}} finally {clearTimeout(timer)}
 }

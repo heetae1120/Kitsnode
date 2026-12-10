@@ -161,7 +161,7 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     if(!current){setProfileStatus('error');return ()=>{active=false};}
     void Promise.all([current.rpc('kitsnode_my_email_profile_pending'),current.rpc('kitsnode_my_naver_profile_pending')]).then(([email,naver])=>{if(active&&memberUserIdRef.current===memberUserId){if(email.error||naver.error||typeof email.data!=='boolean'||typeof naver.data!=='boolean'){setProfileStatus('error');return}setNaverProfilePending(naver.data);setProfileStatus(email.data||naver.data?'pending':'ready')}}).catch(()=>{if(active)setProfileStatus('error')});
     return ()=>{active=false};
-  },[signedIn,recovery,memberUserId]);
+  },[signedIn,recovery,memberUserId,consentRefresh]);
   useEffect(() => {
     let active=true; setAccountName(null); setContactEmail(null);
     if (!signedIn || !memberUserId) return () => { active=false; };
