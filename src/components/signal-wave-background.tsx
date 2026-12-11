@@ -14,8 +14,8 @@ function lowerStrand(t: number) {
     S 932 ${349 + 89*t}, 1020 ${352 + 112*t}`;
 }
 const spine = upperStrand(0).replace(/\s+/g, ' ');
-const upperFan = Array.from({length: 11}, (_, i) => upperStrand((i + 1) / 11));
-const lowerFan = Array.from({length: 9}, (_, i) => lowerStrand(i / 8));
+const upperFan = Array.from({length: 7}, (_, i) => upperStrand((i + 1) / 7));
+const lowerFan = Array.from({length: 5}, (_, i) => lowerStrand(i / 4));
 const signals = [
   [408,531], [487,504], [569,471], [653,443], [750,341],
   [775,293], [805,250], [854,184], [913,98], [970,30],
@@ -32,8 +32,8 @@ export function SignalWaveBackground({step, steps, fraction, quiet = false}: {
     <svg viewBox="0 0 1000 620" preserveAspectRatio="none" focusable="false" style={{
       '--signal-path': `path("${spine}")`, '--node-distance': `${distance * 100}%`,
     } as CSSProperties}>
-      <g className="kn-signal-fan">{upperFan.map(d => <path key={d} d={d}/>)}</g>
-      <g className="kn-signal-fan kn-signal-lower">{lowerFan.map(d => <path key={d} d={d}/>)}</g>
+      <g className="kn-signal-fan">{upperFan.map((d, i) => <path key={d} d={d} data-pending={i % 2 === 1 && i / upperFan.length > progress || undefined}/>)}</g>
+      <g className="kn-signal-fan kn-signal-lower">{lowerFan.map((d, i) => <path key={d} d={d} data-pending={i % 2 === 1 && i / lowerFan.length > progress || undefined}/>)}</g>
       <path d={spine} className="kn-signal-guide"/>
       <path d={spine} className="kn-signal-active" pathLength="1" strokeDasharray="1 1" strokeDashoffset={1 - distance}/>
       {signals.map(([x, y], index) => <g className="kn-signal-stem" key={x}

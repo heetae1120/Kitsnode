@@ -6,8 +6,7 @@
   z-index: -1;
   pointer-events: none;
   user-select: none;
-  color: #777;
-  color: light-dark(#777, #d9d9d9);
+  color: var(--ui-ink);
 }
 .kn-signal svg {
   position: absolute;
@@ -27,16 +26,17 @@
   fill: none;
   transition: opacity 600ms ease-out;
 }
-.kn-signal-fan path { opacity: .15; stroke-width: .8px; }
-.kn-signal .kn-signal-lower path { opacity: .13; }
-.kn-signal .kn-signal-guide { opacity: .24; }
+.kn-signal .kn-signal-fan path { stroke: var(--ui-wave-primary); stroke-width: .8px; }
+.kn-signal .kn-signal-lower path { stroke: var(--ui-wave-secondary); }
+.kn-signal .kn-signal-fan path[data-pending] { opacity: .3; }
+.kn-signal .kn-signal-guide { opacity: .18; }
 .kn-signal .kn-signal-active { opacity: .25; transition: stroke-dashoffset 650ms ease-out; }
 .kn-signal-stem line { opacity: .12; }
-.kn-signal-stem circle { fill: currentColor; opacity: .45; }
+.kn-signal-stem circle { fill: currentColor; opacity: .32; }
 .kn-signal-stem[data-connected] line { opacity: .21; }
 .kn-signal-node {
-  fill: #d6251b;
-  opacity: .74;
+  fill: var(--ui-wave-node);
+  opacity: .9;
   offset-path: var(--signal-path);
   offset-distance: var(--node-distance);
   transition: offset-distance 650ms ease-out;

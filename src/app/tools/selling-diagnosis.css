@@ -28,7 +28,7 @@
   gap: clamp(24px, 6vw, 104px);
   margin-bottom: clamp(34px, 6vw, 80px);
 }
-.sd-landing .sd-kicker { color: var(--ui-accent); font-size: 14px; font-weight: 700; margin: 0 0 12px; }
+.sd-landing .sd-kicker { color:var(--ui-accent-text); font-size: 14px; font-weight: 700; margin: 0 0 12px; }
 .sd-landing h1 { font-size: clamp(38px, 6vw, 76px); line-height: 1.12; letter-spacing: -.055em; margin: 0; }
 .sd-landing-hero p:not(.sd-kicker) { max-width: 34ch; color: var(--sd-muted); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.65; margin: 22px 0 26px; }
 .profit-tool .selling-diagnosis .sd-landing .mp-primary { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; gap: 24px; padding: 13px 20px; text-decoration: none; font-weight: 700; }
@@ -36,7 +36,7 @@
 @keyframes sd-mark-enter { from { transform: rotate(-32deg) scale(.93); opacity: .68; } }
 .sd-landing-steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; padding: 0; margin: 0; list-style: none; counter-reset: sales-step; }
 .sd-landing-steps li { border-top: 1px solid var(--sd-line); padding-top: 16px; counter-increment: sales-step; }
-.sd-landing-steps li::before { content: counter(sales-step); color: var(--ui-accent); margin-right: 10px; font-variant-numeric: tabular-nums; }
+.sd-landing-steps li::before { content: counter(sales-step); color:var(--ui-accent-text); margin-right: 10px; font-variant-numeric: tabular-nums; }
 .sd-landing-steps strong { font-size: 16px; }
 .sd-landing-steps span { display: block; margin-top: 7px; color: var(--sd-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; }
 
@@ -153,7 +153,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
 
 
 html body .profit-tool .selling-diagnosis .mp-hint-button {
-  color:var(--ui-accent) !important;
+  color:var(--ui-accent-text) !important;
 }
 .selling-diagnosis .sd-apply-examples {
   flex-shrink:0;
@@ -192,11 +192,11 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-report-progress { color:var(--ui-muted) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .mp-profit-deductions summary { color:var(--ui-ink) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .mp-profit-deductions summary::marker { color:var(--ui-muted); }
-.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .mp-profit-deductions summary:is(:hover,:focus-visible) { color:var(--ui-accent) !important; }
+.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .mp-profit-deductions summary:is(:hover,:focus-visible) { color:var(--ui-accent-text) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-result-priority p { color:var(--ui-muted) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-live-bar.is-loss > p[role=alert] { color:var(--ui-negative); }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-live-values > span:not(:last-child) b { color:var(--ui-ink); }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-live-values b.ds-profit-positive { color:var(--ui-accent) !important; }
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-live-values b.ds-profit-positive { color:var(--ui-accent-text) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .kn-tablet-slide-actions > .ds-report-previous { background-color:var(--ui-subtle) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .kn-tablet-slide-actions > .ds-report-previous:hover { background-color:var(--ui-divider) !important; }
 .selling-diagnosis .ds-profit-chart figcaption {
@@ -228,7 +228,7 @@ html body .profit-tool .selling-diagnosis .ds-reorder-dashboard[data-risk="risk"
   border-radius:6px;
   background:var(--ui-background);
   color:var(--ui-ink);
-  color-scheme:light;
+  color-scheme:var(--ui-scheme, light);
   font:inherit;
   font-weight:650;
 }

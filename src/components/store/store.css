@@ -159,7 +159,7 @@
 .store-theme .ad-analysis .ad-performance-heading p,.store-theme .ad-analysis .ad-performance-section > p,.store-theme .ad-analysis .ad-performance-actions p,.store-theme .ad-analysis .ad-performance-result > p,.store-theme .ad-analysis .ad-performance-chart p { color:var(--ui-secondary); }
 .store-theme .ad-analysis .ad-performance-section legend span { background:var(--ui-selected); color:#ff9a75; }
 .store-theme .ad-analysis .ad-performance-field,.store-theme .ad-analysis .ad-performance-metrics > div { border-color:var(--ui-divider); background:#191919; }
-.store-theme .ad-analysis .ad-performance-field :is(select,input) { border-color:#666; color:var(--ui-ink); background:#101010; color-scheme:light; }
+.store-theme .ad-analysis .ad-performance-field :is(select,input) { border-color:#666; color:var(--ui-ink); background:#101010; color-scheme:var(--ui-scheme, light); }
 .store-theme .ad-analysis .ad-performance-field :is(select,input):disabled { color:#aaa; background:#242424; }
 .store-theme .ad-analysis .ad-performance-result,.store-theme .ad-analysis .ad-performance-chart { border-color:var(--ui-divider); }
 @media(max-width:600px) {

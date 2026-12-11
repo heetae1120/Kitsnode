@@ -1,8 +1,8 @@
 /* Shared public-site palette. Component geometry and semantic status colours stay local. */
 :root{--brand-secondary:var(--ui-accent);--brand-secondary-wash:var(--ui-selected);--brand-secondary-line:var(--ui-divider)}
-:root{--brand-mint:var(--ui-accent);--brand-accent:var(--ui-accent);--paper:var(--ui-background);--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--kn-ink:var(--ui-ink);--kn-rule:var(--ui-divider);--kits-field-radius:13px;color-scheme:light}
+:root{--brand-mint:var(--ui-accent);--brand-accent:var(--ui-accent);--paper:var(--ui-background);--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--kn-ink:var(--ui-ink);--kn-rule:var(--ui-divider);--kits-field-radius:13px;color-scheme:var(--ui-scheme, light)}
 html body{--kn-ink:var(--ui-ink);--kn-rule:var(--ui-divider);--kn-wash:var(--ui-divider);background:var(--ui-background);color:var(--ui-ink)}
-body .profit-tool,body .profit-tool .finance-dashboard{--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--green:var(--ui-accent);--blue:var(--ui-accent);--soft:var(--ui-divider);--background:var(--ui-background);--foreground:var(--ui-ink);background:var(--ui-background);color:var(--ui-ink);color-scheme:light}
+body .profit-tool,body .profit-tool .finance-dashboard{--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--green:var(--ui-accent);--blue:var(--ui-accent);--soft:var(--ui-divider);--background:var(--ui-background);--foreground:var(--ui-ink);background:var(--ui-background);color:var(--ui-ink);color-scheme:var(--ui-scheme, light)}
 body .kn-colophon{background:var(--ui-background);color:var(--ui-ink);border-color:var(--ui-divider)}
 body .kn-colophon p{color:var(--ui-secondary)}body .kn-colophon strong span{color:var(--ui-accent)}
 body .store-theme .store-topbar{background:var(--store-canvas);border-color:var(--store-divider)}
@@ -20,7 +20,7 @@ body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(main,section,art
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.hc-shell,.hc-card,.hc-hero-card,.tool-details,.tool-summary,.keyword-panel,.tool-table-wrap,.tool-chart,.hc-stage-card,.hc-cinema-stage,.hc-cinema-still,.lscp-progress-chapters,.about-gallery-page){--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--blue:var(--ui-accent);background-color:var(--ui-background)!important;color:var(--ui-ink);border-color:var(--ui-divider)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(h1,h2,h3,h4,label,th,dd,a,button,span,li,strong,b,summary,td){color:var(--ui-ink)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(p,small,dt,.tool-brand-caption){color:var(--ui-secondary)!important}
-body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea){background:var(--ui-divider)!important;color:var(--ui-ink)!important;border-color:#555!important;color-scheme:light}
+body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea){background:var(--ui-divider)!important;color:var(--ui-ink)!important;border-color:#555!important;color-scheme:var(--ui-scheme, light)}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea)::placeholder{color:var(--ui-secondary)}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary){background:var(--ui-accent)!important;color:#ffffff!important;border-color:var(--ui-accent)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.hc-secondary,.hc-choice,.hc-upload,.mp-secondary,.tool-details button,.lscp-progress-chapters button){background:var(--ui-divider)!important;color:var(--ui-ink)!important;border-color:#555!important}
@@ -118,7 +118,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-conversion-entry[d
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-conversion-entry[data-guide-active=true]::before{inset:0!important;border-radius:13px!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-goal-check>p.mp-compact-risk{font-size:clamp(18px,2.2vw,26px)!important;font-weight:800!important;line-height:1.6!important;margin:26px 0!important;color:var(--ui-accent)!important}
 @media(max-width:650px){html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-live-values{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;overflow:visible}html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-live-values>span{min-width:0}html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-live-bar{padding:10px 22px}}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .ds-sticky-summary{position:sticky;top:0;z-index:100;background:var(--ui-background)}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .ds-sticky-summary{position:sticky;top:0;z-index:100;background:var(--ui-section, var(--ui-background))}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .ds-sticky-summary :is(.ds-header,.mp-live-bar){position:static!important}
 
 /* Follow-up browser review: transparent menus, input treatment and report actions. */

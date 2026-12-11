@@ -23,30 +23,30 @@
 .sj p,.sj details{font-size:16px;line-height:1.65}.sj details{padding:18px 0;border-bottom:1px solid var(--k-line)}
 .sj-volume{padding:clamp(24px,5vw,64px) 0;text-align:center}
 .sj-volume p:first-child{font-size:clamp(22px,3vw,40px);font-weight:650}
-.sj-volume strong,.sj-big{display:block;color:var(--k-blue);font-size:clamp(26px,3.6vw,52px);letter-spacing:-.045em;line-height:1.25}
+.sj-volume strong,.sj-big{display:block;color:var(--k-ink);font-size:clamp(26px,3.6vw,52px);letter-spacing:-.045em;line-height:1.25}
 .sj-volume strong{font-size:clamp(38px,8vw,112px)}
 .sj .market-volumes button[aria-pressed=true]{outline:2px solid var(--k-blue)}
 .sj-split,.sj-convert{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);padding:32px 0;border-block:1px solid var(--k-line)}
 .sj-split h3{font-size:clamp(21px,2vw,29px);margin:0 0 20px}
 .sj-split input{width:100%;accent-color:var(--k-blue)}
-.sj-presets{gap:6px}.sj-presets button{border:1px solid var(--k-field);border-radius:24px;padding:6px 12px}.sj-presets button[aria-pressed=true]{border-color:var(--k-blue);background:var(--k-select);color:var(--k-blue)}
+.sj-presets{gap:6px}.sj-presets button{border:1px solid var(--k-field);border-radius:24px;padding:6px 12px}.sj-presets button[aria-pressed=true]{border-color:var(--k-blue);background:var(--k-select);color:var(--ui-accent-text)}
 .sj-stack{display:flex;height:20px;overflow:hidden;border-radius:8px}
 .sj-stack i,.sj-parts dt:before{background:var(--part);flex-shrink:0;transition:width .25s}
-.sj-stack>:nth-child(1),.sj-parts>:nth-child(1){--part:var(--k-ink)}
+.sj-stack>:nth-child(1),.sj-parts>:nth-child(1){--part:var(--color-gray-700)}
 .sj-stack>:nth-child(2),.sj-parts>:nth-child(2){--part:var(--k-field)}
 .sj-stack>:nth-child(3),.sj-parts>:nth-child(3){--part:var(--k-blue)}
-.sj-stack>:nth-child(4),.sj-parts>:nth-child(4){--part:var(--k-line)}
+.sj-stack>:nth-child(4),.sj-parts>:nth-child(4){--part:var(--k-ink)}
 .sj-split dt:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px}
 .sj-parts>div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--k-line)}
-.sj-parts dd{margin:0;font-weight:700}.sj [role=status]{color:var(--k-blue);font-weight:650}
+.sj-parts dd{margin:0;font-weight:700}.sj [role=status]{color:var(--ui-accent-text);font-weight:650}
 .sj-flow{display:flex;list-style:none;padding:0;margin:40px 0 12px}
 .sj-flow li{position:relative;flex:1;min-width:0;border-top:2px solid var(--k-blue);padding:20px 12px 8px 0}
 .sj-flow li:before{content:"";position:absolute;top:-6px;left:0;width:10px;height:10px;background:var(--k-blue);border-radius:50%}
 .sj-flow b{display:block;font-size:clamp(20px,2.2vw,32px)}
 .sj-demo{margin:28px 0;padding:clamp(20px,4vw,52px);background:var(--k-surface-2);border-radius:16px}
-.sj-query,.sj-list>*{display:flex;gap:12px;padding:16px;background:white;border-bottom:1px solid #ddd}
+.sj-query,.sj-list>*{display:flex;gap:12px;padding:16px;background:var(--ui-surface);border-bottom:1px solid var(--ui-divider)}
 .sj-query{margin-top:18px;border:2px solid var(--k-blue);border-radius:12px}
-.sj-list strong{justify-content:space-between;color:var(--k-blue);background:var(--k-select)}
+.sj-list strong{justify-content:space-between;color:var(--ui-accent-text);background:var(--k-select)}
 .sj-cost{display:block;margin-top:24px;font-size:clamp(24px,3vw,42px)}
 .sj-convert{align-items:center;text-align:center}
 .sj-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:clamp(5px,1vw,14px);width:min(100%,320px);margin:auto}
@@ -78,7 +78,8 @@
 /* Resolve the legacy report theme's important text rules within Starter only. */
 @layer starterContrast {
  .sj-next h2{font-size:var(--dx-section)!important;line-height:1.32!important;letter-spacing:-.045em!important;margin:0!important}
- .sj-next em,.sj-cost,.sj-convert strong,.sj-volume strong,.sj-volume strong span{color:var(--k-blue)!important}
+ .sj-next em,.sj-cost,.sj-convert strong{color:var(--ui-accent-text)!important}
+ .sj-volume strong,.sj-volume strong span{color:var(--ui-chart-primary)!important}
  .sj-next p,.sj p,.sj details,.sj button,.sj-next button{font-size:16px!important;line-height:1.55!important}
  .sj-next p{margin:14px 0!important;max-width:48ch}
  .sj-next nav button{width:auto!important;padding:12px 20px!important}

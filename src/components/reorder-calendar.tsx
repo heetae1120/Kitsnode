@@ -1,9 +1,10 @@
 "use client";
 import {useId,useState,type PointerEvent,type ReactNode} from 'react';
 import {stockAtDay,type reorderSchedule} from '@/lib/reorder-timeline';
+import {dateAfter} from '@/lib/reorder-calendar';
 
 type Schedule=NonNullable<ReturnType<typeof reorderSchedule>>;
-type MilestoneKind='recommended'|'arrival'|'depletion';
+type MilestoneKind='recommended'|'order'|'deadline'|'arrival'|'depletion';
 type Milestone={kind:MilestoneKind;label:string;day:number;date:string};
 const stateCopy={safe:'안전',caution:'주의',risk:'위험',pending:'일정 확인'};
 const formatDate=(date:string)=>date.replaceAll('-','.');
@@ -16,30 +17,35 @@ function Milestones({schedule,quantity}:{schedule:Schedule;quantity:number}){
  const [pinned,setPinned]=useState<MilestoneKind|null>(null);
  const active=hovered??focused??pinned;
  const {duration,arrivalDay}=schedule;
- const firstDay=Math.min(schedule.recommendedDay,arrivalDay??schedule.recommendedDay);
+ const orderDay=arrivalDay===null?null:arrivalDay-schedule.leadDays;
+ const firstDay=Math.min(schedule.recommendedDay,orderDay??schedule.recommendedDay);
  const horizon=Math.max(duration,arrivalDay??duration);
  const span=Math.max(1,horizon-firstDay);
  const percent=(day:number)=>(day-firstDay)/span*100;
  const events:Milestone[]=[
   {kind:'recommended',label:'재발주 권장일',day:schedule.recommendedDay,date:schedule.recommended},
+  {kind:'deadline',label:'발주 가능 마감일',day:schedule.deadlineDay,date:schedule.deadline},
  ];
+ if(orderDay!==null&&orderDay!==schedule.recommendedDay){
+  events.push({kind:'order',label:'설정한 재발주일',day:orderDay,date:dateAfter(schedule.start,orderDay)!});
+ }
  if(schedule.arrival&&arrivalDay!==null)events.push({kind:'arrival',label:'예상 입고일',day:arrivalDay,date:schedule.arrival});
  events.push({kind:'depletion',label:'예상 재고 소진일',day:duration,date:schedule.depletion});
  events.sort((a,b)=>a.day-b.day);
 
  // 가까운 날짜는 같은 가로 좌표를 유지하고 세로 위치만 분리합니다.
- const laneEnds=[-Infinity,-Infinity,-Infinity];
- const laneOffsets=[0,-25,25];
+ const laneOffsets=[0,-25,25,-50,50];
+ const laneEnds=laneOffsets.map(()=>-Infinity);
  const points=events.map(event=>{
   const x=percent(event.day);
-  const lane=laneEnds.findIndex(last=>x-last>=5);
+  // Leave room for 24px markers even on the narrow mobile track.
+  const lane=laneEnds.findIndex(last=>x-last>=12);
   laneEnds[lane]=x;
   return {...event,x,y:laneOffsets[lane]};
  });
  const segments=[
-  {kind:'neutral',start:firstDay,end:schedule.recommendedDay},
-  {kind:'buffer',start:schedule.recommendedDay,end:schedule.deadlineDay},
-  {kind:'risk',start:schedule.deadlineDay,end:duration},
+  {kind:'lead',start:orderDay??firstDay,end:arrivalDay??firstDay},
+  {kind:'buffer',start:arrivalDay??duration,end:duration},
   {kind:'shortage',start:duration,end:horizon},
  ].filter(segment=>segment.end>segment.start);
 
@@ -77,11 +83,11 @@ function Milestones({schedule,quantity}:{schedule:Schedule;quantity:number}){
    </li>)}
   </ol>
   <div className="ds-reorder-windows">
-   <span><i className="is-buffer"/>권장일 → 주문 마감 <b>{schedule.orderWindow}일 여유</b></span>
-   <span><i className="is-risk"/>주문 마감 → 재고 소진 <b>{duration-schedule.deadlineDay}일</b></span>
+   {arrivalDay!==null&&<span><i className="is-lead"/>발주 → 입고 <b>{schedule.leadDays}일</b></span>}
+   {schedule.daysAtArrival!==null&&schedule.daysAtArrival>=0&&<span><i className="is-buffer"/>입고 → 재고 소진 <b>{schedule.daysAtArrival}일 여유</b></span>}
    {horizon>duration&&<span><i className="is-shortage"/>입고 전 예상 품절 <b>{horizon-duration}일</b></span>}
   </div>
-  {duration>schedule.deadlineDay&&<p className="ds-reorder-legend-note">빨간 구간에 발주하면 입고 전 품절 위험이 있어요.</p>}
+  {horizon>duration&&<p className="ds-reorder-legend-note">재고 소진 후 입고까지 예상 품절 구간이 있어요.</p>}
  </div>;
 }
 

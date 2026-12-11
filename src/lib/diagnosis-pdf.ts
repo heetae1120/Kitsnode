@@ -16,14 +16,13 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
  const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
  const font=await doc.embedFont(fontBytes);
  doc.setTitle(`${r.name} · 판매 및 광고 운영 진단서`);doc.setAuthor('KITSNODE');
- const paper=!!(r.starter||r.player);
- const white=paper?rgb(0,0,0):rgb(1,1,1), muted=paper?rgb(.255,.255,.255):rgb(.85,.85,.85);
- const accent=paper?rgb(214/255,37/255,27/255):rgb(1,.51,.47),positive=white,red=paper?rgb(156/255,5/255,2/255):rgb(1,.51,.47);
- const black=paper?rgb(1,1,1):rgb(0,0,0),line=paper?rgb(.85,.85,.85):rgb(.255,.255,.255);
+ const ink=rgb(0,0,0), muted=rgb(.255,.255,.255);
+ const accent=rgb(214/255,37/255,27/255),positive=ink,red=rgb(156/255,5/255,2/255);
+ const paper=rgb(1,1,1),line=rgb(.85,.85,.85);
  const glyphWidths=new Map<string,number>();
  const width=595.28,height=841.89,margin=44;let page!:PDFPage,y=0;
- function newPage(label:string){page=doc.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:black});page.drawText('KITSNODE',{x:margin,y:height-46,size:17,font,color:white});page.drawText(label,{x:margin,y:height-70,size:9,font,color:muted});y=height-108;}
- function text(value:string,size=11,color=white){
+ function newPage(label:string){page=doc.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:paper});page.drawText('KITSNODE',{x:margin,y:height-46,size:17,font,color:ink});page.drawText(label,{x:margin,y:height-70,size:9,font,color:muted});y=height-108;}
+ function text(value:string,size=11,color=ink){
   const maxWidth=width-margin*2;let current='',currentWidth=0;
   const output=()=>{if(y<65)newPage('ANALYSIS / CONTINUED');page.drawText(current,{x:margin,y,size,font,color});y-=size*1.65;current='';currentWidth=0;};
   const advance=(ch:string)=>{const key=size+':'+ch;let value=glyphWidths.get(key);if(value===undefined){value=font.widthOfTextAtSize(ch,size);glyphWidths.set(key,value);}return value;};
@@ -73,13 +72,13 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
     text(pp.label,11);
     if(st.a===null||st.b===null){text(`운영 스타일을 분석하기 위한 응답이 더 필요합니다. (유효 응답 ${st.valid}개)`,10,muted);y-=4;continue;}
     const left=`${pp.a} ${st.a}%`,right=`${pp.b} ${st.b}%`;
-    page.drawText(left,{x:margin,y,size:10,font,color:white});
-    page.drawText(right,{x:width-margin-font.widthOfTextAtSize(right,10),y,size:10,font,color:white});
+    page.drawText(left,{x:margin,y,size:10,font,color:ink});
+    page.drawText(right,{x:width-margin-font.widthOfTextAtSize(right,10),y,size:10,font,color:ink});
     y-=14;
     const aw=barW*st.a/100,col=(side:'a'|'b')=>st.a===st.b?even:(side==='a'?st.a!>st.b!:st.b!>st.a!)?strong:soft;
     if(aw>0)page.drawRectangle({x:margin,y,width:aw,height:7,color:col('a')});
     if(barW-aw>0)page.drawRectangle({x:margin+aw,y,width:barW-aw,height:7,color:col('b')});
-    page.drawLine({start:{x:margin+barW/2,y:y-2},end:{x:margin+barW/2,y:y+9},thickness:.6,color:white});
+    page.drawLine({start:{x:margin+barW/2,y:y-2},end:{x:margin+barW/2,y:y+9},thickness:.6,color:ink});
     y-=16;
     text(st.line,9,muted);
     if(st.na)text(`해당 경험 없음 ${st.na}문항은 계산에서 제외했습니다.`,8,muted);
@@ -97,7 +96,7 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   text(`월평균 매출 ${won(p.sales)}  /  ${p.partial?'확인된 ':''}월평균 총비용 ${won(p.knownCosts)}  /  ${scope}이익률 ${pc(p.profitRate)}`,10);
   if(ad.status==='none')text('광고 미운영',10);
   else if(ad.status==='skipped')text(`현재 광고비 ${wn(s.business.adSpend)}  /  광고 분석 미진행`,10);
-  else text(`현재 광고비 ${wn(ad.spend)}  /  ROAS ${ad.roas===null?'미확인':pct(ad.roas)}  /  손익분기 ROAS ${ad.breakEvenRoas===null?(ad.rateNonPositive?'계산 불가':'미확인'):pct(ad.breakEvenRoas)}  /  광고 공헌이익 ${wn(ad.contribution)}`,10,ad.contribution!==null&&ad.contribution<0?red:white);
+  else text(`현재 광고비 ${wn(ad.spend)}  /  ROAS ${ad.roas===null?'미확인':pct(ad.roas)}  /  손익분기 ROAS ${ad.breakEvenRoas===null?(ad.rateNonPositive?'계산 불가':'미확인'):pct(ad.breakEvenRoas)}  /  광고 공헌이익 ${wn(ad.contribution)}`,10,ad.contribution!==null&&ad.contribution<0?red:ink);
   if(p.partial)text(`미확인 비용: ${p.unknownLabels.join(', ')}. 0원으로 계산하지 않았습니다.`,9,muted);
   text(`대표 키워드 ${s.market?.term||'미확인'} · 월 검색량 ${s.market?.status==='found'&&s.market.volume?`${s.market.volume}회 (조회일 ${s.market.date})`:s.market?.status==='failed'?'조회 실패 · 미확인':'미확인'}. 세금과 입력하지 않은 비용은 반영하지 않아 순이익이 아닙니다.`,9,muted);
   section('04  GROWTH DIAGNOSIS · 다음 성장을 위한 핵심 점검 사항');
@@ -160,9 +159,9 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
  text(r.name.slice(0,120),14);text(new Date(r.createdAt).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}),9,muted);y-=12;text(o.summary,11);
  if(o.afterProfit!==null){y-=10;text(`광고 후 전체 손익 · 계산상  ${money(o.afterProfit)}`,17,resultColor);text(`한 개당 남는 금액 · 계산상  ${money(o.perUnit!)}`,11,muted);}
  section('판매금액과 비용 비교 · 전량 판매 가정');
- const bars=[{label:'계획 판매금액',value:r.sales,color:white},{label:'입력한 판매 비용',value:r.costs,color:muted},...(o.adBudget!==null?[{label:'가정한 검색광고비',value:o.adBudget,color:accent},{label:'광고 후 손익 · 계산상',value:o.afterProfit!,color:resultColor}]:[])];
+ const bars=[{label:'계획 판매금액',value:r.sales,color:ink},{label:'입력한 판매 비용',value:r.costs,color:muted},...(o.adBudget!==null?[{label:'가정한 검색광고비',value:o.adBudget,color:accent},{label:'광고 후 손익 · 계산상',value:o.afterProfit!,color:resultColor}]:[])];
  const maxBar=Math.max(1,...bars.map(v=>Math.abs(v.value))),barWidth=width-2*margin;
- for(const bar of bars){if(y<110)newPage('BUSINESS DIAGNOSIS / 비교 계속');const amount=money(bar.value);page.drawText(bar.label,{x:margin,y,size:10,font,color:white});page.drawText(amount,{x:width-margin-font.widthOfTextAtSize(amount,11),y,size:11,font,color:bar.color});y-=17;page.drawRectangle({x:margin,y,width:barWidth,height:8,color:line});if(bar.value!==0)page.drawRectangle({x:margin,y,width:barWidth*Math.abs(bar.value)/maxBar,height:8,color:bar.color});y-=25;}
+ for(const bar of bars){if(y<110)newPage('BUSINESS DIAGNOSIS / 비교 계속');const amount=money(bar.value);page.drawText(bar.label,{x:margin,y,size:10,font,color:ink});page.drawText(amount,{x:width-margin-font.widthOfTextAtSize(amount,11),y,size:11,font,color:bar.color});y-=17;page.drawRectangle({x:margin,y,width:barWidth,height:8,color:line});if(bar.value!==0)page.drawRectangle({x:margin,y,width:barWidth*Math.abs(bar.value)/maxBar,height:8,color:bar.color});y-=25;}
  text('막대 길이는 금액의 크기이며, 손익의 +/−는 금액으로 구분합니다.',8,muted);
  if(o.scenarios.length){section('클릭 비용이 달라진다면?');text('구매 비율과 판매수량을 고정하고 CPC만 바꾼 참고 계산',9,muted);y-=8;const column=barWidth/3;
   o.scenarios.forEach((v,i)=>{const x=margin+column*i;page.drawText(v.label,{x,y,size:9,font,color:muted});page.drawText(money(v.profit),{x,y:y-23,size:15,font,color:v.profit<0?red:positive});});y-=46;

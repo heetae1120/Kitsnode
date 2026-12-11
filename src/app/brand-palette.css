@@ -37,4 +37,51 @@
   --ui-subtle: #f5f5f5;
   --ui-disabled: var(--color-gray-200);
   --ui-dark-accent: #ff8277;
+  --ui-input: var(--ui-surface);
+  --ui-accent-text: var(--ui-accent);
+  --ui-scheme: light;
+  --ui-disabled-text: var(--ui-muted);
+  --ui-error-surface: rgb(222 79 64 / .08);
+  --ui-warning: var(--ui-error);
+  --ui-divider-strong: var(--color-gray-700);
+}
+
+/* Set the palette at the document boundary so dialogs, tooltips and the shared
+   footer inherit it too. The agency home, brand presentation and print use their own surfaces. */
+@media screen {
+  html:has(.profit-tool, .member-page, .store-theme, [data-policy-document]):not(:has(.about-gallery-page, [data-kn-home])) {
+    color-scheme: dark;
+    --ui-scheme: dark;
+    --ui-background: var(--color-black);
+    --ui-section: #0b0b0b;
+    --ui-surface: #111;
+    --ui-input: #101010;
+    --ui-subtle: #151515;
+    --ui-raised: var(--color-gray-900);
+    --ui-ink: var(--color-white);
+    --ui-secondary: var(--color-gray-200);
+    --ui-muted: var(--color-gray-500);
+    --ui-divider: #2a2a2a;
+    --ui-control: var(--color-gray-500);
+    --ui-disabled: var(--color-gray-900);
+    --ui-disabled-text: #6f6f6f;
+    --ui-selected: var(--color-red-maroon);
+    --ui-focus: var(--ui-dark-accent);
+    --ui-accent-text: var(--ui-dark-accent);
+    --ui-positive: var(--color-white);
+    --ui-negative: var(--ui-dark-accent);
+    --ui-error: var(--ui-dark-accent);
+    --ui-chart-primary: var(--color-white);
+    --ui-chart-secondary: var(--color-gray-500);
+    --ui-chart-grid: var(--ui-divider);
+    --ui-wave-primary: rgb(255 255 255 / .16);
+    --ui-wave-secondary: rgb(255 255 255 / .09);
+    --ui-wave-node: var(--ui-accent);
+    background: var(--ui-background);
+    color: var(--ui-ink);
+  }
+  body:has([data-policy-document]) {
+    background: var(--ui-background);
+    color: var(--ui-ink);
+  }
 }

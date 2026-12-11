@@ -5,7 +5,7 @@ import styles from '../../../policy.module.css';
 export const metadata: Metadata = { title: '회원 연락 정보 수집·이용 동의 | 키츠노드' };
 
 export default function MemberContactConsentPage() {
-  return <main className={styles.policy}>
+  return <main data-policy-document="" className={styles.policy}>
     <h1>회원 연락 정보 수집·이용 동의</h1>
     <p>시행일: 2026년 12월 10일</p>
     <p>키츠노드는 아래와 같이 회원의 연락 정보를 수집하고 이용하고자 합니다.</p>

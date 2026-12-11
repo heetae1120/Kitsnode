@@ -1,7 +1,7 @@
-/* Survey steps share one light card: paper surface, ink text, blue for the current choice. */
+/* Survey controls follow the surrounding service or presentation surface. */
 html body .profit-tool .survey-page .sv-card{background:var(--ui-surface)!important;color:var(--ui-ink)!important;border:1px solid var(--ui-divider)!important;border-radius:22px!important;--kp-ink:var(--ui-ink);--kp-ink-2:var(--ui-ink);--kp-muted:var(--ui-secondary);--kp-sheet:var(--ui-surface);--kp-sheet-2:var(--ui-subtle);--kp-accent:var(--ui-accent)}
 html body .profit-tool .survey-page .sv-card :is(fieldset,.sv-progress){background:transparent!important;background-image:none!important;border-color:var(--ui-divider)!important}
-html body .profit-tool .survey-page .sv-card :is(input,textarea,select){background:#fff!important;color:var(--ui-ink)!important;border:1px solid var(--ui-control)!important;border-radius:10px!important;color-scheme:light}
+html body .profit-tool .survey-page .sv-card :is(input,textarea,select){background:var(--ui-input)!important;color:var(--ui-ink)!important;border:1px solid var(--ui-control)!important;border-radius:10px!important;color-scheme:var(--ui-scheme, light)}
 html body .profit-tool .survey-page .sv-card :is(h2,label,span,legend,button,a){color:var(--ui-ink)!important}
 html body .profit-tool .survey-page .sv-card :is(p,small){color:var(--ui-secondary)!important}
 html body .profit-tool .survey-page .sv-card :is(input,textarea)::placeholder{color:var(--ui-control)!important;opacity:1}

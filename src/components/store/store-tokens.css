@@ -1,17 +1,17 @@
 /* Derived from the admin design system; isolated to the new store area. */
 .store-theme {
-  color-scheme: light;
+  color-scheme:var(--ui-scheme, light);
   --store-font: var(--font-pretendard), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --store-canvas: var(--ui-background);
   --store-rail: var(--ui-background);
   --store-selected: var(--ui-selected);
-  --store-surface: var(--ui-background);
-  --store-surface-subtle: var(--ui-divider);
+  --store-surface: var(--ui-surface);
+  --store-surface-subtle: var(--ui-subtle);
   --store-text: var(--ui-ink);
   --store-text-secondary: var(--ui-secondary);
   --store-text-muted: var(--ui-secondary);
   --store-border: var(--ui-divider);
-  --store-control-border: #666666;
+  --store-control-border: var(--ui-control);
   --store-divider: var(--ui-divider);
   --store-primary: var(--ui-accent);
   --store-primary-hover: var(--ui-hover);
