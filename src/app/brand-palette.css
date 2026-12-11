@@ -1,87 +1,74 @@
+/* Between Sky & Sunset · sRGB values taken from the approved service picker. */
 :root {
-  --color-black: #000000;
-  --color-gray-900: #202020;
-  --color-gray-700: #414141;
-  --color-gray-500: #989898;
-  --color-gray-200: #d9d9d9;
-  --color-white: #ffffff;
-  --color-red-primary: #d6251b;
-  --color-red-maroon: #370000;
-  --color-red-deep: #5e0000;
-  --color-red-signal: #9c0502;
-  --color-red-base: #c80905;
-  --color-red-soft: #de4f40;
-  --ui-background: var(--color-white);
-  --ui-surface: var(--color-white);
-  --ui-ink: var(--color-black);
-  --ui-secondary: var(--color-gray-700);
-  --ui-divider: var(--color-gray-200);
-  --ui-accent: var(--color-red-primary);
-  --ui-hover: var(--color-red-base);
-  --ui-pressed: var(--color-red-signal);
-  --ui-focus: var(--color-red-primary);
-  --ui-error: var(--color-red-signal);
-  --ui-positive: var(--color-gray-900);
-  --ui-negative: var(--color-red-signal);
-  --ui-chart-primary: var(--color-red-primary);
-  --ui-chart-secondary: var(--color-gray-700);
-  --ui-chart-grid: var(--color-gray-200);
-  --ui-dark: var(--color-black);
-  --ui-dark-surface: var(--color-gray-900);
-  --ui-on-dark: var(--color-white);
-  --ui-on-dark-muted: var(--color-gray-200);
-  --ui-dark-line: var(--color-gray-700);
-  --ui-muted: #595959;
-  --ui-control: #767676;
-  --ui-selected: #fbe9e8;
-  --ui-subtle: #f5f5f5;
-  --ui-disabled: var(--color-gray-200);
-  --ui-dark-accent: #ff8277;
-  --ui-input: var(--ui-surface);
-  --ui-accent-text: var(--ui-accent);
+  --sky: #8caed0;
+  --deep-sky: #648ab8;
+  --light-sky: #bcd3ea;
+  --orange: #e76f3d;
+  --ember: #b83f15;
+  --apricot: #f2a36b;
+  --peach: #f5c99b;
+  --ivory: #fff3e3;
+  --navy: #203c70;
+  --ink-blue: #172b4d;
+  --slate: #49617e;
+  --brand-skyline:
+    radial-gradient(ellipse 440px 190px at 80px 0, rgb(32 60 112 / .16), transparent),
+    radial-gradient(ellipse 68% 40% at 5% 39%, var(--light-sky) 4%, transparent 90%),
+    radial-gradient(ellipse 58% 40% at 98% 50%, var(--peach) 0%, transparent 86%),
+    linear-gradient(162deg, var(--deep-sky), var(--sky) 16%, var(--light-sky) 31%,
+      var(--ivory) 49%, var(--peach) 64%, var(--apricot) 79%, var(--orange) 100%);
+  --brand-skyline-mobile: linear-gradient(174deg, var(--deep-sky), var(--sky) 13%, var(--light-sky) 29%,
+      var(--ivory) 45%, var(--peach) 64%, var(--apricot) 81%, var(--orange));
   --ui-scheme: light;
-  --ui-disabled-text: var(--ui-muted);
-  --ui-error-surface: rgb(222 79 64 / .08);
-  --ui-warning: var(--ui-error);
-  --ui-divider-strong: var(--color-gray-700);
+  --ui-background: #ffffff;
+  --ui-section: #f5f9fd;
+  --ui-surface: #fff;
+  --ui-input: #fff;
+  --ui-raised: #fff;
+  --ui-ink: var(--ink-blue);
+  --ui-secondary: #394f6e;
+  --ui-muted: var(--slate);
+  --ui-control: #748aa4;
+  --ui-divider: #d0dcea;
+  --ui-divider-strong: #a2b5cc;
+  --ui-selected: #dceafb;
+  --ui-subtle: #edf4fc;
+  --ui-disabled: #e0e8f1;
+  --ui-disabled-text: #52657c;
+  /* Small white type needs a deeper orange than the decorative sunset. */
+  --ui-accent: var(--ember);
+  --ui-accent-text: #a73910;
+  --ui-hover: #9d3511;
+  --ui-pressed: #832d11;
+  --ui-focus: var(--navy);
+  --ui-success-surface: #e3f4eb;
+  --ui-positive: #136448;
+  --ui-negative: #ad2341;
+  --ui-error: var(--ui-negative);
+  --ui-error-surface: #fff0f3;
+  --ui-warning: #86500a;
+  --ui-chart-primary: var(--navy);
+  --ui-chart-secondary: var(--deep-sky);
+  --ui-chart-grid: var(--ui-divider);
+  --ui-chart-target: var(--orange);
+  --ui-wave-primary: rgb(32 60 112 / .18);
+  --ui-wave-secondary: rgb(100 138 184 / .21);
+  --ui-wave-node: var(--orange);
+  --ui-dark: var(--ink-blue);
+  --ui-dark-surface: var(--navy);
+  --ui-on-dark: #fff;
+  --ui-on-dark-muted: #e1ebf8;
+  --ui-dark-line: #526c91;
+  --ui-dark-accent: var(--peach);
+  --glass-medium: rgb(255 255 255 / .78);
+  --glass-line: rgb(255 255 255 / .76);
+  --glass-shadow: 0 12px 30px -20px rgb(32 60 112 / .22), inset 0 1px 2px white;
+  --diagnosis-wash: linear-gradient(157deg, #dcebf9 0, #f5f9fd 39%, #fffbf5 84%, #ffe7d2);
 }
-
-/* Set the palette at the document boundary so dialogs, tooltips and the shared
-   footer inherit it too. The agency home, brand presentation and print use their own surfaces. */
 @media screen {
-  html:has(.profit-tool, .member-page, .store-theme, [data-policy-document]):not(:has(.about-gallery-page, [data-kn-home])) {
-    color-scheme: dark;
-    --ui-scheme: dark;
-    --ui-background: var(--color-black);
-    --ui-section: #0b0b0b;
-    --ui-surface: #111;
-    --ui-input: #101010;
-    --ui-subtle: #151515;
-    --ui-raised: var(--color-gray-900);
-    --ui-ink: var(--color-white);
-    --ui-secondary: var(--color-gray-200);
-    --ui-muted: var(--color-gray-500);
-    --ui-divider: #2a2a2a;
-    --ui-control: var(--color-gray-500);
-    --ui-disabled: var(--color-gray-900);
-    --ui-disabled-text: #6f6f6f;
-    --ui-selected: var(--color-red-maroon);
-    --ui-focus: var(--ui-dark-accent);
-    --ui-accent-text: var(--ui-dark-accent);
-    --ui-positive: var(--color-white);
-    --ui-negative: var(--ui-dark-accent);
-    --ui-error: var(--ui-dark-accent);
-    --ui-chart-primary: var(--color-white);
-    --ui-chart-secondary: var(--color-gray-500);
-    --ui-chart-grid: var(--ui-divider);
-    --ui-wave-primary: rgb(255 255 255 / .16);
-    --ui-wave-secondary: rgb(255 255 255 / .09);
-    --ui-wave-node: var(--ui-accent);
-    background: var(--ui-background);
-    color: var(--ui-ink);
-  }
-  body:has([data-policy-document]) {
-    background: var(--ui-background);
-    color: var(--ui-ink);
-  }
+  html { color-scheme: light; background: var(--ui-background); color: var(--ui-ink); }
+  body:has([data-policy-document]) { background: var(--ui-background); color: var(--ui-ink); }
+}
+@media (max-width: 760px) {
+  :root { --brand-skyline: var(--brand-skyline-mobile); }
 }

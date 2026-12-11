@@ -35,7 +35,7 @@
 .kn-consult .kc-agreements details {margin-left:28px; font-size:14px}
 .kn-consult [role=alert] {color:var(--ui-negative)}
 .kn-consult [role=status]:empty {margin:0}
-.kn-consult .mp-primary:disabled {opacity:.65}
+.kn-consult .mp-primary:disabled {cursor:not-allowed}
 @media(max-width:720px){
   .kn-consult {padding:20px 0}
   .kc-columns {grid-template-columns:1fr}

@@ -21,7 +21,7 @@ export function HomeDiagnosis(){
     root.current?.closest<HTMLElement>('.kn-home')?.setAttribute('data-leaving','');
     window.setTimeout(()=>router.push(diagnosis.cta.href),240);
   }
-  return <section className="kn-diagnosis" id="diagnosis" ref={root} data-tone="dark" aria-labelledby="kn-diagnosis-title">
+  return <section className="kn-diagnosis" id="diagnosis" ref={root} data-tone="light" aria-labelledby="kn-diagnosis-title">
     <div className="kn-wrap kn-diagnosis-inner">
       <h2 id="kn-diagnosis-title" className="kn-diagnosis-title">{diagnosis.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>
       <div className="kn-diagnosis-foot" data-reveal="">

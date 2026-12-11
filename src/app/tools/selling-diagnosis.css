@@ -6,7 +6,7 @@
   --sd-line: var(--k-line);
   --sd-orange: var(--k-blue);
   color: var(--ui-ink);
-  background: var(--k-paper);
+  background: var(--dx-canvas);
 }
 
 .selling-diagnosis :is(h1, h2, h3, p, label, summary) { word-break: keep-all; overflow-wrap: break-word; }
@@ -40,15 +40,6 @@
 .sd-landing-steps strong { font-size: 16px; }
 .sd-landing-steps span { display: block; margin-top: 7px; color: var(--sd-muted); font-size: 14px; line-height: 1.55; word-break: keep-all; }
 
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis .ds-choice { max-width: calc(var(--sd-content) + 2 * var(--sd-pad)); padding: clamp(28px, 5vw, 64px) var(--sd-pad) 56px; }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis .ds-choice h1 { font-size: clamp(32px, 5vw, 56px); margin-bottom: clamp(20px, 3vw, 36px); }
-.selling-diagnosis .ds-choice-grid { gap: 14px; }
-.selling-diagnosis .ds-choice-card { min-height: 225px; padding: clamp(16px, 2.4vw, 30px); justify-content: flex-start; }
-.selling-diagnosis .ds-card-title { font-size: clamp(29px, 4vw, 48px); margin: 4px 0 0; }
-.selling-diagnosis .ds-choice-art { width: clamp(54px, 8vw, 112px); top: 22px; right: 22px; }
-.selling-diagnosis .ds-choice-card .ds-card-description { max-width: calc(100% - clamp(62px, 9vw, 128px)); font-size: 14px; line-height: 1.55; margin: 9px 0 18px; word-break: keep-all; }
-.selling-diagnosis .ds-card-action { min-height: 40px; margin-top: auto; padding-top: 14px; font-size: 14px; }
-.selling-diagnosis .ds-card-action svg { flex: none; width: 20px; height: 20px; }
 
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-main { max-width: calc(var(--sd-content) + 2 * var(--sd-pad)); padding: clamp(18px, 3.3vw, 46px) var(--sd-pad) 64px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-steps { gap: clamp(8px, 2vw, 20px); margin: 0 0 clamp(18px, 3vw, 32px); }
@@ -75,7 +66,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow :is(.mp-name, .mp-field-label>label) { font-size: 16px; font-weight: 650; line-height: 1.4; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-name { margin-bottom: 0; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow :is(.mp-name input, .mp-input-wrap input) { font-size: 16px; min-height: 48px; }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow input[aria-invalid=true] { outline: 1px solid #ff848c; outline-offset: 2px; }
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow input[aria-invalid=true] { outline: 1px solid var(--ui-error); outline-offset: 2px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-fields:not(.mp-fields-basic) > .mp-field { padding: 14px clamp(10px, 1.5vw, 18px) 12px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-fields:not(.mp-fields-basic) > .mp-field::before { border-radius: 0; border-inline: 0; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-quantity-capacity:empty { display: none; }
@@ -83,8 +74,8 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true]::before { content: none; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] :is(.mp-field-label, .mp-field-label>label, .mp-name, .mp-market-applied, .mp-quantity-capacity, .mp-quantity-capacity small) { color: inherit !important; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] { color: var(--ui-ink) !important; }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:not([data-starter-flow],[data-player-flow]) [data-guide-active=true] :is(.mp-input-wrap, input) { border-color: #b86143 !important; }
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] .mp-quick-costs button { border-color: #555; }
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:not([data-starter-flow],[data-player-flow]) [data-guide-active=true] :is(.mp-input-wrap, input) { border-color: var(--ui-focus) !important; }
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow [data-guide-active=true] .mp-quick-costs button { border-color: var(--ui-control); }
 .selling-diagnosis .sd-form-tip { font-size: 14px; color: var(--sd-muted); margin-top: 14px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-actions { gap: 10px; margin-top: 24px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-actions>.mp-primary { min-width: 0; min-height: 48px; padding: 12px 22px; }
@@ -98,10 +89,10 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .ds-
 
 .selling-diagnosis .sd-report-progress { font-size: 13px; margin: 0 0 8px; color: var(--ui-muted); }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .ds-result-heading { padding: 0; margin: 0 0 20px; }
-.selling-diagnosis .sd-result-lead { display: grid; gap: 6px; padding: clamp(16px, 3vw, 30px); margin-bottom: 22px; background: #151515; border-left: 3px solid var(--sd-orange); }
+.selling-diagnosis .sd-result-lead { display: grid; gap: 6px; padding: clamp(16px, 3vw, 30px); margin-bottom: 22px; background: var(--ui-subtle); border-left: 3px solid var(--sd-orange); }
 .selling-diagnosis .sd-result-lead :is(p, h2) { margin: 0; font-size: 16px; line-height: 1.45; font-weight: 600; }
 .selling-diagnosis .sd-result-lead strong { display: block; color: var(--ui-ink); font-size: clamp(35px, 6.25vw, 70px); font-variant-numeric: tabular-nums; line-height: 1.14; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.selling-diagnosis .sd-result-lead strong.is-loss { color: #ff848c; }
+.selling-diagnosis .sd-result-lead strong.is-loss { color: var(--ui-error); }
 .selling-diagnosis .sd-result-lead small { font-size: 14px; line-height: 1.55; color: var(--sd-muted); }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .mp-plan-recap { gap: 0; margin: 0 0 18px; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .mp-plan-recap > div { min-width: 0; padding: 12px clamp(8px, 1.6vw, 20px); }
@@ -140,7 +131,6 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-
   .sd-landing-steps { grid-template-columns: 1fr; gap: 12px; }
   .sd-landing-steps li { padding-top: 10px; }
   .sd-landing-steps span { margin-top: 3px; }
-  .selling-diagnosis .ds-choice-card { min-height: 162px; }
   .selling-diagnosis .ds-product-capital { grid-template-columns: 1fr; }
   html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-main { padding-bottom: 42px; }
   html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .ds-sticky-summary .mp-live-values { gap: 4px 9px; }
@@ -169,25 +159,25 @@ html body .profit-tool .selling-diagnosis .mp-hint-button {
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .sd-result-summary {
   grid-template-columns:repeat(3,minmax(0,1fr));
-  background:#111111;
+  background:var(--ui-surface);
   padding-block:12px;
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .sd-result-summary > div {
   background:transparent !important;
   border:0;
-  border-inline-start:1px solid rgba(255,255,255,0.18);
+  border-inline-start:1px solid var(--ui-divider);
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .sd-result-summary > div:first-child {
-  border-inline-start:3px solid rgba(255,255,255,0.18);
+  border-inline-start:3px solid var(--ui-divider);
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .sd-result-summary dd {
-  color:#fff !important;
+  color:var(--navy) !important;
   font-size:clamp(17px,3.7vw,47px);
   line-height:1.15;
   letter-spacing:-.035em;
 }
-.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-result-summary dt { color:rgba(255,255,255,0.7) !important; }
-.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-result-summary small { color:rgba(255,255,255,0.6) !important; }
+.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-result-summary dt { color:var(--ui-secondary) !important; }
+.profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-result-summary small { color:var(--ui-secondary) !important; }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-tablet-budget .sd-result-summary dd.is-loss { color:var(--ui-negative) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .sd-report-progress { color:var(--ui-muted) !important; }
 .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow .mp-story .mp-profit-deductions summary { color:var(--ui-ink) !important; }
@@ -224,7 +214,7 @@ html body .profit-tool .selling-diagnosis .ds-reorder-dashboard[data-risk="risk"
   min-width:0;
   min-height:42px;
   padding:6px 8px;
-  border:1px solid #444;
+  border:1px solid var(--ui-divider);
   border-radius:6px;
   background:var(--ui-background);
   color:var(--ui-ink);

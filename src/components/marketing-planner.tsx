@@ -1,11 +1,11 @@
 "use client";
-import Link from 'next/link';
+import {ServiceChoice} from './service-choice';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import { useDraftPreviewStage, isDraftPreviewMode } from '@/lib/draft-preview-stage';
 import {AD_KEYWORD_LABEL,AdvertisingToolNavigation} from './public-categories';
 import {DiagnosisHeader} from './diagnosis-header';
-import {ArrowRight,ArrowUpRight,Check,TriangleAlert} from 'lucide-react';
+import {ArrowRight,Check,TriangleAlert} from 'lucide-react';
 import {FormattedNumberInput} from './formatted-number-input';
 import {SellingPreparation} from './selling-preparation';
 import {BeginnerProfitReport} from './beginner-profit-report';
@@ -305,23 +305,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   <DiagnosisHeader mode="starter" onChoose={()=>{window.location.assign((process.env.NEXT_PUBLIC_BASE_PATH||'')+'/tools/');}}/>
   <main className="mp-main"><ResumeChoice className="mp-resume" title="STARTER" nameLabel="상품명" step={pending.step} name={pending.name} savedAt={pending.savedAt} onResume={()=>resumeStarter(pending)} onRestart={restartStarter}/></main>
  </div>;
- if(selectedMode===null&&(!previewStage||previewStage==='choice'))return <div className="finance-dashboard mp-shell diagnosis-studio selling-diagnosis" data-preview-stage="choice" data-diagnosis-stage="choose" data-kn="">
-  <DiagnosisHeader/>
-  <main className="ds-choice" aria-labelledby="ds-choice-title">
-   <h1 id="ds-choice-title" ref={choiceHeading} tabIndex={-1}>당신의 브랜드는<br/>지금 어디에 있나요?</h1>
-   <p className="ds-choice-lead">시작하는 상품부터 성장하는 브랜드까지.<br/>지금 필요한 것을 진단합니다.</p>
-   <div className="ds-choice-grid">
-    <Link href="/tools/start/" className="ds-choice-card ds-starter"><span className="ds-choice-art ds-art-target" aria-hidden="true"><i/><b/></span><span className="ds-card-title">스타터</span><span className="ds-card-description">첫 판매에 필요한 예산과 예상 이익을 계산해요.</span><span className="ds-card-action">첫 판매 준비 <ArrowUpRight size={25}/></span></Link>
-    <Link href="/tools/player/" className="ds-choice-card ds-player"><span className="ds-choice-art ds-art-star" aria-hidden="true">{[0,45,90,135].map(angle=><i key={angle} style={{transform:`rotate(${angle}deg)`}}/>)}</span><span className="ds-card-title">플레이어</span><span className="ds-card-description">운영 방식부터 수익성, 광고 효율까지 사업의 다음 성장 조건을 진단해요.</span><span className="ds-card-action">사업 성장 진단 <ArrowUpRight size={25}/></span></Link>
-   </div>
-   {/* BUSINESS STYLE: an optional third service, kept below the two diagnoses so their cards keep their size. */}
-   <Link href="/tools/style/" className="ds-style-card">
-    <span className="ds-style-name"><small>BUSINESS STYLE</small><b>나는 어떤 사업가일까요?</b></span>
-    <span className="ds-style-text">기획·전략, 마케팅, 조직 운영, 브랜딩.<br/>나의 선택을 통해 사업 운영 스타일을 발견해 보세요.</span>
-    <span className="ds-style-go"><span className="ds-style-dots" aria-hidden="true"><i/><i/><i/><i/><i/></span><b>나의 사업 스타일 찾기 <ArrowUpRight size={20} aria-hidden="true"/></b><small>4개 영역 · 20문항</small></span>
-   </Link>
-  </main>
- </div>;
+ if(selectedMode===null&&(!previewStage||previewStage==='choice'))return <ServiceChoice headingRef={choiceHeading}/>;
  if(selectedMode==='player'&&showPlayerIntro&&!previewStage){
   return <div className="finance-dashboard mp-shell diagnosis-studio ds-flow selling-diagnosis" data-kn="" data-kn-player=""><DiagnosisHeader mode="player" onChoose={backToChoice}/><PlayerStory onStart={()=>{setShowPlayerIntro(false);requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});}}/></div>;
  }

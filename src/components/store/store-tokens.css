@@ -18,11 +18,11 @@
   --store-primary-soft: var(--ui-selected);
   --store-success: var(--ui-positive);
   --store-success-soft: var(--ui-subtle);
-  --store-warning: var(--ui-error);
+  --store-warning: var(--ui-warning);
   --store-warning-soft: var(--ui-subtle);
   --store-danger: var(--ui-negative);
-  --store-danger-soft: var(--ui-selected);
-  --store-focus: var(--ui-accent);
+  --store-danger-soft: var(--ui-error-surface);
+  --store-focus: var(--ui-focus);
   --store-text-xs: 12px;
   --store-text-sm: 13px;
   --store-text-md: 14px;

@@ -6,7 +6,7 @@
   z-index: -1;
   pointer-events: none;
   user-select: none;
-  color: var(--ui-ink);
+  color: var(--navy);
 }
 .kn-signal svg {
   position: absolute;
@@ -31,9 +31,9 @@
 .kn-signal .kn-signal-fan path[data-pending] { opacity: .3; }
 .kn-signal .kn-signal-guide { opacity: .18; }
 .kn-signal .kn-signal-active { opacity: .25; transition: stroke-dashoffset 650ms ease-out; }
-.kn-signal-stem line { opacity: .12; }
+.kn-signal-stem line { stroke: var(--slate); opacity: .20; }
 .kn-signal-stem circle { fill: currentColor; opacity: .32; }
-.kn-signal-stem[data-connected] line { opacity: .21; }
+.kn-signal-stem[data-connected] line { stroke: var(--navy); opacity: .4; }
 .kn-signal-node {
   fill: var(--ui-wave-node);
   opacity: .9;
@@ -42,7 +42,7 @@
   transition: offset-distance 650ms ease-out;
 }
 .kn-signal[data-quiet] svg { opacity: .48; }
-.mp-shell:has(.sr-doc, .kn-consult, dialog[open]) > .kn-signal { display: none; }
+.mp-shell:has(.sr-doc, .pl-doc, .kn-consult, dialog[open]) > .kn-signal { display: none; }
 @media (max-width: 1024px) {
   .kn-signal svg { width: 94%; height: 54svh; }
   .kn-signal-fan path:nth-child(even), .kn-signal-stem:nth-of-type(even) { display: none; }

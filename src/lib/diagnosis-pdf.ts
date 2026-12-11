@@ -16,9 +16,9 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
  const doc=await PDFDocument.create();doc.registerFontkit(fontkit);
  const font=await doc.embedFont(fontBytes);
  doc.setTitle(`${r.name} · 판매 및 광고 운영 진단서`);doc.setAuthor('KITSNODE');
- const ink=rgb(0,0,0), muted=rgb(.255,.255,.255);
- const accent=rgb(214/255,37/255,27/255),positive=ink,red=rgb(156/255,5/255,2/255);
- const paper=rgb(1,1,1),line=rgb(.85,.85,.85);
+ const ink=rgb(23/255,43/255,77/255), muted=rgb(73/255,97/255,126/255);
+ const accent=rgb(184/255,63/255,21/255),positive=rgb(32/255,60/255,112/255),red=rgb(173/255,35/255,65/255);
+ const paper=rgb(1,1,1),line=rgb(208/255,220/255,234/255);
  const glyphWidths=new Map<string,number>();
  const width=595.28,height=841.89,margin=44;let page!:PDFPage,y=0;
  function newPage(label:string){page=doc.addPage([width,height]);page.drawRectangle({x:0,y:0,width,height,color:paper});page.drawText('KITSNODE',{x:margin,y:height-46,size:17,font,color:ink});page.drawText(label,{x:margin,y:height-70,size:9,font,color:muted});y=height-108;}

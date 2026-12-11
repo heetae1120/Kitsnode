@@ -1,6 +1,6 @@
 /* Shared by both diagnosis routes and documents reopened from the library. */
 :is(.selling-diagnosis,.pl-doc,.sr-doc,.sr-library) {
-  --dx-canvas:var(--k-paper);
+  --dx-canvas:var(--diagnosis-wash);
   --dx-field-height:52px;
   --dx-field-radius:12px;
   --dx-field-padding:16px;
@@ -62,7 +62,7 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([
   & .mp-input-wrap:has(input:disabled) {background:var(--ui-disabled)!important}
   & .mp-input-wrap input:disabled {color:var(--ui-disabled-text)}
   & .mp-input-wrap:focus-within {
-    outline:2px solid var(--k-blue);
+    outline:2px solid var(--ui-focus);
     outline-offset:2px;
     box-shadow:none!important;
   }
@@ -73,8 +73,8 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([
 }
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li{background:transparent!important;border-color:var(--ui-divider-strong)!important;color:var(--ui-muted)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li:not([aria-current]):hover{background:transparent!important}
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[data-complete]{border-color:var(--ui-muted)!important;color:var(--ui-secondary)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[aria-current]{background:transparent!important;border-color:var(--k-blue)!important;color:var(--k-ink)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[data-complete]{border-color:var(--navy)!important;color:var(--navy)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[aria-current]{background:transparent!important;border-color:var(--ui-accent)!important;color:var(--k-ink)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li[aria-current] .mp-step-number{color:var(--ui-accent-text)!important;background:transparent!important;border-color:transparent!important}
 html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([data-starter-flow],[data-player-flow]) .mp-steps li :is(b,small){color:inherit!important}
 
@@ -86,12 +86,31 @@ html body .profit-tool .mp-shell.diagnosis-studio.selling-diagnosis.ds-flow:is([
     font-weight:650;line-height:1.35;text-align:center;
   }
   & .mp-primary {background:var(--ui-accent)!important;border-color:var(--ui-accent)!important;color:white!important}
-  & .mp-secondary {background:transparent!important;color:var(--k-ink)!important;border:1px solid var(--k-field)!important}
+  & .mp-secondary {background:var(--glass-medium)!important;color:var(--k-ink)!important;border:1px solid var(--k-field)!important}
   & .mp-secondary:hover:not(:disabled) {background:var(--ui-subtle)!important;border-color:var(--ui-secondary)!important}
   & .mp-primary:hover:not(:disabled) {background:var(--dx-action-hover)!important}
   & .mp-primary:active:not(:disabled) {background:var(--ui-pressed)!important}
-  & .mp-primary:disabled {background:var(--color-gray-700)!important;color:var(--color-gray-200)!important;border-color:var(--k-line)!important}
-  & :is(a,button,summary):focus-visible {outline:2px solid var(--k-blue)!important;outline-offset:3px}
+  & .mp-primary:disabled {background:var(--ui-disabled)!important;color:var(--ui-disabled-text)!important;border-color:var(--k-line)!important}
+  & :is(a,button,summary):focus-visible {outline:2px solid var(--ui-focus)!important;outline-offset:3px}
   & input:is([type=checkbox],[type=radio],[type=range]) {accent-color:var(--k-blue)}
   & .mp-input-wrap:not(:focus-within):hover:has(input:not([readonly],[disabled],[aria-invalid=true])) {border-color:var(--ui-secondary)!important}
 }
+
+/* A single sheet under the form. Inputs, reports and requests remain opaque. */
+.selling-diagnosis:has(.starter-intro) { --dx-canvas:var(--brand-skyline); }
+:is(.sr-doc,.pl-doc,.sr-library,.selling-diagnosis:has(.kn-consult,.sr-doc,.pl-doc)) {
+  --dx-canvas:var(--ui-surface);
+}
+.selling-diagnosis .ds-header {
+  background: var(--glass-medium);
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .selling-diagnosis .ds-header { background: var(--ui-surface); }
+}
+.selling-diagnosis .ds-header .public-categories { background:none; }
+.selling-diagnosis :is(.ds-profit-chart,.ds-reorder-timeline,.pl-roas,.pl-growth-bars,.sj-chart) {
+  background-color:var(--ui-surface);
+}
+@media print { .selling-diagnosis { --dx-canvas:white; } }

@@ -32,10 +32,10 @@
 .sj-presets{gap:6px}.sj-presets button{border:1px solid var(--k-field);border-radius:24px;padding:6px 12px}.sj-presets button[aria-pressed=true]{border-color:var(--k-blue);background:var(--k-select);color:var(--ui-accent-text)}
 .sj-stack{display:flex;height:20px;overflow:hidden;border-radius:8px}
 .sj-stack i,.sj-parts dt:before{background:var(--part);flex-shrink:0;transition:width .25s}
-.sj-stack>:nth-child(1),.sj-parts>:nth-child(1){--part:var(--color-gray-700)}
+.sj-stack>:nth-child(1),.sj-parts>:nth-child(1){--part:var(--ui-chart-primary)}
 .sj-stack>:nth-child(2),.sj-parts>:nth-child(2){--part:var(--k-field)}
-.sj-stack>:nth-child(3),.sj-parts>:nth-child(3){--part:var(--k-blue)}
-.sj-stack>:nth-child(4),.sj-parts>:nth-child(4){--part:var(--k-ink)}
+.sj-stack>:nth-child(3),.sj-parts>:nth-child(3){--part:var(--orange)}
+.sj-stack>:nth-child(4),.sj-parts>:nth-child(4){--part:var(--light-sky)}
 .sj-split dt:before{content:"";display:inline-block;width:10px;height:10px;margin-right:8px}
 .sj-parts>div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--k-line)}
 .sj-parts dd{margin:0;font-weight:700}.sj [role=status]{color:var(--ui-accent-text);font-weight:650}

@@ -1,9 +1,9 @@
 .kn-home{
-  --kn-hero-bg:#08090d;
-  --kn-hero-ink:#fff;
-  --kn-services-bg:#111320;
-  --kn-hero-sub:#a9adb8;
-  --kn-hero-line:#24272f;
+  --kn-hero-bg:var(--light-sky);
+  --kn-hero-ink:var(--ink-blue);
+  --kn-services-bg:var(--light-sky);
+  --kn-hero-sub:var(--slate);
+  --kn-hero-line:var(--glass-line);
   --kn-gutter:clamp(20px,4.6vw,76px);
   --kn-masthead:76px;
   background:var(--kn-hero-bg);
@@ -13,7 +13,7 @@
 }
 html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 
-.kn-skip{position:fixed;z-index:3000;top:-120px;left:16px;padding:12px 16px;border-radius:10px;background:#171717;color:#fff;font-size:15px;text-decoration:none}
+.kn-skip{position:fixed;z-index:3000;top:-120px;left:16px;padding:12px 16px;border-radius:10px;background:var(--navy);color:#fff;font-size:15px;text-decoration:none}
 .kn-skip:focus{top:12px}
 .kn-home :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:6px}
 
@@ -22,21 +22,21 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   position:fixed;inset:0 0 auto;z-index:1000;height:var(--kn-masthead);
   display:flex;align-items:center;gap:clamp(20px,3vw,48px);padding:0 var(--kn-gutter);
   color:var(--kn-hero-ink);
-  background:color-mix(in srgb,var(--kn-hero-bg) 86%,transparent);
+  background:color-mix(in srgb,var(--kn-hero-bg) 58%,transparent);
   backdrop-filter:saturate(1.2) blur(14px);-webkit-backdrop-filter:saturate(1.2) blur(14px);
   border-bottom:1px solid color-mix(in srgb,var(--kn-hero-line) 70%,transparent);
 }
 .kn-masthead-mark{display:inline-flex;align-items:flex-start;color:inherit;text-decoration:none;font-size:25px;font-weight:800;letter-spacing:-.055em;line-height:1}
 .kn-masthead-mark .kn-registered{font-size:10px;font-weight:600;letter-spacing:0;margin:1px 0 0 3px}
 .kn-masthead .public-categories{order:0;flex:0 1 auto;margin-left:auto;justify-content:flex-end;gap:clamp(18px,2.4vw,36px);background:none;color:inherit}
-.kn-masthead .public-categories a{position:relative;padding:10px 0;font-size:15px;font-weight:550;letter-spacing:-.01em;color:inherit;text-decoration:none;opacity:.78}
+.kn-masthead .public-categories a{position:relative;padding:10px 0;font-size:15px;font-weight:550;letter-spacing:-.01em;color:inherit;text-decoration:none;opacity:1}
 .kn-masthead .public-categories a:is(:hover,:focus-visible){opacity:1;color:inherit}
 .kn-masthead .public-categories a::after{content:"";position:absolute;left:0;right:0;bottom:4px;height:1.5px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .35s cubic-bezier(.2,.7,.1,1)}
 .kn-masthead .public-categories a:hover::after{transform:scaleX(1)}
 .kn-masthead-member{display:flex;align-items:center;gap:8px}
 .kn-masthead .as-header-login{
   display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 18px;border-radius:999px;
-  border:1px solid currentColor;background:none;color:inherit;font:inherit;font-size:14px;font-weight:600;
+  border:1px solid currentColor;background:rgb(255 255 255 / .11);color:inherit;font:inherit;font-size:14px;font-weight:600;
   white-space:nowrap;text-decoration:none;cursor:pointer;transition:background-color .25s,color .25s;
 }
 .kn-masthead .as-header-login:hover{background:var(--kn-hero-ink);color:var(--kn-hero-bg)}
@@ -44,7 +44,13 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 .kn-masthead [role=alert]{font-size:13px}
 
 
-/* Hero: one ambient field and one directional light over a shared black base. */
+/* Light and type use the same scene state. Interpolate the sky rather than cross-fading images. */
+.kn-home[data-masthead=hero]:has(.kn-hero-stage[data-scene=night]) .kn-masthead{
+  --kn-hero-ink:white;--kn-hero-bg:var(--ink-blue);--kn-hero-line:var(--ui-dark-line);
+}
+@property --hour-top{syntax:'<color>';inherits:false;initial-value:#8caed0}
+@property --hour-middle{syntax:'<color>';inherits:false;initial-value:#bcd3ea}
+@property --hour-base{syntax:'<color>';inherits:false;initial-value:#e76f3d}
 @property --kn-ambient-x{syntax:'<percentage>';inherits:false;initial-value:82%}
 @property --kn-ambient-y{syntax:'<percentage>';inherits:false;initial-value:18%}
 @property --kn-ambient-color{syntax:'<color>';inherits:false;initial-value:transparent}
@@ -65,9 +71,12 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   --kn-handoff-light:clamp(0,var(--kn-handoff) * 2.4,1);
   --kn-handoff-copy:clamp(0,(var(--kn-handoff) - .10) * 2.2,1);
   position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;
-  background-color:var(--kn-hero-bg);
-  background-color:color-mix(in srgb,var(--kn-services-bg) calc(var(--kn-handoff-light) * 100%),var(--kn-hero-bg));
-  transition:--kn-key-x var(--kn-light-duration) var(--kn-light-ease),
+  background:linear-gradient(164deg,var(--hour-top),var(--hour-middle) 49%,var(--hour-base));
+  color:var(--kn-type-light);
+  transition:--hour-top var(--kn-light-duration) var(--kn-light-ease),
+    --hour-middle var(--kn-light-duration) var(--kn-light-ease),
+    --hour-base var(--kn-light-duration) var(--kn-light-ease),
+    --kn-key-x var(--kn-light-duration) var(--kn-light-ease),
     --kn-key-y var(--kn-light-duration) var(--kn-light-ease),
     --kn-key-width var(--kn-light-duration) var(--kn-light-ease),
     --kn-key-height var(--kn-light-duration) var(--kn-light-ease),
@@ -78,17 +87,19 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 
 /* The stage scene also controls the clock and copy. Both light layers use these hours. */
 .kn-hero-stage[data-scene=dusk]{
-  --kn-key-x:101%;--kn-key-y:84%;--kn-key-width:65%;--kn-key-height:65%;
-  --kn-key-core:rgb(255 147 73 / .95);--kn-key-color:rgb(242 78 35 / .90);--kn-type-light:#fff4eb;
+  --hour-top:var(--deep-sky);--hour-middle:var(--light-sky);--hour-base:var(--apricot);
+  --kn-key-x:92%;--kn-key-y:101%;--kn-key-width:94%;--kn-key-height:79%;
+  --kn-key-core:var(--orange);--kn-key-color:var(--peach);--kn-type-light:var(--ink-blue);
 }
 .kn-hero-stage[data-scene=night]{
-  --kn-key-x:-8%;--kn-key-y:-13%;--kn-key-width:60%;--kn-key-height:73%;
-  --kn-key-core:rgb(207 228 255 / .73);--kn-key-color:rgb(137 181 250 / .65);--kn-type-light:#edf4ff;
+  --hour-top:#10233e;--hour-middle:var(--ink-blue);--hour-base:#0d203e;
+  --kn-key-x:-6%;--kn-key-y:-18%;--kn-key-width:70%;--kn-key-height:72%;
+  --kn-key-core:var(--light-sky);--kn-key-color:rgb(140 174 208 / .62);--kn-type-light:white;
 }
 .kn-hero-stage[data-scene=morning]{
-  --kn-key-x:108%;--kn-key-y:-13%;--kn-key-width:115%;--kn-key-height:102%;
-  --kn-key-core:rgb(243 231 200 / .97);--kn-key-color:rgb(233 192 94 / .88);--kn-type-light:#fff5dc;
-  --kn-clock-alpha:1;
+  --hour-top:var(--sky);--hour-middle:#dceefd;--hour-base:var(--ivory);
+  --kn-key-x:83%;--kn-key-y:-4%;--kn-key-width:80%;--kn-key-height:110%;
+  --kn-key-core:#fffdf0;--kn-key-color:#ffdc8e;--kn-type-light:var(--navy);
 }
 
 .kn-light{position:absolute;inset:0;pointer-events:none;opacity:calc(1 - var(--kn-handoff-light))}
@@ -103,13 +114,13 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
     --kn-ambient-color var(--kn-light-duration) var(--kn-light-ease);
 }
 .kn-hero-stage[data-scene=dusk] .kn-light-ambient{
-  --kn-ambient-x:82%;--kn-ambient-y:16%;--kn-ambient-color:rgb(32 77 225 / .81);
+  --kn-ambient-x:76%;--kn-ambient-y:66%;--kn-ambient-color:var(--ivory);
 }
 .kn-hero-stage[data-scene=night] .kn-light-ambient{
-  --kn-ambient-x:11%;--kn-ambient-y:8%;--kn-ambient-color:rgb(26 58 128 / .47);
+  --kn-ambient-x:20%;--kn-ambient-y:6%;--kn-ambient-color:rgb(50 95 157 / .47);
 }
 .kn-hero-stage[data-scene=morning] .kn-light-ambient{
-  --kn-ambient-x:91%;--kn-ambient-y:32%;--kn-ambient-color:rgb(151 198 233 / .36);
+  --kn-ambient-x:60%;--kn-ambient-y:39%;--kn-ambient-color:rgb(255 247 221 / .88);
 }
 .kn-light-key{
   /* Dim the key while it passes between the two edges of the room. */
@@ -122,8 +133,8 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 }
 /* The staged time: small, top left, far quieter than the sentence. */
 .kn-clock{position:absolute;z-index:1;left:var(--kn-gutter);top:calc(var(--kn-masthead) + clamp(28px,5.5vh,64px));display:grid;margin:0;pointer-events:none;overflow:hidden;
-  opacity:calc(1 - var(--kn-handoff-copy));font-size:clamp(15px,1.15vw,19px);font-weight:600;line-height:1.2;letter-spacing:.06em;color:rgb(255 255 255 / var(--kn-clock-alpha,.74));font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
-.kn-clock::after{content:"";display:block;width:28px;height:1px;margin-top:12px;background:rgb(255 255 255 / .38)}
+  opacity:calc(1 - var(--kn-handoff-copy));font-size:clamp(15px,1.15vw,19px);font-weight:600;line-height:1.2;letter-spacing:.06em;color:inherit;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+.kn-clock::after{content:"";display:block;width:28px;height:1px;margin-top:12px;background:currentColor;opacity:.55}
 .kn-clock-time{grid-area:1/1;transform:translateY(105%);opacity:0;transition:transform 230ms cubic-bezier(.55,0,.75,.2),opacity 160ms ease}
 .kn-clock-time[data-pos=before]{transform:translateY(-105%)}
 .kn-clock-time[data-pos=active]{transform:none;opacity:1;transition:transform 270ms cubic-bezier(.2,.75,.12,1) 50ms,opacity 240ms ease 50ms}
@@ -132,29 +143,20 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 .kn-hero-copy{position:absolute;z-index:1;left:var(--kn-gutter);right:var(--kn-gutter);top:50%;display:grid;transform:translateY(-46%);translate:0 calc(var(--kn-handoff-copy) * -24px);opacity:calc(1 - var(--kn-handoff-copy))}
 .kn-hero-scene{grid-area:1/1;max-width:min(1240px,100%);pointer-events:none}
 .kn-hero-scene[data-active=true]{pointer-events:auto}
-.kn-hero-title{margin:0;font-size:clamp(40px,6.9vw,118px);font-weight:780;line-height:1.13;letter-spacing:-.055em;color:var(--kn-hero-ink)}
+.kn-hero-title{margin:0;font-size:clamp(40px,6.9vw,118px);font-weight:780;line-height:1.13;letter-spacing:-.055em;color:inherit}
 .kn-hero-mask{display:block;overflow:hidden;padding-bottom:.1em;margin-bottom:-.1em}
 /* Clear the old lines before the new lines rise from their masks. */
 .kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform 150ms cubic-bezier(.55,0,.75,.2)}
 .kn-hero-scene[data-pos=before] .kn-hero-line{transform:translateY(-105%)}
 .kn-hero-scene[data-pos=active] .kn-hero-line{transform:none;transition:transform 360ms cubic-bezier(.2,.75,.12,1);transition-delay:calc(110ms + var(--line) * 24ms)}
-/* A white glyph face catches a trace of the same light at its facing edge. */
-@supports (background-clip:text) or (-webkit-background-clip:text){
-  .kn-hero-line{
-    color:transparent;-webkit-background-clip:text;background-clip:text;
-    background-image:radial-gradient(ellipse 58% 160% at var(--kn-key-x) var(--kn-key-y),var(--kn-type-light),#fff 80%);
-  }
-  .kn-hero-scene[data-at="2"] .kn-hero-mask:last-child .kn-hero-line{color:var(--kn-hero-ink);background:none}
-}
-
 /* Progress: three marks, bottom left on the same edge as the copy. */
 .kn-hero-progress{position:absolute;z-index:1;left:var(--kn-gutter);bottom:clamp(26px,5vh,52px);opacity:calc(1 - var(--kn-handoff-copy))}
 .kn-hero-progress ol{display:flex;gap:6px;margin:0;padding:0;list-style:none}
-.kn-hero-progress button{display:grid;align-items:center;width:44px;height:32px;padding:0;border:0;background:none;cursor:pointer}
-.kn-hero-progress button i{display:block;width:100%;height:2px;background:rgb(255 255 255 / .26);transform-origin:left;transition:background-color .4s ease}
-.kn-hero-progress button[aria-current=step] i{background:#fff}
-.kn-hero-progress button:hover i{background:rgb(255 255 255 / .6)}
-.kn-hero-progress button[aria-current=step]:hover i{background:#fff}
+.kn-hero-progress button{display:grid;align-items:center;width:44px;height:32px;padding:0;border:0;color:inherit;background:none;cursor:pointer}
+.kn-hero-progress button i{display:block;width:100%;height:2px;background:color-mix(in srgb,currentColor 32%,transparent);transform-origin:left;transition:background-color .4s ease}
+.kn-hero-progress button[aria-current=step] i{background:currentColor}
+.kn-hero-progress button:hover i{background:currentColor}
+.kn-hero-progress button[aria-current=step]:hover i{background:currentColor}
 
 @media (max-width:760px){
   .kn-home{--kn-masthead:64px}
@@ -167,7 +169,7 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
   .kn-clock{top:calc(var(--kn-masthead) + 24px);font-size:14px}
   .kn-hero-copy{transform:translateY(-42%)}
   .kn-hero-title{font-size:clamp(30px,8.6vw,46px);line-height:1.2;letter-spacing:-.05em}
-  .kn-hero-stage[data-scene=dusk]{--kn-key-x:108%;--kn-key-width:96%;--kn-key-height:62%}
+  .kn-hero-stage[data-scene=dusk]{--kn-key-x:93%;--kn-key-width:126%;--kn-key-height:57%}
   .kn-hero-stage[data-scene=night]{--kn-key-width:91%;--kn-key-height:63%}
   .kn-hero-stage[data-scene=morning]{--kn-key-width:151%;--kn-key-height:93%}
 }

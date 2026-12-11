@@ -62,7 +62,7 @@ export function HomeGrowth(){
   const value=Math.round(line*growth.to.value);
   const landed=progress>=.86;
 
-  return <section className="kn-growth" ref={root} id="growth" data-tone="dark" data-phase={phase} data-landed={landed?'':undefined} aria-labelledby="kn-growth-title">
+  return <section className="kn-growth" ref={root} id="growth" data-tone="light" data-phase={phase} data-landed={landed?'':undefined} aria-labelledby="kn-growth-title">
     <div className="kn-wrap kn-growth-head">
       <h2 id="kn-growth-title" className="kn-growth-title">{growth.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>
       <p className="kn-growth-lede" data-reveal="">{growth.lede.map(line=><span key={line}>{line}</span>)}</p>

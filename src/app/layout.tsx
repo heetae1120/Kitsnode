@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./brand-palette.css";
+import "./glass.css";
 import "./globals.css";
 import "./brand.css";
 import "./dark-studio.css";

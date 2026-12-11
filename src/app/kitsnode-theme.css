@@ -20,10 +20,10 @@ body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(main,section,art
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.hc-shell,.hc-card,.hc-hero-card,.tool-details,.tool-summary,.keyword-panel,.tool-table-wrap,.tool-chart,.hc-stage-card,.hc-cinema-stage,.hc-cinema-still,.lscp-progress-chapters,.about-gallery-page){--ink:var(--ui-ink);--muted:var(--ui-secondary);--line:var(--ui-divider);--blue:var(--ui-accent);background-color:var(--ui-background)!important;color:var(--ui-ink);border-color:var(--ui-divider)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(h1,h2,h3,h4,label,th,dd,a,button,span,li,strong,b,summary,td){color:var(--ui-ink)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(p,small,dt,.tool-brand-caption){color:var(--ui-secondary)!important}
-body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea){background:var(--ui-divider)!important;color:var(--ui-ink)!important;border-color:#555!important;color-scheme:var(--ui-scheme, light)}
+body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea){background:var(--ui-input)!important;color:var(--ui-ink)!important;border-color:var(--ui-control)!important;color-scheme:var(--ui-scheme, light)}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(input,select,textarea)::placeholder{color:var(--ui-secondary)}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary){background:var(--ui-accent)!important;color:#ffffff!important;border-color:var(--ui-accent)!important}
-body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.hc-secondary,.hc-choice,.hc-upload,.mp-secondary,.tool-details button,.lscp-progress-chapters button){background:var(--ui-divider)!important;color:var(--ui-ink)!important;border-color:#555!important}
+body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.hc-secondary,.hc-choice,.hc-upload,.mp-secondary,.tool-details button,.lscp-progress-chapters button){background:var(--ui-input)!important;color:var(--ui-ink)!important;border-color:var(--ui-control)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(em,.hc-eyebrow,.tool-eyebrow,.hc-brand-copy>span,.hc-text){color:var(--ui-accent)!important}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(a,button,input,select,textarea):focus-visible{outline-color:var(--ui-accent)}
 body .profit-tool:not(:has(.diagnosis-studio,.agency-site)) :is(.mp-primary,.hc-primary,.pr-primary,.bid-rank-submit,.kp-button.primary,.ag-primary,.kw-search-submit){background:var(--ui-accent)!important;color:#ffffff!important;border-color:var(--ui-accent)!important}
@@ -56,7 +56,7 @@ html body .profit-tool .mp-shell.diagnosis-studio .ds-header>.ds-header-actions{
 .advertising-tool-nav a{display:inline-flex;align-items:center;min-height:42px;padding:8px 0;color:var(--ui-secondary);border-bottom:2px solid transparent;text-decoration:none;font-size:15px}
 .advertising-tool-nav a[aria-current=page]{color:var(--ui-ink);border-bottom-color:var(--ui-accent);font-weight:700}
 .advertising-tool-nav a:hover{color:var(--ui-ink)}
-.advertising-tool-nav a:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
+.advertising-tool-nav a:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
 .ds-ad-keyword-title{font-size:clamp(28px,3.75vw,55px);overflow-wrap:anywhere}
 .ds-ad-check .mp-main>h1{margin-top:20px}
 .about-gallery-page #survey{scroll-margin-top:133px}
@@ -73,7 +73,7 @@ html body .profit-tool .mp-shell.diagnosis-studio .ds-header>.ds-header-actions{
  .ds-header-actions .ds-mode-label{display:none}
 }
 @media(max-width:460px){
- html body .profit-tool .mp-shell.diagnosis-studio .ds-header>.ds-header-actions{font-size:11px}
+ html body .profit-tool .mp-shell.diagnosis-studio .ds-header>.ds-header-actions{font-size:13px}
  .ds-header-actions>button{white-space:nowrap}
 }
 @media(max-width:850px){.as-header:has(.public-categories){height:120px;gap:18px;flex-wrap:wrap;align-content:center;padding-top:10px;padding-bottom:10px}.as-header:has(.public-categories) .as-header-login{margin-left:auto}.public-categories{order:3;flex-basis:100%;justify-content:space-between;gap:12px}.public-categories a{font-size:12px;padding:5px 0}}
@@ -104,9 +104,9 @@ html body #tools-navigation .nimbus-item:is([aria-current=page],:hover,:focus-vi
 html body #tools-navigation .nimbus-item[aria-current=page]{background-color:var(--brand-secondary-wash)!important}
 html body .ds-diagnosis-download li button{border-color:var(--brand-secondary-line)}
 html body :is(.public-categories a,.as-header-login,.kn-colophon a,.ds-diagnosis-download button,.ds-diagnosis-download a):focus-visible,
-html body :is(.profit-tool,.member-page,.store-theme) :is(input,select,textarea):focus-visible{outline:2px solid var(--brand-secondary)!important;outline-offset:4px}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow :is(input,select,textarea):focus-visible{outline:2px solid var(--brand-secondary)!important;outline-offset:2px!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow :is([data-guide-active=true],.ds-goal-overlay .mp-input-wrap,.mp-goal-dialog .mp-input-wrap) :is(input,select,textarea):focus-visible{outline:2px solid var(--brand-secondary)!important;outline-offset:2px!important}
+html body :is(.profit-tool,.member-page,.store-theme) :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-focus)!important;outline-offset:4px}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-focus)!important;outline-offset:2px!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow :is([data-guide-active=true],.ds-goal-overlay .mp-input-wrap,.mp-goal-dialog .mp-input-wrap) :is(input,select,textarea):focus-visible{outline:2px solid var(--ui-focus)!important;outline-offset:2px!important}
 
 /* Browser feedback: plain black navigation and a persistent four-value summary. */
 html body #tools-navigation{background:var(--ui-background)!important;background-image:none!important;box-shadow:none!important;border-color:var(--ui-divider)!important}
@@ -126,8 +126,8 @@ html body .public-categories{background:transparent!important;background-image:n
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .ds-goal-overlay .mp-input-wrap input:is(:focus,:focus-visible){outline:0!important;box-shadow:none!important;border:0!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story .mp-reorder .ds-reorder-lead{color:var(--ui-accent)!important;font-weight:800!important;font-size:clamp(17px,1.6vw,22px)}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story ol.mp-keyword-candidates.mp-candidates-concise>li{border:4px solid var(--ui-divider)!important;padding:20px!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story ol.mp-keyword-candidates.mp-candidates-concise>li:has(>.mp-goal-compact[data-feasibility=possible]){border:4px solid #38c77f!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story ol.mp-keyword-candidates.mp-candidates-concise>li:has(>.mp-goal-compact[data-feasibility=unavailable]){border:4px solid #ff5a63!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story ol.mp-keyword-candidates.mp-candidates-concise>li:has(>.mp-goal-compact[data-feasibility=possible]){border:4px solid var(--ui-positive)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-story ol.mp-keyword-candidates.mp-candidates-concise>li:has(>.mp-goal-compact[data-feasibility=unavailable]){border:4px solid var(--ui-negative)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .ds-report-action-row{align-items:flex-start;gap:20px;flex-wrap:wrap}
 html body .ds-report-download-slot{margin-left:auto;flex:1;min-width:300px}
 html body .ds-report-download-slot .ds-diagnosis-download{padding:0;border:0;flex-basis:auto;text-align:right}
@@ -136,11 +136,11 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-more-consideration
 @media(max-width:650px){html body .ds-report-download-slot{min-width:0;flex-basis:100%}html body .ds-report-download-slot .ds-diagnosis-download{text-align:left}html body .ds-report-download-slot .ds-diagnosis-download .mp-actions{justify-content:flex-start}}
 html body .profit-tool .mp-ad-stats{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 html body .profit-tool .mp-ad-stats>span{display:inline-flex;align-items:center;flex-wrap:wrap;gap:5px;padding:5px 8px;border:1px solid currentColor;font-size:12px;line-height:1.5}
-html body .profit-tool .mp-ad-stats .mp-ad-rating{color:#ff737b!important}
-html body .profit-tool .mp-ad-stats .mp-ad-purchase{color:#48d394!important}
-html body .profit-tool .mp-ad-stats .mp-ad-wish{color:#91aaff!important}
+html body .profit-tool .mp-ad-stats .mp-ad-rating{color:var(--ui-negative)!important}
+html body .profit-tool .mp-ad-stats .mp-ad-purchase{color:var(--ui-positive)!important}
+html body .profit-tool .mp-ad-stats .mp-ad-wish{color:var(--ui-focus)!important}
 html body .profit-tool .mp-ad-stats small{color:var(--ui-secondary)!important;font-size:10px}
-html body .profit-tool .mp-ad-visit{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid #666;color:var(--ui-ink)!important;text-decoration:none;font-size:13px}
+html body .profit-tool .mp-ad-visit{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border:1px solid var(--ui-control);color:var(--ui-ink)!important;text-decoration:none;font-size:13px}
 html body .profit-tool .mp-ad-visit:hover{border-color:var(--ui-accent);color:var(--ui-accent)!important}
 html body .public-categories{color:inherit}
 @media(max-width:650px){html body .profit-tool .mp-shell.diagnosis-studio.ds-flow .mp-more-considerations{padding:20px 16px;white-space:normal;line-height:1.6;font-size:13px;gap:12px}html body .mp-more-considerations svg{flex-shrink:0}}

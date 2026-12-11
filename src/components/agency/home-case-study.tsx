@@ -42,7 +42,7 @@ export function HomeCaseStudy(){
     return ()=>{observer.disconnect();cancelAnimationFrame(frame);window.clearTimeout(timer);};
   },[]);
 
-  return <section className="kn-cs" ref={root} id="proof" data-tone="dark" data-shown={shown?'':undefined} aria-labelledby="kn-cs-title">
+  return <section className="kn-cs" ref={root} id="proof" data-tone="light" data-shown={shown?'':undefined} aria-labelledby="kn-cs-title">
     <div className="kn-cs-grid">
       <div className="kn-cs-copy">
         <h2 id="kn-cs-title" className="kn-cs-title">{customerProof.title.map((line,n)=><span className="kn-mask" key={line} data-reveal="mask"><span style={{'--line':n} as React.CSSProperties}>{line}</span></span>)}</h2>

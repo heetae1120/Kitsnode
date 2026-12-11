@@ -69,22 +69,22 @@ html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][dat
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-ad-label,#kn-boost){border-color:var(--k-night-line)!important;color:var(--k-moon-sub)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-result,#kn-boost){border-color:var(--k-night-line)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-thumb,#kn-boost){background:linear-gradient(140deg,var(--ui-dark-line),var(--ui-dark-surface))!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-thumb-1,#kn-boost){background:linear-gradient(140deg,rgb(152 152 152 / .55),var(--ui-dark-surface))!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-thumb-2,#kn-boost){background:linear-gradient(140deg,rgb(214 37 27 / .7),var(--ui-dark-surface))!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-thumb-1,#kn-boost){background:linear-gradient(140deg,rgb(100 138 184 / .55),var(--ui-dark-surface))!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report .ds-search-window :is(.ds-search-thumb-2,#kn-boost){background:linear-gradient(140deg,var(--apricot),var(--ui-dark-surface))!important}
 @media(max-width:700px){
   html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .mp-workspace-report :is(.ds-search-world,#kn-boost)::after{background:linear-gradient(90deg,color-mix(in srgb,var(--ui-background) 86%,transparent),color-mix(in srgb,var(--ui-background) 58%,transparent)),linear-gradient(0deg,var(--ui-background),transparent 75%)!important}
 }
 /* Months dialog */
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] :is(.mp-goal-dialog,.ds-goal-overlay,#kn-boost){background:transparent!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] :is(.mp-goal-dialog,.ds-goal-overlay)::backdrop{background:rgb(32 32 32 / .5)!important}
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(form,#kn-boost){background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-l)!important;box-shadow:0 30px 80px -30px rgb(32 32 32 / .5)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] :is(.mp-goal-dialog,.ds-goal-overlay)::backdrop{background:rgb(23 43 77 / .5)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(form,#kn-boost){background:var(--k-surface)!important;border:1px solid var(--k-line)!important;border-radius:var(--k-radius-l)!important;box-shadow:0 30px 80px -30px rgb(23 43 77 / .5)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(.ds-goal-quantity,#kn-boost){color:var(--ui-accent-text)!important}
 /* --------------------------------------------------------------------------
    Months dialog: a stable cream sheet over a quiet indigo veil. The old rule set the
    dialog itself transparent over a #0b0b0bf2 backdrop, so its ink question read as
    black on black. Structure, field, focus and buttons behave as before.
    -------------------------------------------------------------------------- */
-html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay::backdrop{background:rgb(32 32 32 / .4)!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important}
+html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay::backdrop{background:rgb(23 43 77 / .4)!important;backdrop-filter:blur(6px)!important;-webkit-backdrop-filter:blur(6px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(form,#kn-boost){padding:clamp(32px,5vw,56px) clamp(22px,4.5vw,52px)!important;color:var(--k-ink)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(h2,#kn-boost){color:var(--k-ink)!important;margin-bottom:clamp(28px,4vw,44px)!important}
 html body .profit-tool .mp-shell.diagnosis-studio.ds-flow[data-starter-flow][data-starter-flow] .ds-goal-overlay :is(.mp-input-wrap,#kn-boost){border-bottom-color:var(--k-field)!important}
