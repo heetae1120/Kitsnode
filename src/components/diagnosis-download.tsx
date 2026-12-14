@@ -84,7 +84,7 @@ export function DiagnosisDownload({snapshot,report,trailingAction,libraryTrigger
  {saved.length>0&&<div className="sr-filter" role="group" aria-label="진단 유형">{([['all','전체'],['starter','STARTER'],['player','PLAYER']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={filter===key} onClick={()=>setFilter(key)}>{label}</button>)}</div>}
  {saved.length===0&&<p>아직 저장된 진단서가 없습니다. <Link href="/tools/start/">상품 진단 시작하기 →</Link> <Link href="/tools/player/">사업 성장 진단 시작하기 →</Link></p>}
  {[...saved].sort((a,b)=>(b.savedAt??b.createdAt).localeCompare(a.savedAt??a.createdAt)).filter(r=>filter==='all'||(filter==='player'?!!r.player:!r.player)).map(r=><section key={r.id}>
- <strong>{r.name}</strong>{r.player?<p>{playerLine(r)}</p>:<p>{r.starter?'STARTER':'이전 진단'} · {day(r.createdAt)} · 판매가 {won(r.price??r.sales/r.quantity)} · {num(r.quantity)}개 · {r.months}개월 · 예상 이익 {won(r.profit)}</p>}
+ <strong>{r.name}</strong>{r.player?<p>{playerLine(r)}</p>:<p>{r.starter?'STARTER':'이전 진단'} · {day(r.createdAt)} · 판매가 {won(r.price??r.sales/r.quantity)} · {num(r.quantity)}개 · {r.months>0?r.months+'개월':'기간 미설정'} · 예상 이익 {won(r.profit)}</p>}
  <div className="sr-actions"><button onClick={()=>{setView(r.id);detail.current?.showModal();}}>진단서 보기</button>
  <button disabled={busy} onClick={()=>void run(()=>downloadDiagnosis(r))}>PDF 다운로드</button>
  {r.starter&&<Rediagnose record={r}/>}

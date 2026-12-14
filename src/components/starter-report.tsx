@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {day,num,won} from '@/lib/starter-document';
 import {ConsultationForm} from './consultation-form';
+import {OpportunityView} from './starter-opportunity-view';
 import './starter-report.css';
 
 export function handoff(record:DiagnosisDocument,resume=false){
@@ -21,14 +22,16 @@ export function StarterReport({record:r,children,back,market}:{record:DiagnosisD
  const consultationId=useId();
  const heading=useRef<HTMLHeadingElement>(null);
  const data=r.starter;
- if(!data)return <section><h2>{r.name}</h2><p>이전 형식의 진단서 · 예상 이익 {won(r.profit)}</p><p>{r.priority} · {r.action}</p>{children}</section>;
+ if(!data)return <section><h2>{r.name}</h2><p>이전 형식의 진단서 · 상품 기회 점수 미분석 · 예상 이익 {won(r.profit)}</p><p>{r.priority} · {r.action}</p>{children}</section>;
+ if(data.opportunity)return <OpportunityView record={r}>{children}<Rediagnose record={r}/></OpportunityView>;
  const {chapters,input}=data;
  const summary=[r.name,'판매가 '+won(input.price),'원가 '+won(input.cost),'예산 '+won(input.available),...chapters.map(c=>c.headline),data.market?.term,data.ad&&'광고비 '+won(data.ad.result.spend),chapters[4].note].filter(Boolean).join(' · ').slice(0,500);
  return <><section className="sr-doc">
   <b>kitsnode®　 KITSNODE STARTER</b>
   <h2 ref={heading} tabIndex={-1}>상품 판매 종합 진단서</h2>
   <small>PRODUCT SALES DIAGNOSTIC REPORT</small>
-  <h3>{r.name}</h3><p>진단일 {day(r.createdAt)}　 판매 목표 {r.months}개월 · {num(r.quantity)}개</p>
+  <p>종합 점수 · 경쟁 강도 · 가격 경쟁력 · 브랜드화 가능성 미분석</p>
+  <h3>{r.name}</h3><p>진단일 {day(r.createdAt)}　 판매 목표 {r.months>0?r.months+'개월':'미설정'} · {num(r.quantity)}개</p>
   {chapters.map((chapter,i)=>{
    const bars=chapter.bars??[];
    const min=Math.min(0,...bars.map(b=>b[1])),max=Math.max(0,...bars.map(b=>b[1]));

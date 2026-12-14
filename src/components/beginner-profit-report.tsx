@@ -1,6 +1,7 @@
 "use client";
 import {useState} from 'react';
 import {completeReport} from '@/lib/starter-document';
+import type {OpportunityDraft} from '@/lib/starter-opportunity';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {StarterReport} from './starter-report';
 import {DiagnosisDownload} from './diagnosis-download';
@@ -11,7 +12,7 @@ import {ReportTabletSlides} from './report-tablet-slides';
 import {salesFundedMarketingPlan,type MarketingPlanInput} from '@/lib/marketing-plan';
 import {ReorderTimeline,type ReorderDates} from './reorder-timeline';
 import {GoalInvitation} from './goal-invitation';
-import {StarterSalesGraph, StarterAdSimulation} from './starter-sales-plan';
+import {StarterOpportunityFlow} from './starter-opportunity-flow';
 const money=(value:number)=>`${Math.round(value).toLocaleString('ko-KR')}원`;
 const reportTitles=['진단결과','재고 일정','판매 계획'];
 
@@ -36,8 +37,15 @@ function ProfitComparison({before,after,extraCosts}:{before:number;after:number;
  </figure>;
 }
 
-type Props={platform?:string;seed?:DiagnosisDocument;starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:()=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
-export function BeginnerProfitReport({platform,seed,starter,initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
+type Props={draft?:OpportunityDraft;onProgress:(draft:OpportunityDraft)=>void;platform?:string;seed?:DiagnosisDocument;starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:(record?:DiagnosisDocument)=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
+export function BeginnerProfitReport(props:Props){
+ if(props.starter)return <StarterOpportunityFlow name={props.name} input={props.input} months={props.months}
+   onMonthsChange={props.onMonthsChange} platform={props.platform??'other'} examples={props.exampleFields??[]}
+   seed={props.seed} initialReport={props.initialAdIntro} onEdit={props.onEdit} draft={props.draft} onProgress={props.onProgress}/>;
+ return <StandardProfitReport {...props}/>;
+}
+
+function StandardProfitReport({platform,seed,initialAdIntro,initialSlide,name,months,onMonthsChange,input,onEdit,onAdCheck,onRequestMonths,exampleFields=[]}:Props){
  const r=salesFundedMarketingPlan(input);
  const unitProfit=r.margin-r.fixed/input.quantity;
  const beforeMonths=months<1?onRequestMonths:undefined;
@@ -56,11 +64,11 @@ export function BeginnerProfitReport({platform,seed,starter,initialAdIntro,initi
  return <article className="mp-story">
   <ProfitReportPages complete={e=>setDocument(completeReport(base,input,reorderDates,platform??'other',exampleFields,e))}
    summary={(back,market)=>document?<StarterReport record={document} market={market} back={back}><DiagnosisDownload key={document.id} report={document} snapshot={document}/></StarterReport>:finalActions}
-   simulation={starter?(back,finish,searchRequest)=><StarterAdSimulation searchRequest={searchRequest} seed={seed?.starter} budget={input.available} purchase={input.cost*input.quantity} fixed={r.fixed} name={name} plan={{price:input.price,quantity:input.quantity,months,contribution:r.margin,profit:r.profitRoom}} onBack={back} onFinish={finish}/>:undefined} quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={(showAdIntro,skip)=>
+   quantity={input.quantity} productName={name} months={months} initialAdIntro={initialAdIntro} onAdCheck={()=>onAdCheck(name)} introActions={finalActions} overview={showAdIntro=>
   <section id="report-funds" aria-label="금액 정리와 재고 계획">
    <div className="ds-open-report">
     <ReportTabletSlides
-     onSkip={starter?skip:undefined} initialPage={initialSlide} beforeNext={beforeMonths} onBack={onEdit} onFinish={showAdIntro}
+     initialPage={initialSlide} beforeNext={beforeMonths} onBack={()=>onEdit()} onFinish={showAdIntro}
     heading={page=><div className="ds-result-heading"><h1>{reportTitles[page]}</h1></div>}>
      <div className="mp-tablet-budget">
       <dl className="mp-plan-recap sd-result-summary" aria-label="판매 구조">
@@ -72,14 +80,14 @@ export function BeginnerProfitReport({platform,seed,starter,initialAdIntro,initi
        <ProfitComparison before={expectedProfit} after={r.profitRoom} extraCosts={extraCosts}/>
        <details className="mp-profit-deductions mp-story-details"><summary>비용 항목별 금액 보기</summary><dl className="mp-breakdown">{([['판매 수수료',r.fee*input.quantity],['배송·물류비',input.logistics*input.quantity],['포장·기타 비용',input.packaging*input.quantity],['예상 반품비',input.returns*input.quantity],...(input.fixed>0?[['상세페이지·썸네일 제작비',input.fixed]]:[]),...(input.certification>0?[['인증비',input.certification]]:[])] as [string,number][]).map(([label,value])=><div key={label}><dt>{label}</dt><dd>{money(value)}</dd></div>)}</dl></details>
       </section>
-      {!starter&&<section className="sd-result-priority" aria-labelledby="sd-stock-next">
+      <section className="sd-result-priority" aria-labelledby="sd-stock-next">
        <h2 id="sd-stock-next">이 재고를 다 팔려면 하루에 몇 개씩 팔아야 할까요?</h2>
        <p>재고 일정에서 하루 판매 목표와 재발주 시점을 확인해 보세요.</p>
-      </section>}
+      </section>
 
     </div>
   <ReorderTimeline quantity={input.quantity} months={months} onMonthsChange={onMonthsChange} dates={reorderDates} onDatesChange={setReorderDates}/>
-  {starter?<StarterSalesGraph months={months} quantity={input.quantity} profit={r.profitRoom}/>:<GoalInvitation months={months} profit={r.profitRoom} quantity={input.quantity}/>}
+  <GoalInvitation months={months} profit={r.profitRoom} quantity={input.quantity}/>
   </ReportTabletSlides></div></section>}/>
  </article>;
 }

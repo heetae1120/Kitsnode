@@ -1,4 +1,6 @@
-import {day,num} from './starter-document';
+import {day,num,won as amount} from './starter-document';
+import {scoreKeys,scoreLabels} from './starter-opportunity';
+import {formatRange,type CountRange} from './naver-keywords';
 import {PDFDocument,rgb,type PDFPage} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import {diagnosisAnalysis} from './diagnosis-analysis';
@@ -128,10 +130,70 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
   return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
  }
+ if(r.starter?.opportunity){
+  const {input,chapters,opportunity:o}=r.starter;
+  const {market:m,brand,ad,ads}=o;
+  const earnings=(value:number)=>value<0?amount(-value)+' 손실':amount(value);
+  const balance=ad.remaining<0?'예산 초과 '+amount(-ad.remaining):'잔여 '+amount(ad.remaining);
+  const s=m.sample;
+  const ratio=(range:CountRange|null)=>{
+   if(!range)return '미확인';
+   const format=(v:number)=>v.toLocaleString('ko-KR',{maximumSignificantDigits:5});
+   return (range.min===range.max?format(range.min):format(range.min)+'~'+format(range.max))+'회';
+  };
+  const percentage=(n?:number|null)=>n==null?'미확인':num(n*100)+'%';
+  doc.setTitle(r.name+' · 종합 상품 진단서');
+  newPage('STARTER / PRODUCT OPPORTUNITY REPORT');
+  text('이 상품으로 돈을 벌 수 있을까요?',21);
+  text(r.name+' · 대표 키워드 '+(m.term||'미설정')+' · '+day(r.createdAt),12);
+  section('판매 판단 · '+o.version);
+  text(o.verdict,18);
+  text(o.reason);
+  text(o.total===null?'종합 점수 보류 · 평가 항목 '+o.earned+' / '+o.possible+'점':'종합 점수 '+o.total+' / 100점',14);
+  for(const key of scoreKeys){
+   text(scoreLabels[key]+'    '+(o.scores[key]??'미평가')+' / '+o.weights[key],10);
+   page.drawRectangle({x:260,y:y+16,width:260,height:6,color:line});
+   if(o.scores[key])page.drawRectangle({x:260,y:y+16,width:260*o.scores[key]/o.weights[key],height:6,color:positive});
+  }
+  text('키츠노드 자체 잠정 평가입니다. 미평가 항목은 0점으로 합산하지 않습니다.',9,muted);
+  section('수익성 · '+num(r.quantity)+'개 전량 판매 가정');
+  text('광고 전 '+earnings(r.profit)+'   /   광고 후 '+earnings(ad.result.totalProfit),16);
+  text('개당 '+earnings(ad.unit)+' · '+(ad.marginRate<0?'손실률 ':'이익률 ')+percentage(Math.abs(ad.marginRate))+' · 광고 판매 시 개당 '+earnings(ad.paidUnit));
+  text('판매가 '+amount(input.price)+' · 매입 원가 '+amount(input.cost)+' · 수수료 '+num(input.feePercent)+'%',10);
+  text('개당 배송 '+amount(input.logistics)+' · 포장 '+amount(input.packaging)+' · 반품 '+amount(input.returns)+' / 제작비 '+amount(input.fixed)+' · 인증비 '+amount(input.certification),10);
+  text('총매출 '+amount(r.sales)+' · 총비용 '+amount(r.costs)+' · 초기 예산 '+amount(input.available)+(r.examples?' · 참고값 포함':''),10);
+  section('광고 수익성 · '+ad.source);
+  text('CPC '+amount(ad.cpc)+' · 전환율 '+num(ad.rate)+'% · 주문당 '+num(ad.units)+'개 · 주문당 광고비 '+amount(ad.orderCost));
+  text('손익분기 CPC '+(ad.breakCpc===null?'산출 불가':num(ad.breakCpc)+'원')+' · 손익분기 전환율 '+(ad.breakRate===null?'산출 불가':num(ad.breakRate)+'%'));
+  text('매입·고정비 차감 후 가용액 '+amount(Math.max(0,ad.available))+' · 광고비 '+amount(ad.result.spend)+' · '+balance,10);
+  text((ad.mode==='share'?'광고 판매 비중 '+num(ad.value)+'%':'정액 광고비')+' 가정입니다. 운영자금은 별도로 확인하세요.',9,muted);
+  newPage('STARTER / MARKET & BRAND');
+  section('시장 수요와 경쟁 강도');
+  text('최근 30일 '+(m.volume?formatRange(m.volume)+'회':'미확인')+' · PC '+(m.pc?formatRange(m.pc):'미확인')+' / 모바일 '+(m.mobile?formatRange(m.mobile):'미확인'));
+  text('상품 수 '+(m.count===null?'미확인':num(m.count)+'개')+' · 상품당 검색량 '+ratio(o.density));
+  text('네이버 검색광고 '+(m.searchedAt?day(m.searchedAt):'미확인')+' · 일반 쇼핑 검색 '+(m.shoppedAt?day(m.shoppedAt):'미확인')+' · 검색 횟수와 구매자 수는 다릅니다.',9,muted);
+  section('시장 판매 가격');
+  text('내 판매가 '+amount(input.price)+' · '+(ads?ads.source+' '+ads.device+' '+day(ads.date):'쇼핑검색광고 자료 미확인'));
+  const prices=ads?.prices??s?.prices;
+  if(prices)text((ads?.prices?'동급 광고':'일반 쇼핑 참고용')+' '+prices.count+'개 · 최저 '+amount(prices.min)+' · 평균 '+amount(prices.average)+' · 최고 '+amount(prices.max)+' · 중앙 '+amount(prices.median),10);
+  text(o.marketAction,10,muted);
+  section('브랜드화 가능성 · 별도 참고 지표');
+  text(brand.verdict,15);
+  if(s)text('조사 '+s.observed+'건 · 고유 상품 '+s.unique+'개 · 관측 브랜드 '+s.brands+'개 · 브랜드 누락 '+s.missing+'개',10);
+  text('확인율 '+percentage(s?.coverage)+' · 상위 브랜드 집중도 '+percentage(s?.concentration)+' · 관측 브랜드당 검색량 '+ratio(brand.perBrand),10);
+  if(s?.top.length)text(s.top.map(row=>row.name+' '+row.hits+'회').join(' · '),10);
+  text(brand.action,10,muted);
+  section('재고 일정과 판매 계획');
+  text(chapters[1].headline,13);
+  for(const [key,value] of chapters[1].items)text(key+'   '+value,10);
+  text('입력한 비용과 비교 가정에 따른 결과입니다. 실제 수익이나 판매 성공을 보장하지 않습니다.',9,muted);
+  return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
+ }
  if(r.starter){
   doc.setTitle(r.name+' · 상품 판매 종합 진단서');
   newPage('STARTER / PRODUCT SALES DIAGNOSTIC REPORT');
   text('상품 판매 종합 진단서',21);
+  text('종합 점수 · 경쟁 강도 · 가격 경쟁력 · 브랜드화 가능성 미분석',9,muted);
   text(r.name+' · '+day(r.createdAt)+' · '+r.months+'개월 / '+num(r.quantity)+'개',13);
   r.starter.chapters.forEach((c,index)=>{
    if(index===2)newPage('STARTER / 시장 수요와 종합 진단');

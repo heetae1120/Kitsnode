@@ -90,6 +90,12 @@ Vercel에서 실제 호출 중인 배포의 Production/Preview 환경에 세 변
 - `GET /api/keywords?mode=bid-estimate&keywords=키워드&device=PC&position=3`: **파워링크** Estimate API를 서명한 POST로 조회합니다. 외부 클라이언트에는 GET만 허용하며 실제 입찰 변경 API는 호출하지 않습니다. PC 위치는 1~10, MOBILE은 1~5입니다. 결과는 `source: "naver-bid-estimate"`, `bids: [{keyword, bid}]`이며 미제공 입찰가는 null입니다. 이 값은 시장 전체의 실제 평균 CPC가 아닙니다.
 - 기존 `mode=shopping`에 `details=1`을 더하면 상품 수와 함께 최대 10개 상품의 `title`, `price`, `mallName`, `url`을 반환합니다. 제목 태그와 안전하지 않은 URL을 제거하며, 누락 가격은 null로 둡니다. 기존 상품 수 응답은 유지하고 별도 캐시로 구분합니다. 검색 결과 순서는 광고 순위·전체 판매자 순위가 아닙니다.
 
+### STARTER 일반 쇼핑 표본
+
+`GET /api/keywords?mode=shopping&details=1&view=opportunity&keywords=가습기`를 요청하면 기존 상세 항목에 `brand`, `productId`, `category`를 더합니다. 이 요청에만 별도 캐시를 쓰고, 쇼핑 상류 인증 오류는 `SHOPPING_AUTH_ERROR`로 구분합니다. 기존 일반 상세 응답과 상품 수 전용 응답은 종전 형식입니다. 판매가 출처는 일반 쇼핑 검색의 `lprice`입니다. 쇼핑몰 이름은 브랜드로 대체하지 않습니다. [공식 쇼핑 응답 필드](https://developers.naver.com/docs/serviceapi/search/shopping/shopping.md)
+
+배포 시 기존 Vercel 프로젝트에 `keyword-api/` 변경을 반영하고 쇼핑 검색 권한을 가진 `NAVER_OPENAPI_CLIENT_ID`와 `NAVER_OPENAPI_CLIENT_SECRET`을 서버 환경변수로 설정합니다. 2026-12-14에는 운영 쇼핑 조회가 `503 SHOPPING_NOT_CONFIGURED`를 반환했습니다.
+
 ### 쇼핑 API 신규 신청 안내 정정 (2026-10-29)
 
 위 Client ID/Secret과 `openapi.naver.com/v1/search/shop.json` 연동은 기존 쇼핑 검색 API 권한을 가진 앱을 위한 방식입니다. 네이버 공식 검색 소개의 신규 이용 신청은 현재 [NAVER API HUB](https://www.ncloud.com/product/applicationService/naverApiHub)로 연결됩니다. API HUB는 호출 주소와 인증 헤더가 다르므로 신규 API HUB 키를 현재 어댑터에 그대로 넣으면 안 됩니다. 확인한 공식 제공 목록에는 상품 검색이 없으며, 쇼핑 인사이트는 상대 클릭 추이 API여서 경쟁 상품 목록을 대체하지 않습니다. 신규 상품 검색의 제공·신청 가능 여부를 확인하기 전에는 자동 목록을 사용할 수 있다고 안내하지 않습니다.

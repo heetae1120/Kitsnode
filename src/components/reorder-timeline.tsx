@@ -14,6 +14,7 @@ function wholeNumber(value:string,min:number,max:number){
 export function ReorderTimeline({quantity,months,onMonthsChange,dates,onDatesChange}:{quantity:number;months:number;onMonthsChange:(months:number)=>void;dates:ReorderDates;onDatesChange:(dates:ReorderDates)=>void}){
  const id=useId();
  const [monthDraft,setMonthDraft]=useState(String(months));
+ useEffect(()=>setMonthDraft(String(months)),[months]);
  const [today,setToday]=useState('');
  useEffect(()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());setToday(['year','month','day'].map(key=>parts.find(p=>p.type===key)?.value).join('-'));},[]);
 

@@ -157,6 +157,7 @@ export function createKeywordHandler({
         400,
       );
     const details = mode === "shopping" && params.get("details") === "1";
+    const opportunity = details && params.get("view") === "opportunity";
     const device = params.get("device") || "PC";
     const position = Number(params.get("position") || "3");
     if (estimateMode && (
@@ -242,7 +243,7 @@ export function createKeywordHandler({
       );
     const cacheKey =
       mode + ":" + String(customer) + ":" + String(key) + ":" + seeds.join(",") +
-      (estimateMode ? `:${device}:${position}:${shoppingBid ? targetType : "keyword"}` : details ? ":details" : "");
+      (estimateMode ? `:${device}:${position}:${shoppingBid ? targetType : "keyword"}` : opportunity ? ":opportunity" : details ? ":details" : "");
     const hit = cache.get(cacheKey);
     if (hit && time - hit.time < cacheTtl)
       return json({ ...hit.data, cached: true });
@@ -297,6 +298,12 @@ export function createKeywordHandler({
             const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, 10).map((item) => ({
               title: cleanText(item.title), mallName: cleanText(item.mallName),
               url: safeUrl(item.link),
+              ...(opportunity ? {
+                brand: cleanText(item.brand).trim(),
+                productId: cleanText(item.productId).trim(),
+                category: [item.category1, item.category2, item.category3, item.category4]
+                  .map(cleanText).filter(Boolean).join(" > "),
+              } : {}),
               price: /^\d+$/.test(String(item.lprice)) && Number.isSafeInteger(Number(item.lprice))
                 ? Number(item.lprice) : null,
             })).filter((item) => item.title);
@@ -307,7 +314,7 @@ export function createKeywordHandler({
         if (failed)
           return json(
             {
-              code: "SHOPPING_ERROR",
+              code: opportunity && [401, 403].includes(failed.error) ? "SHOPPING_AUTH_ERROR" : "SHOPPING_ERROR",
               error:
                 "네이버 쇼핑 검색 API 요청에 실패했습니다. 개발자센터 키·쇼핑 검색 사용 권한·조회 한도를 확인해 주세요.",
             },
