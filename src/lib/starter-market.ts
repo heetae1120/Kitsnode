@@ -1,6 +1,5 @@
 import {normalizeKeyword} from './keyword-budget';
-import {rowVolume, validateKeywordResponse, type CountRange} from './naver-keywords';
-import {selectProductKeywords} from './product-keywords';
+import type {CountRange} from './naver-keywords';
 
 export type Product = {
   title: string;
@@ -10,7 +9,6 @@ export type Product = {
   price: number | null;
   url: string | null;
 };
-type ShoppingRow = {keyword: string; count: number; items: Product[]};
 export type PriceStats = {min: number; max: number; average: number; median: number; count: number};
 
 export function priceStats(values: number[]): PriceStats | null {
@@ -33,25 +31,7 @@ export function productLink(value: unknown) {
   return null;
 }
 
-const clean = (v: unknown) => typeof v === 'string' ? v.trim().slice(0,250) : '';
 const brandKey = (brand: string) => brand.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-
-function readShopping(raw: unknown, term: string): ShoppingRow {
-  if (!raw || typeof raw !== 'object') throw Error();
-  const row = raw as Record<string,unknown>;
-  if (normalizeKeyword(clean(row.keyword)) !== normalizeKeyword(term) ||
-      typeof row.count !== 'number' || !Number.isSafeInteger(row.count) || row.count < 0) throw Error();
-  const items: Product[] = [];
-  for (const entry of Array.isArray(row.items) ? row.items.slice(0,10) : []) {
-    if (!entry || !clean(entry.title) || !row.count) continue;
-    items.push({
-      title: clean(entry.title), productId: clean(entry.productId), brand: clean(entry.brand),
-      category: clean(entry.category), url: productLink(entry.url),
-      price: Number.isSafeInteger(entry.price) && entry.price>0 ? entry.price : null,
-    });
-  }
-  return {keyword: term, count: row.count, items};
-}
 
 /** Observations count placements. Coverage and prices count distinct products. */
 export function summarizeProducts(items: Product[]) {
@@ -102,80 +82,4 @@ export type Market = {
 
 export function emptyMarket(term:string): Market {
   return {term, demand:'loading', shopping:'loading', volume:null, pc:null, mobile:null, related:[], count:null, sample:null};
-}
-
-class Unlinked extends Error {}
-async function request(terms: string[], signal:AbortSignal, shopping=false) {
-  const url = new URL(process.env.NEXT_PUBLIC_KEYWORD_API_URL || 'https://kitsnode.vercel.app/api/keywords');
-  url.searchParams.set('keywords',terms.join(','));
-  if (shopping) {
-    url.searchParams.set('mode','shopping');
-    url.searchParams.set('details','1');
-    url.searchParams.set('view','opportunity');
-  }
-  const response = await fetch(url,{signal,credentials:'omit',cache:'no-store'});
-  if ([401,403,503].includes(response.status)) throw new Unlinked();
-  const data = await response.json();
-  if (!response.ok) {
-    if (['NAVER_AUTH_ERROR','SHOPPING_AUTH_ERROR'].includes(data?.code)) throw new Unlinked();
-    throw Error();
-  }
-  return data;
-}
-
-async function shoppingRows(terms:string[], signal:AbortSignal) {
-  const data = await request(terms,signal,true);
-  if (data.source!=='naver-shopping' || !Array.isArray(data.products) ||
-      typeof data.fetchedAt!=='string' || !Number.isFinite(Date.parse(data.fetchedAt))) throw Error();
-  const rows = terms.map(term => readShopping(data.products.find((p:ShoppingRow) =>
-    normalizeKeyword(clean(p?.keyword))===normalizeKeyword(term)),term));
-  return {rows, date:data.fetchedAt as string};
-}
-
-export async function fetchMarket(term:string, signal:AbortSignal): Promise<Market> {
-  const market = emptyMarket(term);
-  if (!term || /[,，\n]/.test(term)) return {...market,demand:'missing',shopping:'failed'};
-  const [search, shop] = await Promise.allSettled([
-    request([term],signal).then(validateKeywordResponse), shoppingRows([term],signal),
-  ]);
-  if (search.status==='fulfilled') {
-    const {keywords,fetchedAt,queriedKeywords} = search.value;
-    const key = normalizeKeyword(term);
-    const rows = queriedKeywords.some(q => normalizeKeyword(q)===key) ? selectProductKeywords(term,keywords) : [];
-    const exact = rows.find(r => normalizeKeyword(r.keyword)===key);
-    market.searchedAt = fetchedAt;
-    if (exact) {
-      market.volume = rowVolume(exact,'all');
-      market.pc = rowVolume(exact,'pc');
-      market.mobile = rowVolume(exact,'mobile');
-    }
-    market.demand = market.volume ? 'found' : 'missing';
-    const seen = new Set([key]);
-    for (const row of rows) {
-      const related = normalizeKeyword(row.keyword);
-      if (seen.has(related) || /[,，\n]/.test(related)) continue;
-      seen.add(related);
-      market.related.push({term:row.keyword,volume:rowVolume(row,'all')});
-    }
-  } else market.demand = search.reason instanceof Unlinked ? 'unlinked' : 'failed';
-  if (shop.status==='rejected') {
-    market.shopping = shop.reason instanceof Unlinked ? 'unlinked' : 'failed';
-    return market;
-  }
-  const main = shop.value.rows[0];
-  market.count = main.count;
-  market.shopping = 'found';
-  market.shoppedAt = shop.value.date;
-  market.sample = summarizeProducts(main.items);
-  // Only compare supply densities where the same category dominates all samples.
-  if (market.sample.category && main.count>0 && market.related.length>=3 && market.volume) {
-    try {
-      const peers = await shoppingRows(market.related.map(r=>r.term),signal);
-      market.peerDate = peers.date;
-      peers.rows.forEach((row,i) => {
-        if (summarizeProducts(row.items).category===market.sample?.category) market.related[i].count=row.count;
-      });
-    } catch { /* The primary sample is still usable without peer counts. */ }
-  }
-  return market;
 }

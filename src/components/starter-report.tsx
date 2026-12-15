@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {day,num,won} from '@/lib/starter-document';
 import {ConsultationForm} from './consultation-form';
+import {EntryView} from './starter-entry-view';
 import {OpportunityView} from './starter-opportunity-view';
 import './starter-report.css';
 
@@ -23,6 +24,7 @@ export function StarterReport({record:r,children,back,market}:{record:DiagnosisD
  const heading=useRef<HTMLHeadingElement>(null);
  const data=r.starter;
  if(!data)return <section><h2>{r.name}</h2><p>이전 형식의 진단서 · 상품 기회 점수 미분석 · 예상 이익 {won(r.profit)}</p><p>{r.priority} · {r.action}</p>{children}</section>;
+ if(data.entry)return <EntryView record={r}>{children}<Rediagnose record={r}/></EntryView>;
  if(data.opportunity)return <OpportunityView record={r}>{children}<Rediagnose record={r}/></OpportunityView>;
  const {chapters,input}=data;
  const summary=[r.name,'판매가 '+won(input.price),'원가 '+won(input.cost),'예산 '+won(input.available),...chapters.map(c=>c.headline),data.market?.term,data.ad&&'광고비 '+won(data.ad.result.spend),chapters[4].note].filter(Boolean).join(' · ').slice(0,500);

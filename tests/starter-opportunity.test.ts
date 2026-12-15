@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createKeywordHandler} from '../keyword-api/src/handler.mjs';
 import {adEconomics, analyzeOpportunity, initialScenario, model} from '../src/lib/starter-opportunity';
-import {emptyMarket, fetchMarket, summarizeProducts, type Market} from '../src/lib/starter-market';
+import {emptyMarket, summarizeProducts, type Market} from '../src/lib/starter-market';
 import {reviewedPrices,type AdObservation} from '../src/lib/starter-ad-prices';
 import {completeReport} from '../src/lib/starter-document';
 import {encodeDiagnoses,decodeDiagnoses} from '../src/lib/diagnosis-storage';
@@ -122,21 +122,8 @@ test('extended shopping projection isolates its cache and never infers brands fr
   assert.equal(first.productId,'123');
   assert.equal(second.brand,'');
 });
-test('network evidence is keyed by exact term and keeps bounded counts when shopping is unlinked',async t=>{
-  const fetcher=t.mock.method(globalThis,'fetch',async(url:URL)=>{
-    assert.deepEqual([...url.searchParams.keys()].filter(k=>!['mode','details','view','keywords'].includes(k)),[]);
-    if (url.searchParams.has('mode')) return Response.json({code:'SHOPPING_NOT_CONFIGURED'},{status:503});
-    return Response.json({source:'naver',queriedKeywords:[term],fetchedAt:observedAt,keywords:[
-      {keyword:term,pcSearches:'<10',mobileSearches:15},{keyword:'미니가습기',pcSearches:700,mobileSearches:2000},
-    ]});
-  });
-  const data=await fetchMarket(term,new AbortController().signal);
-  assert.deepEqual(data.volume,{min:15,max:24});
-  assert.equal(data.shopping,'unlinked');
-  assert.equal(data.sample,null);
-  fetcher.mock.mockImplementation(async()=>{throw Error('offline');});
-  const failed=await fetchMarket(term,new AbortController().signal);
-  assert.equal(failed.demand,'failed');
+test('legacy missing evidence stays unscored',()=>{
+  const failed:Market={...emptyMarket(term),demand:'failed',shopping:'failed'};
   const partial=analyzeOpportunity(input,initialScenario,failed,null);
   assert.equal(partial.possible,40);
   assert.equal(partial.total,null);

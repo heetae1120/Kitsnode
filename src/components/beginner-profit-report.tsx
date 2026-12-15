@@ -37,9 +37,9 @@ function ProfitComparison({before,after,extraCosts}:{before:number;after:number;
  </figure>;
 }
 
-type Props={draft?:OpportunityDraft;onProgress:(draft:OpportunityDraft)=>void;platform?:string;seed?:DiagnosisDocument;starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:(record?:DiagnosisDocument)=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
+type Props={onPriceChange:(price:number)=>void;draft?:OpportunityDraft;onProgress:(draft:OpportunityDraft)=>void;platform?:string;seed?:DiagnosisDocument;starter?:boolean;initialAdIntro?:boolean;initialSlide?:0|2;name:string;months:number;onMonthsChange:(months:number)=>void;input:MarketingPlanInput;onEdit:(record?:DiagnosisDocument)=>void;onAdCheck:(productName:string)=>void;onRequestMonths?:(proceed:()=>void)=>void;exampleFields?:string[]};
 export function BeginnerProfitReport(props:Props){
- if(props.starter)return <StarterOpportunityFlow name={props.name} input={props.input} months={props.months}
+ if(props.starter)return <StarterOpportunityFlow onPriceChange={props.onPriceChange} name={props.name} input={props.input} months={props.months}
    onMonthsChange={props.onMonthsChange} platform={props.platform??'other'} examples={props.exampleFields??[]}
    seed={props.seed} initialReport={props.initialAdIntro} onEdit={props.onEdit} draft={props.draft} onProgress={props.onProgress}/>;
  return <StandardProfitReport {...props}/>;

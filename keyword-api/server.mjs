@@ -1,3 +1,4 @@
+import starterMarket from './api/starter-market.js';
 import { createServer } from "node:http";
 import { createKeywordHandler } from "./src/handler.mjs";
 import { sendKeywordResponse } from "./src/node-adapter.mjs";
@@ -5,6 +6,7 @@ const handle = createKeywordHandler();
 const port = Number(process.env.KEYWORD_API_PORT || 8787);
 createServer(async (req, res) => {
   try {
+    if (new URL(req.url || '/', 'http://localhost').pathname === '/api/starter-market') return await starterMarket(req,res);
     if (
       new URL(req.url || "/", "http://localhost").pathname !== "/api/keywords"
     ) {

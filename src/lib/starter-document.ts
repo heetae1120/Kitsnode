@@ -6,6 +6,7 @@ import {dateAfter} from './reorder-calendar';
 
 export type Dates={start?:string;lead?:string;reorder?:string};
 export type Evidence={
+ entry?:import('./starter-entry').Entry;
  opportunity?:import('./starter-opportunity').Opportunity;
  market?:{term:string;volume:string|null;date:string};
  ad?:{cpc:number;rate:number;units:number;share?:number;remaining:number;result:NonNullable<ReturnType<typeof budgetOutcome>>};
@@ -56,5 +57,5 @@ export function completeReport(base:Omit<DiagnosisDocument,'version'|'id'|'creat
  {title:'판매 전 확인해야 할 사항.',headline:status,items:[['상품 수익성','개당 '+unit+' · 고정비 포함'],['판매 목표',m>0?'하루 평균 '+daily+'개':'기간 미설정'],['시장 수요',market?.volume?'검색량 확인 · 구매 가능성 별도 점검':'추가 정보 필요'],['광고비 및 예산',ad?'주문당 광고비 '+(ad.result.cpa===null?'미확인':won(ad.result.cpa))+' / 주문당 공헌이익 '+won((base.contribution??margin)*ad.units)+' · 잔여 '+won(ad.remaining):'분석 미진행 · 추정 가용 '+won(free)]],
  note:'우선 점검 · '+priorities.join(' / ')}
  ];
- return {...base,version:1,id:crypto.randomUUID(),createdAt,starter:{logic:1,input,dates:m>0?{...dates,start,lead}:dates,platform,examples,...evidence,chapters}};
+ return {...base,version:1,id:crypto.randomUUID(),createdAt,starter:{logic:1,input,dates:m>0?{...dates,start,lead}:dates,platform,examples,...evidence,chapters:evidence.entry?chapters.slice(0,2):chapters}};
 }

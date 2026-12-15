@@ -1,3 +1,4 @@
+import {keys as entryKeys,labels as entryLabels,indicators,observation,reviewLabel,change,notices} from './starter-entry';
 import {day,num,won as amount} from './starter-document';
 import {scoreKeys,scoreLabels} from './starter-opportunity';
 import {formatRange,type CountRange} from './naver-keywords';
@@ -128,6 +129,61 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   }
   y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');text(`계산 로직 버전 ${s.logic} · ${hasDiscovery(s)?`사업 이해 설문 버전 ${s.discovery!.version}`:`설문 버전 ${s.surveyVersion}`}${s.rules?` · 분석 규칙 ${s.rules}`:''}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
   const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
+  return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
+ }
+ if(r.starter?.entry){
+  const {entry:e,chapters,input}=r.starter;
+  const s=e.sample,ads=s?.ads,c=e.comparison;
+  const earnings=(n:number)=>n<0?amount(-n)+' 손실':amount(n);
+  doc.setTitle(r.name+' · 시장 진입 진단서');
+  newPage('STARTER / MARKET ENTRY REPORT');
+  text(e.term+', 지금 진입해도 될까요?',20);
+  text(r.name+' · '+day(r.createdAt)+' 진단 · '+e.version,10,muted);
+  section(e.state+(e.grade?' · '+e.grade+' '+e.total+' / 100점':''));
+  text(e.verdict,16);
+  text(e.reason);
+  if(notices[e.status])text(notices[e.status]);
+  text('광고비 제외 개당 예상 이익 '+earnings(e.unit),14);
+  text('먼저 할 일 · '+e.action);
+  if(s){
+   section('시장 수요와 경쟁 여건');
+   text((e.previous?'이전 승인 자료 · ':'')+observation(s),10);
+   text('표본 '+s.sample+' · '+s.method+' · 기한 '+s.expiresAt.slice(0,10),9,muted);
+   for(const k of entryKeys)text(entryLabels[k]+' ('+e.weights[k]+'%)   '+
+     (e.scores[k]===null?e.reasons[k]:e.grades[k]+' '+e.scores[k]+'점')+
+     (k==='price'?'':'   / 비교어 '+s.metrics[k].n+'개'),11);
+   text(indicators(s).map(([label,value])=>label+' '+value).join('   /   '));
+   text('검색 횟수는 관심의 규모입니다. 키츠노드의 등급은 성공 확률과 별개입니다.',9,muted);
+  }
+  section('가격과 비용');
+  text('내 판매가 '+amount(e.price)+' · 전량 판매 이익 '+earnings(r.profit),13);
+  if(ads && c && s){
+   text('네이버 쇼핑검색광고 '+ads.count+'개 · '+(s.pages?'1~2페이지 확인':'페이지 확인 미완료')+' · 중앙값 '+amount(ads.median));
+   text('최저가 '+amount(ads.low.price)+' · '+(ads.low.brand||'')+' '+ads.low.title);
+   text('최고가 '+amount(ads.high.price)+' · '+(ads.high.brand||'')+' '+ads.high.title);
+   text('평균가 '+amount(c.averagePrice)+' · 내 가격은 '+(c.difference===0?'평균과 동일':'평균보다 '+amount(Math.abs(c.difference))+' ('+num(Math.abs(c.percent))+'%) '+(c.difference>0?'높음':'낮음'))+' · 평균가 적용 시 개당 '+earnings(c.averageProfit));
+  }else if(s?.organic)text('일반 상품 참고가 '+s.organic.count+'개 · 최저 '+amount(s.organic.low.price)+' · 평균 '+amount(s.organic.average)+' · 최고 '+amount(s.organic.high.price));
+  text('재고 '+num(r.quantity)+'개 · 상품 원가 '+amount(input.cost)+' · 수수료 '+num(input.feePercent)+'% · 물류 '+amount(input.logistics)+' · 포장 '+amount(input.packaging)+' · 반품 '+amount(input.returns)+' · 고정비 합계 '+amount(input.fixed+input.certification),10);
+  text('총매출 '+amount(r.sales)+' · 총비용 '+amount(r.costs)+(r.examples?' · 비용에 참고값 포함':''),10);
+  text([chapters[1].headline,...chapters[1].items.map(([k,v])=>k+' '+v)].join(' / '),10,muted);
+  if(s?.rivals.length){
+   newPage('STARTER / COMPETITORS');
+   text('어떤 브랜드에 리뷰가 쌓일까요?',19);
+   text(observation(s),10);
+   text('일반 검색 '+s.products+'개 중 브랜드 식별 '+s.identified+'개 · 상위 3개 브랜드 비중 '+num(100*s.concentration!)+'%',10);
+   text(reviewLabel(s)+' · 7일 표본 '+s.rivals.filter(v=>v.week).length+'개 · 30일 표본 '+s.rivals.filter(v=>v.month).length+'개',10);
+   text('표본 내 고유 상품 수 순입니다. 각 브랜드의 첫 번째 노출 상품만 비교합니다.',9,muted);
+   for(const row of s.rivals){
+    if(y<128)newPage('STARTER / COMPETITORS');
+    y-=7;
+    text(row.brand+' · '+row.title,11,positive);
+    text(amount(row.price)+(row.total===null?'':' · 누적 리뷰 '+num(row.total)+'건')+' · 최초 관측 '+row.first,10);
+    const periods=[row.week,row.month].map((v,i)=>v?(i?'30일 ':'7일 ')+change(v.delta)+'건 · 하루 평균 '+change(v.daily)+'건':'').filter(Boolean);
+    if(periods.length)text(periods.join('     /     '),10,muted);
+   }
+  }
+  const pages=doc.getPages();
+  pages.forEach((pg,i)=>pg.drawText('KITSNODE STARTER · '+(i+1)+' / '+pages.length,{x:margin,y:30,size:8,font,color:muted}));
   return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
  }
  if(r.starter?.opportunity){

@@ -14,7 +14,7 @@ export type AdObservation = {
   }[];
 };
 
-// Administrator-reviewed captures only. Each entry is one device and one observation session.
+// KITS-OP-1.0 compatibility only. Never place live records in the static bundle.
 export const verifiedObservations: readonly AdObservation[] = [];
 
 export function reviewedPrices(product:string, term:string, records=verifiedObservations, now=Date.now()) {

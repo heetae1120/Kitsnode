@@ -20,7 +20,7 @@ export type OpportunityDraft = {
 };
 
 export function readOpportunityDraft(raw:OpportunityDraft|undefined,input:MarketingPlanInput) {
-  if (!raw || typeof raw.full!=='boolean' || typeof raw.term!=='string' || raw.term.length>50 ||
+  if (!raw || typeof raw.full!=='boolean' || typeof raw.term!=='string' || raw.term.length>100 ||
       !raw.dates || typeof raw.dates!=='object' || !raw.scenario) return undefined;
   const {start,lead,reorder}=raw.dates;
   if ([start,lead,reorder].some(v=>v!==undefined && (typeof v!=='string' || v.length>10))) return undefined;

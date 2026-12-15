@@ -3,27 +3,22 @@ import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import {ArrowLeft, ArrowRight, ChevronDown} from 'lucide-react';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {salesFundedMarketingPlan, type MarketingPlanInput} from '@/lib/marketing-plan';
-import {completeReport, num, won, day} from '@/lib/starter-document';
-import {adEconomics, analyzeOpportunity, initialScenario, type OpportunityDraft, type Scenario} from '@/lib/starter-opportunity';
-import {reviewedPrices} from '@/lib/starter-ad-prices';
-import {emptyMarket, fetchMarket} from '@/lib/starter-market';
-import {productKeywordSeed} from '@/lib/product-keywords';
-import {formatRange} from '@/lib/naver-keywords';
+import {completeReport, num, won} from '@/lib/starter-document';
+import {adEconomics, initialScenario, type OpportunityDraft, type Scenario} from '@/lib/starter-opportunity';
+import {analyzeEntry,lookupSample,type Lookup} from '@/lib/starter-entry';
+import {EntryView} from './starter-entry-view';
 import {ReorderTimeline} from './reorder-timeline';
 import {StarterSalesGraph} from './starter-sales-plan';
 import {DiagnosisDownload} from './diagnosis-download';
-import {OpportunityView, CostDetails} from './starter-opportunity-view';
+import {CostDetails} from './starter-opportunity-view';
 import './starter-opportunity.css';
 
 type Props = {
-  name:string; input:MarketingPlanInput; months:number; onMonthsChange:(months:number)=>void;
+  onPriceChange:(price:number)=>void; name:string; input:MarketingPlanInput; months:number; onMonthsChange:(months:number)=>void;
   draft?:OpportunityDraft; onProgress:(draft:OpportunityDraft)=>void;
   platform:string; examples:string[]; seed?:DiagnosisDocument; initialReport?:boolean;
   onEdit:(record?:DiagnosisDocument)=>void;
 };
-function keywordFor(name:string) {
-  try { return productKeywordSeed(name); } catch { return ''; }
-}
 function scenarioFor(seed?:DiagnosisDocument):Scenario {
   const ad = seed?.starter?.opportunity?.ad;
   if (ad) return {cpc:ad.cpc,rate:ad.rate,units:ad.units,mode:ad.mode,value:ad.value};
@@ -33,40 +28,44 @@ function scenarioFor(seed?:DiagnosisDocument):Scenario {
     value:legacy.share??legacy.result.spend};
 }
 
-export function StarterOpportunityFlow({draft,onProgress,name,input,months,onMonthsChange,platform,examples,seed,initialReport,onEdit}:Props) {
+export function StarterOpportunityFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsChange,platform,examples,seed,initialReport,onEdit}:Props) {
   const [full,setFull] = useState(draft?.full??!!initialReport);
   const [dates,setDates] = useState(draft?.dates??seed?.starter?.dates??{});
   const [scenario,setScenario] = useState(()=>draft?.scenario??scenarioFor(seed));
-  const restored = initialReport ? seed?.starter?.opportunity : undefined;
-  const [term,setTerm] = useState(()=>draft?.term || seed?.name===name && seed.starter?.market?.term || keywordFor(name));
-  const [market,setMarket] = useState(()=>restored?.market??emptyMarket(term));
+  const restored = initialReport ? seed?.starter?.entry : undefined;
+  const [term,setTerm] = useState(()=>draft?.term || restored?.term || name.trim().slice(0,100));
+  const [choice,setChoice]=useState('');
+  const [market,setMarket] = useState<Lookup>(()=>restored?
+    {status:restored.status,sample:restored.sample,previous:restored.previous}:{status:'loading'});
   const [request,setRequest] = useState(0);
+  const latest=useRef(0);
   const [started,setStarted] = useState(full);
   const root = useRef<HTMLDivElement>(null);
   const r = useMemo(()=>salesFundedMarketingPlan(input),[input]);
-  const pending = market.demand==='loading' || market.shopping==='loading';
+  const pending = market.status==='loading';
 
   useEffect(()=>{
     onProgress({full,term,scenario,dates});
   },[full,term,scenario,dates,onProgress]);
 
   useEffect(()=>{
-    if (!started || (restored && !request)) return;
+    if (!started || (restored && !request && restored.status!=='choose')) return;
     const controller = new AbortController();
     const timer = setTimeout(()=>controller.abort(),15000);
     let current = true;
-    fetchMarket(term,controller.signal).then(next=>{
-      if (current) setMarket(next);
+    lookupSample(term,window.matchMedia('(max-width: 767px)').matches?'mobile':'pc',choice,controller.signal).then(next=>{
+      if (current && latest.current===request) setMarket(next);
     }).catch(()=>{
-      if (current) setMarket({...emptyMarket(term),demand:'failed',shopping:'failed'});
+      if (current && latest.current===request) setMarket({status:'error'});
     }).finally(()=>clearTimeout(timer));
     return ()=>{current=false;clearTimeout(timer);controller.abort();};
-  },[started,term,request,restored]);
+  },[started,term,request,restored,choice]);
 
-  function lookup(next:string) {
+  function lookup(next:string,id='') {
     setTerm(next);
-    setMarket(emptyMarket(next));
-    setRequest(n=>n+1);
+    setChoice(id);
+    setMarket({status:'loading'});
+    setRequest(++latest.current);
   }
   function show(report:boolean) {
     if (report) setStarted(true);
@@ -77,20 +76,15 @@ export function StarterOpportunityFlow({draft,onProgress,name,input,months,onMon
       window.scrollTo({top:0,behavior:'instant'});
     });
   }
+  const entry=useMemo(()=>analyzeEntry(input,term,market),[input,term,market]);
   const record = useMemo(()=>{
-    const prices=restored && !request ? restored.ads : reviewedPrices(name,term);
-    const opportunity=analyzeOpportunity(input,scenario,market,prices);
-    const {ad,verdict,reason}=opportunity;
     const base={
       name,months,contribution:r.margin,cashRoom:input.available-r.reserved,price:input.price,
       productCost:input.cost,quantity:input.quantity,sales:r.sales,costs:r.reserved,profit:r.profitRoom,
-      margin:ad.unit,marketing:r.marketing,breakEven:r.breakEvenUnits,priority:verdict,action:reason,examples:examples.length>0,
+      margin:entry.unit,marketing:r.marketing,breakEven:r.breakEvenUnits,priority:entry.verdict,action:entry.action,examples:examples.length>0,
     };
-    return completeReport(base,input,dates,platform,examples,{
-      opportunity,market:{term,volume:market.volume?formatRange(market.volume):null,date:market.searchedAt?day(market.searchedAt):''},
-      ad:{cpc:ad.cpc,rate:ad.rate,units:ad.units,result:ad.result,remaining:ad.remaining,share:ad.mode==='share'?ad.value:undefined},
-    });
-  },[dates,examples,input,market,months,name,platform,r,request,restored,scenario,term]);
+    return completeReport(base,input,dates,platform,examples,{entry});
+  },[dates,examples,input,entry,months,name,platform,r]);
 
   return <div ref={root} className="op-root">
     {!full ? <>
@@ -124,10 +118,10 @@ export function StarterOpportunityFlow({draft,onProgress,name,input,months,onMon
           <p>시장 수요와 경쟁 상품, 판매 가격을 비교해<br/>내 상품이 시장에서 경쟁력을 가질 수 있는지 확인합니다.</p></div>
         <div className="op-buttons">
           <button className="op-button" data-diagnosis-back onClick={()=>onEdit(record)}><ArrowLeft/> 비용 수정</button>
-          <button className="op-button op-primary" onClick={()=>show(true)}>종합 결과 보기 <ArrowRight/></button>
+          <button className="op-button op-primary" onClick={()=>show(true)}>결과 보기 <ArrowRight/></button>
         </div>
       </div>
-    </> : <OpportunityView record={record} onSearch={lookup} back={()=>show(false)}
+    </> : <EntryView record={record} query={term} lookup={market} onPriceChange={onPriceChange} onSearch={lookup} back={()=>show(false)}
       details={<>
         <details><summary>재고 일정 및 재발주 계획 <ChevronDown/></summary>
           {months>0?<div className="mp-workspace-report">
@@ -142,7 +136,7 @@ export function StarterOpportunityFlow({draft,onProgress,name,input,months,onMon
       </>}>
       {pending?<p role="status">시장 조회가 끝나면 저장과 PDF 다운로드를 사용할 수 있습니다.</p>:
         <DiagnosisDownload report={record} snapshot={record}/>}
-    </OpportunityView>}
+    </EntryView>}
   </div>;
 }
 
@@ -167,12 +161,13 @@ function ScenarioForm({input,current,onApply}:{input:MarketingPlanInput;current:
     const next={mode,cpc:Number(fields.get('cpc')),rate:Number(fields.get('rate')),units:Number(fields.get('units')),value:Number(fields.get('value'))};
     if (!adEconomics(input,next)) return setMessage('광고비와 주문 조건을 확인하세요.');
     onApply(next);
-    setMessage('분석과 점수에 적용했습니다.');
+    setMessage('광고 시뮬레이션에 적용했습니다. 시장 등급은 그대로입니다.');
   }
   const {result,remaining,available}=adEconomics(input,current)!;
   const limit=Math.max(0,Math.floor(available));
-  return <details id="op-scenario"><summary>광고비 상세 시뮬레이션 <ChevronDown/></summary>
-    <form className="op-form" onSubmit={apply} onChange={()=>setMessage('변경한 가정을 적용하면 진단 결과가 갱신됩니다.')}>
+  return <details id="op-scenario"><summary>광고를 한다면? <ChevronDown/></summary>
+    <p>비교용 가정입니다. 실제 광고 단가는 다를 수 있으며 시장 등급과 판매 판단에는 반영하지 않습니다.</p>
+    <form className="op-form" onSubmit={apply} onChange={()=>setMessage('가정을 적용하면 아래 광고 결과가 바뀝니다.')}>
       <label>클릭당 광고비 (원)<input name="cpc" type="number" min="0.01" step="any" required defaultValue={current.cpc}/></label>
       <label>구매 전환율 (%)<input name="rate" type="number" min="0.001" max="100" step="any" required defaultValue={current.rate}/></label>
       <label>주문당 평균 수량<input name="units" type="number" min="1" step="any" required defaultValue={current.units}/></label>
