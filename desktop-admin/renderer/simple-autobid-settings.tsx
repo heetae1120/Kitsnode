@@ -5,7 +5,7 @@ import {ScheduleWeekEditor} from './schedule-week-editor';
 export type SettingsSave=(input:{connectionId:string;productId:string;operationId:string;expectedRevision:number;settings:ProductSettings})=>Promise<{status:'saved';revision:number}|{status:'conflict'|'unavailable'}>;
 const days=['월','화','수','목','금','토','일'];
 const number=(s:string)=>/^(0|[1-9][0-9]{0,9})$/.test(s)?Number(s):NaN;
-export function SimpleAutobidSettings({connectionId,productId,productName,initial,revision,save,onDirty,disabled=false,disabledReason,onChange,hideSave=false,stage}:{connectionId:string;productId:string;productName:string;initial:ProductSettings|null;revision:number;save:SettingsSave;onDirty:()=>void;disabled?:boolean;disabledReason?:string;onChange?:(settings:ProductSettings|null)=>void;hideSave?:boolean;stage?:2|3|4}){
+export function SimpleAutobidSettings({connectionId,productId,productName,initial,revision,save,onDirty,disabled=false,disabledReason,onChange,hideSave=false,stage,onSaveBlocked}:{connectionId:string;productId:string;productName:string;initial:ProductSettings|null;revision:number;save:SettingsSave;onDirty:()=>void;disabled?:boolean;disabledReason?:string;onChange?:(settings:ProductSettings|null)=>void;hideSave?:boolean;stage?:2|3|4;onSaveBlocked?:(blocked:boolean)=>void}){
  const [min,setMin]=useState(String(initial?.minBid??50)),[max,setMax]=useState(String(initial?.maxBid??1000)),[change,setChange]=useState(String(initial?.maxChange??50)),[budget,setBudget]=useState(initial?.dailyBudget==null?'':String(initial.dailyBudget));
  const first=initial?.windows[0];
  const [selected,setSelected]=useState(initial?[...new Set(initial.windows.map(w=>w.day))]:[0,1,2,3,4,5,6]);
@@ -16,8 +16,9 @@ export function SimpleAutobidSettings({connectionId,productId,productName,initia
  const [nextDay,setNextDay]=useState(false),[schedulePending,setSchedulePending]=useState(false);
  const windows=replaceSchedule?selected.flatMap(day=>nextDay?[{day,startMinute:start,endMinute:1440,pcRank:pc,mobileRank:mobile,maxBid:number(max)},...(end>0?[{day:(day+1)%7,startMinute:0,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]:[])]:[{day,startMinute:start,endMinute:end,pcRank:pc,mobileRank:mobile,maxBid:number(max)}]):customWindows;
  const changeHandler=useRef(onChange);changeHandler.current=onChange;
+ useLayoutEffect(()=>{onSaveBlocked?.(schedulePending);},[schedulePending,onSaveBlocked]);
  const valueKey=JSON.stringify({minBid:number(min),maxBid:number(max),maxChange:number(change),dailyBudget:number(budget),windows});
- useLayoutEffect(()=>{const settings=JSON.parse(valueKey);changeHandler.current?.(validProductSettings(settings)&&Number(settings.dailyBudget)>0&&!schedulePending&&!(replaceSchedule&&nextDay&&end>start)?settings:null);},[valueKey,replaceSchedule,nextDay,end,start,schedulePending]);
+ useLayoutEffect(()=>{const settings=JSON.parse(valueKey);changeHandler.current?.(validProductSettings(settings)&&Number(settings.dailyBudget)>0&&(!schedulePending||stage===2)&&!(replaceSchedule&&nextDay&&end>start)?settings:null);},[valueKey,replaceSchedule,nextDay,end,start,schedulePending,stage]);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  const edit=(fn:()=>void)=>{onDirty();setMessage('');fn();};
  async function submit(e:FormEvent){
@@ -43,10 +44,10 @@ export function SimpleAutobidSettings({connectionId,productId,productName,initia
  <div className="simple-day-presets"><button type="button" onClick={()=>edit(()=>setSelected([0,1,2,3,4,5,6]))}>매일</button><button type="button" onClick={()=>edit(()=>setSelected([0,1,2,3,4]))}>평일</button><button type="button" onClick={()=>edit(()=>setSelected([5,6]))}>주말</button><button type="button" onClick={()=>edit(()=>{setNextDay(false);setStart(0);setEnd(1440);})}>하루 종일</button></div>
  <div className="wheel-time-pair"><WheelTimePicker label="시작 시간" value={start} onChange={value=>edit(()=>setStart(value))} disabled={busy||disabled}/><WheelTimePicker label="종료 시간" value={end} onChange={value=>edit(()=>setEnd(value))} allowEndOfDay={!nextDay} disabled={busy||disabled}/></div>
  <label className="time-wheel-fine"><input type="checkbox" checked={nextDay} onChange={e=>edit(()=>{setNextDay(e.target.checked);if(e.target.checked&&end===1440)setEnd(0);})}/>다음 날 종료</label>
- <p className="schedule-summary">{selected.map(day=>days[day]).join('·')||'요일 선택 필요'} {formatPickerTime(start)}~{nextDay?'다음 날 ':''}{formatPickerTime(end)} · 매주 반복 · 한국 시간</p>
+ <p className="schedule-summary">{selected.map(day=>days[day]).join('·')||'요일 선택 필요'} {formatPickerTime(start)}~{nextDay?'다음 날 ':''}{formatPickerTime(end)} · 한국 시간</p>
  {!nextDay&&start>=end&&<p role="alert">종료 시간을 시작 시간보다 뒤로 선택하거나 ‘다음 날 종료’를 선택해 주세요.</p>}
  {nextDay&&end>start&&<p role="alert">다음 날 종료 시간은 시작 시각과 같거나 이전 시각으로 선택해 주세요. 한 일정은 최대 24시간입니다.</p>}
  </>}
  <details open={!stage}><summary>시간대별로 다르게 설정</summary><ScheduleWeekEditor onPendingChange={setSchedulePending} windows={windows} minBid={number(min)} maxBid={number(max)} disabled={busy||disabled} onChange={next=>edit(()=>{setCustomWindows(next);setReplaceSchedule(false);})}/></details>
- </fieldset>{schedulePending&&<p role="status">시간표 편집을 마친 뒤 ‘시간표에 적용’을 눌러 주세요. 적용 전에는 저장하거나 운영을 켤 수 없습니다.</p>}{!hideSave&&<button type="submit" disabled={busy||disabled||schedulePending}>{busy?'저장 중…':'설정 저장'}</button>}<p role="status">{message}</p></form></section>;
+ </fieldset>{schedulePending&&<p role="status">{stage===2?'미완료 시간표 편집이 있습니다. 다음 기간·시간표 단계에서 적용하거나 닫은 뒤 저장해 주세요.':'시간표 편집을 마친 뒤 ‘시간표에 적용’을 눌러 주세요. 적용 전에는 저장하거나 운영을 켤 수 없습니다.'}</p>}{!hideSave&&<button type="submit" disabled={busy||disabled||schedulePending}>{busy?'저장 중…':'설정 저장'}</button>}<p role="status">{message}</p></form></section>;
 }
