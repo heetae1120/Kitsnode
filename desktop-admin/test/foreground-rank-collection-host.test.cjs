@@ -116,3 +116,21 @@ test('daily 18 to 23 KST schedule repeatedly samples after the boundary and neve
  f.clock(Date.UTC(2026,11,4,9,0,30));result=await f.host.runNow();assert.equal(result.publishedCount,1);assert.equal(f.calls.filter(x=>x.action==='capture').length,2,'a new independent sample is collected each cycle');assert.equal(result.sampleMode,'one_per_target_per_cycle');
  f.clock(Date.UTC(2026,11,4,14));const before=f.calls.length;assert.equal((await f.host.runNow()).eligibleCount,0);assert.equal(f.calls.length,before,'23:00 is outside the half-open interval');f.host.stop();
 });
+
+
+test('ten-minute aligned batches publish two distinct observations before the bid boundary without extending evidence age',async()=>{
+ const {calculateObservedRankBid}=await import('../../keyword-api/src/autobid-keyword-operations.mjs');
+ const observations=[];let f,time=NOW+510000;
+ f=fixture({intervalMs:600000,samplesPerTarget:2,beforeBoundaryMs:90000,
+  collector:{observe:async input=>{f.calls.push({action:'capture',input});time+=1000;f.clock(time);const capture={observedAtMs:time,ads:[{adId:'nad-1',rank:5}]};f.owned.add(capture);return capture;},ownsSnapshot:x=>f.owned.has(x)},
+  onObservation:async({scope,capture})=>observations.push({...scope,keyword:'키워드1',device:'PC',surface:'SHOPPING_SEARCH',placement:'AD',groupAttribution:'exact_ad_id',collectorId:'synthetic',status:'observed',rank:5,searchedThroughRank:5,observedAtMs:capture.observedAtMs})});
+ f.host.start();assert.equal([...f.timers.values()][0].delay,510000,'first batch starts 90 seconds before next 10-minute boundary');assert.equal(f.calls.length,0);
+ f.clock(time);const result=await f.host.runNow();assert.equal(result.sampleMode,'paired_per_target_per_cycle');assert.equal(result.intervalMs,600000);assert.equal(result.publishedCount,2);assert.equal(result.state,'ready');assert.equal(result.potentialRefreshIntervalMs,600000);assert.equal([...f.timers.values()][0].delay,598000,'next cycle remains aligned, without short-interval polling');
+ assert.deepEqual(f.calls.map(x=>x.action),['issue','capture','ingest','issue','capture','ingest']);assert.notEqual(observations[0].observedAtMs,observations[1].observedAtMs);
+ const input={observations,expected:{connectionId:A,campaignId:'cmp-one',groupId:'grp-1',productId:'nad-1',keyword:'키워드1',device:'PC',surface:'SHOPPING_SEARCH'},nowMs:NOW+600000,currentBid:200,minBid:50,maxBid:1000,maxChange:50,targetRank:3,lastChangedAtMs:NOW,eligible:true};
+ assert.equal(calculateObservedRankBid(input).proposedBid,250);assert.equal(calculateObservedRankBid({...input,nowMs:NOW+1200000}).reason,'stale','old batches cannot authorize a later bid');f.host.stop();
+});
+
+test('paired collection stops after first failure and never retries immediately or publishes a stale second sample',async()=>{
+ for(const reason of ['access_restricted','timeout']){const f=fixture({intervalMs:600000,samplesPerTarget:2,beforeBoundaryMs:90000,collector:{observe:async()=>({ok:false,status:'unavailable',reason}),ownsSnapshot:()=>false}});f.host.start();const result=await f.host.runNow();assert.equal(result.attemptedCount,1);assert.equal(result.publishedCount,0);assert.equal(f.calls.filter(x=>x.action==='issue').length,1);assert.equal([...f.timers.values()][0].delay,510000);f.host.stop();}
+});

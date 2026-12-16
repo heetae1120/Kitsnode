@@ -30,19 +30,20 @@ const supports=p=>p.device==='pc'&&p.searchSurface==='shopping'&&typeof p.repres
 
 /** Foreground sampling only, OFF by default. It never clicks an ad, changes an
  * ad switch, prepares rules, starts bidding or raises budgets. Each target gets
- * at most one sample per cycle; two independent fresh samples remain necessary
+ * a bounded sample batch per cycle; two independent fresh samples remain necessary
  * for a worker decision. Coverage describes the finite batch, not every group. */
-function createForegroundRankCollectionHost({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,publisher,collector,onObservation,now=Date.now,timers={},maxTargets=5,intervalMs=60000,timeoutMs=45000}={}){
+function createForegroundRankCollectionHost({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,publisher,collector,onObservation,now=Date.now,timers={},maxTargets=5,intervalMs=60000,timeoutMs=45000,samplesPerTarget=1,beforeBoundaryMs=0}={}){
  const disabled=Object.freeze({state:'disabled',busy:false,coverage:'unknown',accountCount:0,accountsDiscovered:0,eligibleCount:0,attemptedCount:0,publishedCount:0,observedCount:0,deferredCount:0,lastRunAtMs:null,gaps:[]});
  if(enabled!==true)return Object.freeze({start:()=>false,stop(){},runNow:async()=>disabled,status:()=>disabled});
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
- if(![getSession,subscribeSession,listAccounts,readProfiles,now,setTimer,clearTimer,publisher?.issue,publisher?.ingest,collector?.observe,collector?.ownsSnapshot].every(x=>typeof x==='function')||onObservation!==undefined&&typeof onObservation!=='function'||!whole(maxTargets,1,20)||!whole(intervalMs,15000,3600000)||!whole(timeoutMs,1,60000))throw TypeError('invalid_configuration');
+ if(![getSession,subscribeSession,listAccounts,readProfiles,now,setTimer,clearTimer,publisher?.issue,publisher?.ingest,collector?.observe,collector?.ownsSnapshot].every(x=>typeof x==='function')||onObservation!==undefined&&typeof onObservation!=='function'||!whole(maxTargets,1,20)||!whole(intervalMs,15000,3600000)||!whole(timeoutMs,1,60000)||!whole(samplesPerTarget,1,2)||!whole(beforeBoundaryMs,0,119999)||beforeBoundaryMs>=intervalMs)throw TypeError('invalid_configuration');
  let active=false,busy=false,epoch=0,timer=null,unsubscribe=null,accountCursor=0,lastClock=-1,lastRunAtMs=null,state='stopped',cooldownOwner=null,sessionRefreshPending=false,report={...disabled,state:'stopped'};const targetCursors=new Map(),restrictedTargets=new Map();
  const clock=()=>{const t=now();if(!whole(t,0,8640000000000000-32400000)||t<lastClock)throw Error('clock_unavailable');lastClock=t;return t;};
  const clear=()=>{if(timer!==null){clearTimer(timer);timer=null;}};
- const view=()=>Object.freeze({...report,state,busy,lastRunAtMs,maxTargets,intervalMs,sampleMode:'one_per_target_per_cycle',gaps:Object.freeze(report.gaps.map(g=>Object.freeze({...g})))});
+ const view=()=>Object.freeze({...report,state,busy,lastRunAtMs,maxTargets,intervalMs,sampleMode:samplesPerTarget===2?'paired_per_target_per_cycle':'one_per_target_per_cycle',gaps:Object.freeze(report.gaps.map(g=>Object.freeze({...g})))});
  const arm=delay=>{if(active&&!busy){const ticket=epoch;timer=setTimer(()=>{timer=null;if(active&&ticket===epoch)void runNow();},delay);timer?.unref?.();}};
- const changed=event=>{sessionRefreshPending=event?.kind==='refresh_started'&&uuid(event.actorId)&&uuid(event.sessionId)&&cooldownOwner===event.actorId+':'+event.sessionId;epoch++;accountCursor=0;targetCursors.clear();clear();state='waiting';report={...disabled,state:'waiting'};if(!busy)arm(0);};
+ const nextDelay=()=>{if(!beforeBoundaryMs)return intervalMs;const t=clock();return (Math.floor((t+beforeBoundaryMs)/intervalMs)+1)*intervalMs-beforeBoundaryMs-t;};
+ const changed=event=>{sessionRefreshPending=event?.kind==='refresh_started'&&uuid(event.actorId)&&uuid(event.sessionId)&&cooldownOwner===event.actorId+':'+event.sessionId;epoch++;accountCursor=0;targetCursors.clear();clear();state='waiting';report={...disabled,state:'waiting'};if(!busy)arm(beforeBoundaryMs?nextDelay():0);};
  async function runNow(){
   if(!active||busy)return view();clear();busy=true;state='collecting';const ticket=epoch;let identity=null;
   const result={accountCount:0,accountsDiscovered:0,eligibleCount:0,attemptedCount:0,publishedCount:0,observedCount:0,deferredCount:0,coverage:'unknown',cycleDurationMs:null,potentialRefreshIntervalMs:null,gaps:[]},published=[];let cycleStartedAtMs=null;
@@ -68,37 +69,39 @@ function createForegroundRankCollectionHost({enabled=false,getSession,subscribeS
    }
    const targets=[];let progress=true;while(targets.length<maxTargets&&progress){progress=false;for(const b of buckets){if(targets.length>=maxTargets)break;if(b.used>=b.profiles.length)continue;const cursor=targetCursors.get(b.connectionId)??0,p=b.profiles[cursor%b.profiles.length];targetCursors.set(b.connectionId,cursor+1);b.used++;targets.push({connectionId:b.connectionId,profile:p});progress=true;}}
    for(const b of buckets)for(const p of b.profiles)if(!targets.some(t=>t.connectionId===b.connectionId&&t.profile.id===p.id)){result.deferredCount++;gap(b.connectionId,p.id,'target_capacity');}
-   for(const target of targets){
+   targetsLoop: for(const target of targets){
+    for(let sample=0;sample<samplesPerTarget;sample++){
     if(!await current())throw Error('context_changed');const p=target.profile,scope={connectionId:target.connectionId,campaignId:p.campaignId,groupId:p.groupId,productId:p.productId};
-    if(!scheduled(p,clock())){gap(scope.connectionId,p.id,'outside_window');continue;}
+    if(!scheduled(p,clock())){gap(scope.connectionId,p.id,'outside_window');continue targetsLoop;}
     const targetKey=captureTargetKey(scope.connectionId,p);
-    if((restrictedTargets.get(targetKey)??0)>clock()){gap(scope.connectionId,p.id,'access_restricted_cooldown');continue;}
+    if((restrictedTargets.get(targetKey)??0)>clock()){gap(scope.connectionId,p.id,'access_restricted_cooldown');continue targetsLoop;}
     result.attemptedCount++;
     try{
-     const issued=await deadline(()=>publisher.issue({scope,profile:p}));if(!await current())throw Error('context_changed');if(issued?.ok!==true||!object(issued.challenge)){gap(scope.connectionId,p.id,issued?.reason);continue;}
+     const issued=await deadline(()=>publisher.issue({scope,profile:p}));if(!await current())throw Error('context_changed');if(issued?.ok!==true||!object(issued.challenge)){gap(scope.connectionId,p.id,issued?.reason);continue targetsLoop;}
      const captureStartedAtMs=clock(),capture=await deadline(()=>collector.observe({keyword:p.representativeKeyword,device:'PC',surface:'SHOPPING_SEARCH'}));if(!await current())throw Error('context_changed');
-     if(collector.ownsSnapshot(capture)!==true){const why=shoppingRankFailureReason(capture);if(why==='access_restricted'){if(restrictedTargets.size>=1000&&!restrictedTargets.has(targetKey))throw Error('source_unavailable');restrictedTargets.set(targetKey,clock()+accessRestrictedCooldownMs);}gap(scope.connectionId,p.id,why);continue;}
-     if(!whole(capture?.observedAtMs,captureStartedAtMs,clock())||clock()-capture.observedAtMs>120000){gap(scope.connectionId,p.id,'capture_unavailable');continue;}
+     if(collector.ownsSnapshot(capture)!==true){const why=shoppingRankFailureReason(capture);if(why==='access_restricted'){if(restrictedTargets.size>=1000&&!restrictedTargets.has(targetKey))throw Error('source_unavailable');restrictedTargets.set(targetKey,clock()+accessRestrictedCooldownMs);}gap(scope.connectionId,p.id,why);continue targetsLoop;}
+     if(!whole(capture?.observedAtMs,captureStartedAtMs,clock())||clock()-capture.observedAtMs>120000){gap(scope.connectionId,p.id,'capture_unavailable');continue targetsLoop;}
      const fresh=await deadline(()=>readProfiles({connectionId:scope.connectionId}));if(!await current())throw Error('context_changed');const latest=bound(fresh,session,scope.connectionId)&&Array.isArray(fresh.items)?fresh.items.find(x=>x.id===p.id):null;
-     if(!validProfile(latest)||!latest.selected||latest.revision!==p.revision||latest.representativeKeyword!==p.representativeKeyword||!['campaignId','groupId','productId'].every(k=>latest[k]===scope[k])||!supports(latest)||!scheduled(latest,clock())){gap(scope.connectionId,p.id,'profile_changed');continue;}
-     const saved=await deadline(()=>publisher.ingest({challenge:issued.challenge,capture}));if(!await current())throw Error('context_changed');if(saved?.ok!==true||saved.status!=='published'){gap(scope.connectionId,p.id,saved?.reason);continue;}result.publishedCount++;
+     if(!validProfile(latest)||!latest.selected||latest.revision!==p.revision||latest.representativeKeyword!==p.representativeKeyword||!['campaignId','groupId','productId'].every(k=>latest[k]===scope[k])||!supports(latest)||!scheduled(latest,clock())){gap(scope.connectionId,p.id,'profile_changed');continue targetsLoop;}
+     const saved=await deadline(()=>publisher.ingest({challenge:issued.challenge,capture}));if(!await current())throw Error('context_changed');if(saved?.ok!==true||saved.status!=='published'){gap(scope.connectionId,p.id,saved?.reason);continue targetsLoop;}result.publishedCount++;
      published.push({connectionId:scope.connectionId,profileId:p.id,observedAtMs:capture.observedAtMs});
-     if(onObservation){const final=await deadline(()=>readProfiles({connectionId:scope.connectionId}));if(!await current())throw Error('context_changed');const latest=bound(final,session,scope.connectionId)&&Array.isArray(final.items)?final.items.find(x=>x.id===p.id):null;if(!validProfile(latest)||!latest.selected||latest.revision!==p.revision||latest.representativeKeyword!==p.representativeKeyword||!['campaignId','groupId','productId'].every(k=>latest[k]===scope[k])||!supports(latest)||!scheduled(latest,clock())){gap(scope.connectionId,p.id,'profile_changed');continue;}try{await deadline(()=>onObservation({session:{...session},scope:{...scope},profile:structuredClone(latest),capture,published:true}));}catch{gap(scope.connectionId,p.id,'telemetry_unavailable');}if(!await current())throw Error('context_changed');}
+     if(onObservation){const final=await deadline(()=>readProfiles({connectionId:scope.connectionId}));if(!await current())throw Error('context_changed');const latest=bound(final,session,scope.connectionId)&&Array.isArray(final.items)?final.items.find(x=>x.id===p.id):null;if(!validProfile(latest)||!latest.selected||latest.revision!==p.revision||latest.representativeKeyword!==p.representativeKeyword||!['campaignId','groupId','productId'].every(k=>latest[k]===scope[k])||!supports(latest)||!scheduled(latest,clock())){gap(scope.connectionId,p.id,'profile_changed');continue targetsLoop;}try{await deadline(()=>onObservation({session:{...session},scope:{...scope},profile:structuredClone(latest),capture,published:true}));}catch{gap(scope.connectionId,p.id,'telemetry_unavailable');}if(!await current())throw Error('context_changed');}
      if(Array.isArray(capture.ads)&&capture.ads.some(a=>a.adId===scope.productId))result.observedCount++;else gap(scope.connectionId,p.id,'target_not_observed');
-    }catch(error){if(!await current())throw Error('context_changed');gap(scope.connectionId,p.id,error?.message);}
+    }catch(error){if(!await current())throw Error('context_changed');gap(scope.connectionId,p.id,error?.message);continue targetsLoop;}
+   }
    }
    if(!await current())throw Error('context_changed');lastRunAtMs=clock();result.cycleDurationMs=lastRunAtMs-cycleStartedAtMs;
    // A cycle is not a per-target revisit when capacity/account rotation defers
    // targets. This is a bounded planning estimate, never freshness evidence.
-   const cycleInterval=result.cycleDurationMs+intervalMs,accountRounds=Math.max(1,Math.ceil(result.accountCount/Math.min(5,maxTargets)));let maxRevisit=0;
-   for(const bucket of buckets){if(!bucket.profiles.length)continue;const rounds=accountRounds*Math.ceil(bucket.profiles.length/Math.max(1,bucket.used)),revisit=Math.min(Number.MAX_SAFE_INTEGER,rounds*cycleInterval);maxRevisit=Math.max(maxRevisit,revisit);if(revisit>120000)gap(bucket.connectionId,null,'refresh_cadence_exceeds_freshness');if(revisit*2>120000)gap(bucket.connectionId,null,'paired_refresh_cadence_exceeds_freshness');}
+   const cycleInterval=beforeBoundaryMs?intervalMs:result.cycleDurationMs+intervalMs,accountRounds=Math.max(1,Math.ceil(result.accountCount/Math.min(5,maxTargets)));let maxRevisit=0;
+   for(const bucket of buckets){if(!bucket.profiles.length)continue;const rounds=accountRounds*Math.ceil(bucket.profiles.length/Math.max(1,bucket.used)),revisit=Math.min(Number.MAX_SAFE_INTEGER,rounds*cycleInterval);maxRevisit=Math.max(maxRevisit,revisit);if(!beforeBoundaryMs&&revisit>120000)gap(bucket.connectionId,null,'refresh_cadence_exceeds_freshness');if(samplesPerTarget===1&&revisit*2>120000)gap(bucket.connectionId,null,'paired_refresh_cadence_exceeds_freshness');}
    result.potentialRefreshIntervalMs=maxRevisit||cycleInterval;
    for(const item of published)if(lastRunAtMs-item.observedAtMs>120000)gap(item.connectionId,item.profileId,'observation_stale_at_cycle_end');result.coverage=result.accountCount===0?'none':result.gaps.length||result.accountsDiscovered<result.accountCount||result.publishedCount<result.eligibleCount?'partial':result.eligibleCount?'current_batch':'none';report=result;state=result.gaps.length?'attention':'ready';
   }catch(error){if(active&&ticket===epoch){gap(null,null,error?.message);report=result;report.coverage='partial';state='attention';}}
-  finally{busy=false;if(active)arm(ticket===epoch?intervalMs:0);}
+  finally{busy=false;if(active)arm(ticket===epoch?nextDelay():beforeBoundaryMs?nextDelay():0);}
   return view();
  }
- function start(){if(active)return true;active=true;state='waiting';try{unsubscribe=subscribeSession(changed);if(typeof unsubscribe!=='function')throw Error('subscription_unavailable');arm(0);return true;}catch{active=false;state='attention';return false;}}
+ function start(){if(active)return true;active=true;state='waiting';try{unsubscribe=subscribeSession(changed);if(typeof unsubscribe!=='function')throw Error('subscription_unavailable');arm(beforeBoundaryMs?nextDelay():0);return true;}catch{active=false;state='attention';return false;}}
  function stop(){active=false;epoch++;clear();try{unsubscribe?.();}catch{}unsubscribe=null;state='stopped';}
  return Object.freeze({start,stop,runNow,status:view});
 }
