@@ -12,7 +12,8 @@ function installAdvertisingScheduleStatusBridge({ipcMain,webContents,getSession,
   try{const s=await getSession();if(!sender(e)||!validSession(s))return fail();const rows=readStatus()?.records;if(!Array.isArray(rows)||rows.length>1000)return fail();
    const selected=rows.filter(r=>validAdvertisingScheduleRecord(r)&&r.actorId===s.actorId&&r.profileId===input.profileId&&keys.slice(0,4).every(k=>r.scope[k]===input[k])).sort((a,b)=>b.armedAtMs-a.armedAtMs)[0];
    const after=await getSession();if(!sender(e)||!validSession(after)||['actorId','sessionId','token','expiresAtMs'].some(k=>after[k]!==s[k]))return fail();
-   const record=selected?{phase:selected.sessionId===s.sessionId?selected.phase:'hold',reason:selected.sessionId===s.sessionId?selected.reason:'session_changed',profileRevision:selected.profileRevision,updatedAtMs:selected.updatedAtMs,lastBoundaryAtMs:selected.lastBoundaryAtMs}:null;
+   const stopped=selected?.phase==='disarmed';
+   const record=selected?{phase:stopped||selected.sessionId===s.sessionId?selected.phase:'hold',reason:stopped||selected.sessionId===s.sessionId?selected.reason:'session_changed',profileRevision:selected.profileRevision,updatedAtMs:selected.updatedAtMs,lastBoundaryAtMs:selected.lastBoundaryAtMs}:null;
    return {status:'ready',actorId:s.actorId,sessionId:s.sessionId,...input,record};
   }catch{return fail();}
  });return()=>{active=false;ipcMain.removeHandler('advertising-schedule:status');};

@@ -56,3 +56,11 @@ test('account overview accepts only bound augmented items and cannot bootstrap m
  assert.equal(validInput({action:'overview',connectionId,groupId:'grp-one'}),false);
  for(const poisoned of [{...overviewItem,groupId:'other'},{...overviewItem,settings:{...settings,windows:[{...settings.windows[0],command:'start'}]}}]){const g=fixture({transport:async()=>Response.json({ok:true,generation,mode:'saved_profiles',execution:'disabled',items:[poisoned]})});assert.deepEqual(await g.call({action:'overview',connectionId}),{status:'unavailable'});g.dispose();}
 });
+
+test('deletion consumes current stopped-state preparation before the server delete and does not expose the guard',async()=>{
+ const sent=[];let prepared=0;const f=fixture({prepareDelete:async x=>{prepared++;assert.equal(x.input.profileId,profileId);assert.equal(await x.guard(),true);return {ok:true};},transport:async(_u,init)=>{const body=JSON.parse(init.body);sent.push(body);return Response.json({ok:true,generation,mode:'saved_profiles',execution:'disabled',...(body.action==='list'?{items:[item],selectedProfileId:null}:{item:null,revision:2,replayed:false})});}});
+ try{await f.call({action:'list',...scope});assert.equal((await f.call({action:'delete',...scope,profileId,expectedRevision:1,operationId})).status,'ready');assert.equal(prepared,1);assert.deepEqual(sent.map(x=>x.action),['list','delete']);assert.equal(Object.hasOwn(sent[1],'guard'),false);}finally{f.dispose();}
+});
+test('running bids or a changed identity prevent deletion transport',async()=>{
+ for(const change of [false,true]){let f,deleted=0;f=fixture({prepareDelete:async()=>{if(change)f.replaceSession();return change?{ok:true}:{ok:false,reason:'group_running'};},transport:async(_u,init)=>{const b=JSON.parse(init.body);if(b.action==='delete')deleted++;return Response.json({ok:true,generation,mode:'saved_profiles',execution:'disabled',items:[item],selectedProfileId:null});}});try{await f.call({action:'list',...scope});const result=await f.call({action:'delete',...scope,profileId,expectedRevision:1,operationId});assert.notEqual(result.status,'ready');assert.equal(deleted,0);}finally{f.dispose();}}
+});

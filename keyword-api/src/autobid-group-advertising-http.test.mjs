@@ -11,3 +11,12 @@ test('group ad HTTP authenticates exact scope, strips private provider fields an
  const response=await send({action:'read',...scope});assert.equal(response.status,200);const data=await response.json();assert.equal(data.servingEligible,false);assert.equal(JSON.stringify(data).includes('DO_NOT_RETURN'),false);assert.equal(Object.hasOwn(data,'secretKey'),false);
  const blocked=await send({action:'update',...scope,operationId:randomUUID(),expectedEnabled:true,expectedFingerprint:data.fingerprint,enabled:false});assert.equal(blocked.status,409);assert.equal((await blocked.json()).reason,'automation_stop_required');assert.equal(changes,1);
 });
+
+test('HTTP accepts only an explicit ad target and forwards it through authenticated scope',async()=>{
+ const {validGroupAdvertisingInput}=await import('./autobid-group-advertising-http.mjs');
+ const input={action:'update',connectionId:randomUUID(),campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one',operationId:randomUUID(),expectedEnabled:false,expectedFingerprint:'a'.repeat(64),enabled:true,target:'ad'};
+ assert.equal(validGroupAdvertisingInput(input),true);for(const target of ['campaign','group','all',null])assert.equal(validGroupAdvertisingInput({...input,target}),false);assert.equal(validGroupAdvertisingInput({...input,apiKey:'injected'}),false);
+ const origin='https://admin.example.invalid',now=Date.now(),actor={id:randomUUID(),sessionId:randomUUID(),expiresAtMs:now+60000};let received;
+ const handle=createAutobidGroupAdvertisingHttp({enabled:true,origin,now:()=>now,verifySession:async()=>actor,verifyOperator:async()=>true,allowRequest:async()=>true,provider:{read:async()=>null,change:async x=>{received=x;return {ok:false,status:'blocked',reason:'automation_stop_required'};}}});
+ const response=await handle(new Request(origin+'/api/autobid-group-advertising',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer synthetic'},body:JSON.stringify(input)}));assert.equal(response.status,409);assert.equal(received.target,'ad');assert.equal(received.productId,'nad-one');assert.equal(received.actor.id,actor.id);
+});

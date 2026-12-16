@@ -1,3 +1,6 @@
+import {createAutobidProfilePreflight} from './autobid-profile-preflight.mjs';
+import {createAutobidProfilePreflightHttp} from './autobid-profile-preflight-http.mjs';
+import {preparationBindingKeys} from './autobid-rule-preparation-reader.mjs';
 import {createSupervisionDocumentsStore,createSupervisionDocumentsHttp} from './autobid-supervision-documents.mjs';
 import {createKeywordPerformanceHttp} from './autobid-keyword-performance.mjs';
 import {createAutobidCrossExclusionStore} from './autobid-cross-exclusion-store.mjs';
@@ -149,6 +152,13 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     return (await crossStore.verifyAppliedProfile({actor:input.actor,...p}))?.ok===true;
   }});
   const profileStart=createAutobidProfileStart({enabled:observedRankExecutionEnabled,profiles:profilesStore,drafts:store.productDrafts,prepareTarget:prepareReportTarget,resolveTarget:input=>store.resolveBudgetTarget(input),startSaved:startProfileSaved,control:controlStore,verifyCrossProfile:input=>crossStore.verifyAppliedProfile(input),refreshBudget:savedStartOptions.refreshBudget,rankSourceReady,now});
+  const inspectionReader=createAutobidRulePreparationReader({enabled:rulePreparationEnabled,getOperatorCredentials,fetcher,now,allowGroupBid:true,readOnlyInspection:true});
+  const inspectionBudgetFactory=createBoundDailySpendReaderFactory({enabled:dailyBudgetEnabled,resolveTarget:input=>store.resolveBudgetTarget(input),getOperatorCredentials,fetcher,now});
+  const profilePreflight=createAutobidProfilePreflight({enabled:observedRankExecutionEnabled,profiles:profilesStore,drafts:store.productDrafts,resolveTarget:input=>store.resolveBudgetTarget(input),authorize:input=>store.executionAuthorization(input),
+    readContext:async input=>{const context=await preparationStore.call({...input,action:'context'});return context?{...context,binding:Object.fromEntries(preparationBindingKeys.map(k=>[k,context[k]]))}:null;},
+    readObservation:inspectionReader,readControl:input=>controlStore.control({...input,action:'status'}),rankSourceReady,now,
+    readBudget:async input=>{const reader=await inspectionBudgetFactory(input.binding,{actor:input.actor,signal:input.signal});const result=await reader?.readToday({targetId:input.productId,signal:input.signal});if(result?.status!=='observed'||result.source!=='naver_searchad_daily_reported'||result.binding?.customerId!==input.binding.customerId||result.binding?.targetId!==input.productId||result.binding?.date!==new Date(now()+32400000).toISOString().slice(0,10)||result.currency!=='KRW'||result.vatIncluded!==true||result.basis!=='reported_cumulative'||result.coverage!=='unverified')return null;return {ok:true,date:result.binding.date,spendWon:result.spendWon,observedAtMs:result.observedAtMs,status:'under_budget'};}});
+  const profilePreflightHttp=createAutobidProfilePreflightHttp({...dependencies,enabled:observedRankExecutionEnabled,preflight:profilePreflight,now});
   const profileExecutionHttp=createAutobidProfileExecutionHttp({...dependencies,enabled:observedRankExecutionEnabled,start:profileStart,now});
   const guardedStart=async input=>{
     if(input.action==='start_saved'&&!rulePreparationEnabled)return null;
@@ -211,6 +221,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     if(target.pathname==='/api/autobid-product-drafts')return drafts(request);
     if(target.pathname==='/api/autobid-supervision-documents')return supervisionDocuments(request);
     if(target.pathname==='/api/autobid-advertising-profiles')return profiles(request);
+    if(target.pathname==='/api/autobid-profile-preflight')return profilePreflightHttp(request);
     if(target.pathname==='/api/autobid-profile-execution')return profileExecutionHttp(request);
     if(target.pathname==='/api/autobid-group-advertising')return groupAdvertisingHttp(request);
     if(target.pathname==='/api/autobid-campaign-advertising')return campaignAdvertisingHttp(request);

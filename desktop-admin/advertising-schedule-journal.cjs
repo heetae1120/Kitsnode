@@ -35,4 +35,4 @@ function createAdvertisingScheduleJournal({root,validate}={}){
   }
  });
 }
-module.exports={createAdvertisingScheduleJournal};
+module.exports={createAdvertisingScheduleJournal,directory};

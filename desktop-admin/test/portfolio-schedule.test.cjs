@@ -29,3 +29,20 @@ test('session and control generation fences remain stronger than profile-change 
  const f=fixture();f.p.revision++;f.r.sessionId=randomUUID();assert.equal(portfolioSchedules(f.input).get('nad-one').reason,'session_changed');f.r.sessionId=f.input.session.sessionId;f.input.items[0].state.controlVersion++;const x=portfolioSchedules(f.input).get('nad-one');assert.equal(x.phase,'hold');assert.equal(x.reason,'control_changed');
 });
 test('dated future and expired schedules report honest next starts across weeks',()=>{const f=fixture();f.p.schedule={mode:'dated',startDate:'2026-12-20',endDate:'2026-12-20',endAction:'stop_ad'};assert.equal(nextProfileStart(f.p,f.now),Date.parse('2026-12-20T18:00:00+09:00'));f.p.schedule.endDate='2026-12-04';f.p.schedule.startDate='2026-12-04';assert.equal(nextProfileStart(f.p,f.now),null);});
+
+test('latest cancelled registration supersedes older matching history across sessions',()=>{
+ const f=fixture(),latest={...structuredClone(f.r),armId:randomUUID(),profileRevision:7,armedAtMs:f.now-100,updatedAtMs:f.now-50,phase:'disarmed',reason:'manual_disarmed',sessionId:randomUUID()};f.input.snapshot.records.push(latest);
+ const x=portfolioSchedules(f.input).get('nad-one');assert.equal(x.phase,'unregistered');assert.equal(x.reason,null);assert.equal(x.nextStartAtMs,null);
+});
+test('confirmed explicit stop wins over stale hold, but never hides an unresolved write',()=>{
+ const f=fixture();f.r.phase='hold';f.r.reason='session_changed';Object.assign(f.input.items[0].state,{running:false,inFlight:false,stopReason:'admin_stopped',blockReason:'none',controlVersion:f.r.controlVersion+1});
+ assert.equal(portfolioSchedules(f.input).get('nad-one').phase,'disarmed');f.r.reason='write_result_unknown';assert.equal(portfolioSchedules(f.input).get('nad-one').phase,'hold');
+});
+test('the scheduler own boundary STOP is still an armed reservation',()=>{
+ const f=fixture();Object.assign(f.input.items[0].state,{running:false,inFlight:false,stopReason:'admin_stopped',blockReason:'none'});
+ assert.equal(portfolioSchedules(f.input).get('nad-one').phase,'off_confirmed');
+});
+test('expired inactive schedule is complete; unresolved requests remain actionable',()=>{
+ const f=fixture();f.p.schedule={mode:'dated',startDate:'2026-12-04',endDate:'2026-12-04',endAction:'stop_ad'};assert.equal(portfolioSchedules(f.input).get('nad-one').phase,'completed');
+ f.input.items[0].state.inFlight=true;assert.notEqual(portfolioSchedules(f.input).get('nad-one').phase,'completed');
+});

@@ -22,7 +22,7 @@ const advertisingSchedulePhases=Object.freeze(['initializing','bootstrap_stopped
 const advertisingScheduleReasons=Object.freeze(['manual_disarmed','superseded','session_changed','profile_changed','control_changed','group_changed','profile_unavailable','control_unavailable','group_unavailable','campaign_unavailable','campaign_busy','campaign_on_unconfirmed','in_flight_timeout','write_result_unknown','journal_unavailable','clock_unavailable','resume_unconfirmed','boundary_changed','invalid_record','expired_schedule','unavailable']);
 const recordKeys=['schemaVersion','armId','actorId','sessionId','scope','profileId','profileRevision','profileFingerprint','ruleId','ruleVersion','controlVersion','settingsFingerprint','windows','schedule','phase','reason','armedAtMs','updatedAtMs','lastBoundaryAtMs','pendingOperationId'];
 function validAdvertisingScheduleRecord(r){
- return exact(r,recordKeys)&&r.schemaVersion===1&&[r.armId,r.actorId,r.sessionId,r.profileId,r.ruleId].every(uuid)&&validScope(r.scope)&&whole(r.profileRevision,1)&&whole(r.ruleVersion)&&whole(r.controlVersion)&&hash(r.profileFingerprint)&&hash(r.settingsFingerprint)&&validWindows(r.windows)&&validSchedule(r.schedule)&&advertisingSchedulePhases.includes(r.phase)&&(r.reason===null||advertisingScheduleReasons.includes(r.reason))&&time(r.armedAtMs)&&time(r.updatedAtMs)&&r.updatedAtMs>=r.armedAtMs&&(r.lastBoundaryAtMs===null||time(r.lastBoundaryAtMs)&&r.lastBoundaryAtMs<=r.updatedAtMs)&&(r.pendingOperationId===null||uuid(r.pendingOperationId))&&(!r.phase.endsWith('_sending')||uuid(r.pendingOperationId));
+ return (exact(r,recordKeys)||exact(r,[...recordKeys,'creativeOffOwned'])&&typeof r.creativeOffOwned==='boolean')&&r.schemaVersion===1&&[r.armId,r.actorId,r.sessionId,r.profileId,r.ruleId].every(uuid)&&validScope(r.scope)&&whole(r.profileRevision,1)&&whole(r.ruleVersion)&&whole(r.controlVersion)&&hash(r.profileFingerprint)&&hash(r.settingsFingerprint)&&validWindows(r.windows)&&validSchedule(r.schedule)&&advertisingSchedulePhases.includes(r.phase)&&(r.reason===null||advertisingScheduleReasons.includes(r.reason))&&time(r.armedAtMs)&&time(r.updatedAtMs)&&r.updatedAtMs>=r.armedAtMs&&(r.lastBoundaryAtMs===null||time(r.lastBoundaryAtMs)&&r.lastBoundaryAtMs<=r.updatedAtMs)&&(r.pendingOperationId===null||uuid(r.pendingOperationId))&&(!r.phase.endsWith('_sending')||uuid(r.pendingOperationId));
 }
 function schedulePosition(r,at){
  const shifted=new Date(at+32400000),midnight=Date.parse(shifted.toISOString().slice(0,10)+'T00:00:00Z')-32400000,intervals=[];
@@ -34,12 +34,12 @@ function schedulePosition(r,at){
 /** Main-only authenticated orchestration. This host owns no transport, API keys,
  * ad collector or raw file access. Durable journal writes precede every mutation.
  * All sending states recovered after a crash are held, never replayed. */
-function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
+function createAdvertisingScheduleHost({enabled=false,campaignOnly=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
  const disabled={enabled:false,busy:false,state:'disabled',records:[]};
  if(enabled!==true)return Object.freeze({start:()=>false,stop(){},runNow:async()=>disabled,status:()=>disabled,armAfterVerifiedUserStart:async()=>({ok:false,reason:'disabled'}),disarm:async()=>({ok:false,reason:'disabled'})});
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
  if(![getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,journal?.load,journal?.save,now,setTimer,clearTimer].every(x=>typeof x==='function')||ensureTargetFresh!==undefined&&typeof ensureTargetFresh!=='function')throw TypeError('invalid_configuration');
- const records=new Map(),loaded=new Set(),cancelled=new Set();let active=false,busy=false,epoch=0,credentialEpoch=0,refreshing=null,owner=null,timer=null,unsubscribe=null,lastTime=-1,queue=Promise.resolve(),hostState='stopped';
+ const records=new Map(),loaded=new Set(),cancelled=new Set(),providerChecked=new Map();let active=false,busy=false,epoch=0,credentialEpoch=0,refreshing=null,owner=null,timer=null,unsubscribe=null,lastTime=-1,queue=Promise.resolve(),hostState='stopped';
  const clock=()=>{const t=now();if(!time(t)||t<lastTime)throw Error('clock_unavailable');lastTime=t;return t;};
  const sessionOK=s=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&time(s.expiresAtMs)&&s.expiresAtMs>clock();
  const groupKey=r=>[r.actorId,r.scope.connectionId,r.scope.groupId].join(':');
@@ -73,8 +73,52 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
   if(credentials!==credentialEpoch||!await current(r,ticket)||!campaignObserved(r,value)||value.applied!==true||!value.campaignEnabled)throw Error('campaign_on_unconfirmed');
   r=await phase(r,previous,null,{pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;return r;
  }
+ async function switchRegisteredTarget(r,ticket,enabled,target,transaction){
+  await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
+  const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope))),field=target==='ad'?'adEnabled':'groupEnabled';
+  if(!groupValid(r,g)||typeof g[field]!=='boolean')throw Error('group_unavailable');
+  if(g[field]===enabled)return r;
+  if(schedulePosition(r,clock()).inside!==enabled)throw Error('boundary_changed');
+  const previous=r.phase;transaction.before=r;
+  r=await phase(r,enabled?'on_sending':'off_sending',null,{pendingOperationId:randomUUID(),...(target==='ad'&&!enabled?{creativeOffOwned:true}:{})});
+  await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
+  if(!await current(r,ticket)||schedulePosition(r,clock()).inside!==enabled)throw Error('boundary_changed');
+  transaction.writeIssued=true;const credentials=credentialEpoch,value=await updateGroup({...r.scope,enabled,operationId:r.pendingOperationId,...(target==='ad'?{target:'ad'}:{})});
+  if(credentials!==credentialEpoch||!await current(r,ticket)||!groupValid(r,value)||value.applied!==true||value[field]!==enabled)throw Error('write_result_unknown');
+  return phase(r,previous,null,{pendingOperationId:null});
+ }
+ async function switchCampaignOff(r,ticket,transaction){
+  const peers=[...records.values()].filter(p=>p.actorId===r.actorId&&p.scope.connectionId===r.scope.connectionId&&p.scope.campaignId===r.scope.campaignId&&!['disarmed','hold'].includes(p.phase));
+  // One parent switch requires a single campaign timetable. Never pause an
+  // unrelated peer with a different boundary or silently expose it out of hours.
+  for(const peer of peers)if(!same(peer.schedule,r.schedule)||!same([...peer.windows].sort((a,b)=>a.day-b.day||a.startMinute-b.startMinute),[...r.windows].sort((a,b)=>a.day-b.day||a.startMinute-b.startMinute))||schedulePosition(peer,clock()).inside)throw Error('campaign_busy');
+  for(let peer of peers){
+   await checkedProfile(peer,ticket);
+   if(peer.armId===r.armId)continue;
+   let state=await read(peer,ticket,()=>readControl(pick(peer.scope,['connectionId','productId'])));
+   if(!sameControl(peer,state,state?.running,true))throw Error('control_changed');
+   if(state.running){transaction.before=r;peer=await phase(peer,'stop_sending',null,{pendingOperationId:randomUUID(),lastBoundaryAtMs:clock()});transaction.writeIssued=true;const credentials=credentialEpoch;state=await stopBid({scope:structuredClone(peer.scope),ruleId:peer.ruleId,expectedRuleVersion:peer.ruleVersion,expectedControlVersion:peer.controlVersion,operationId:peer.pendingOperationId});if(credentials!==credentialEpoch||!await current(peer,ticket)||!validExecutionControlState(state,clock())||state.running||state.ruleId!==peer.ruleId||state.ruleVersion!==peer.ruleVersion||state.settingsFingerprint!==peer.settingsFingerprint||state.controlVersion!==peer.controlVersion+1)throw Error('write_result_unknown');peer=await phase(peer,'stopped',null,{controlVersion:state.controlVersion,pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;}
+   if(state.inFlight){if(clock()-peer.updatedAtMs>=60000)throw Error('in_flight_timeout');return r;}
+  }
+  await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
+  const c=await read(r,ticket,()=>readCampaign(pick(r.scope,['connectionId','campaignId'])));
+  if(!campaignObserved(r,c)||c.automationRunning||c.inFlight||c.writeEnabled!==true)throw Error('campaign_busy');
+  if(c.campaignEnabled){transaction.before=r;r=await phase(r,'off_sending',null,{pendingOperationId:randomUUID()});await checkedProfile(r,ticket);await checkedControl(r,ticket,false);if(!await current(r,ticket)||schedulePosition(r,clock()).inside)throw Error('boundary_changed');transaction.writeIssued=true;const credentials=credentialEpoch,value=await updateCampaign({...pick(r.scope,['connectionId','campaignId']),enabled:false,operationId:r.pendingOperationId});if(credentials!==credentialEpoch||!await current(r,ticket)||!campaignObserved(r,value)||value.applied!==true||value.campaignEnabled)throw Error('write_result_unknown');}
+  // Only registered peers are direct targets. The parent is already OFF before
+  // lowering either child switch, and no record is confirmed until all agree.
+  if(r.phase==='off_sending')r=await phase(r,'stopped',null,{pendingOperationId:null});
+  for(const old of peers){let peer=records.get(old.armId);peer=await switchRegisteredTarget(peer,ticket,false,'group',transaction);await switchRegisteredTarget(peer,ticket,false,'ad',transaction);}
+  for(const old of peers){const peer=records.get(old.armId);await checkedProfile(peer,ticket);await checkedControl(peer,ticket,false);const g=await read(peer,ticket,()=>readGroup(structuredClone(peer.scope)));if(!groupValid(peer,g)||g.groupEnabled!==false||g.adEnabled!==false||g.campaignEnabled!==false)throw Error('write_result_unknown');}
+  for(const old of peers){const peer=records.get(old.armId);await phase(peer,'off_confirmed',null,{pendingOperationId:null});}
+  r=records.get(r.armId);transaction.before=null;transaction.writeIssued=false;
+  return r;
+ }
  async function switchGroup(r,ticket,enabled,transaction){
-  if(enabled)r=await ensureCampaign(r,ticket,transaction);
+  if(campaignOnly&&!enabled)return switchCampaignOff(r,ticket,transaction);
+  if(enabled){
+   if(campaignOnly&&r.phase==='off_confirmed'&&r.creativeOffOwned===true){r=await switchRegisteredTarget(r,ticket,true,'ad',transaction);r=await phase(r,'off_confirmed',null,{creativeOffOwned:false,pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;}
+   const ad=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,ad)||ad.adEnabled===false)throw Error('group_unavailable');r=await ensureCampaign(r,ticket,transaction);
+  }
   await checkedProfile(r,ticket);await checkedControl(r,ticket,false);
   const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupValid(r,g))throw Error('group_unavailable');
   // A fresh provider fingerprint must not absorb an external control change.
@@ -93,13 +137,19 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
   try{
    if(!await current(r,ticket))return hold(r,'session_changed');
    const pos=schedulePosition(r,clock());let bootstrap=false;
-   if(r.phase==='running'&&pos.inside||r.phase==='off_confirmed'&&!pos.inside)return;
+   if(r.phase==='running'&&pos.inside){
+    if(journal.provider&&clock()-(providerChecked.get(r.armId)??-Infinity)>=60000){
+     let observation=null;try{observation=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,observation)||observation.automationRunning!==true)observation=null;}catch(error){if(error?.message==='session_changed')throw error;}
+     await journal.provider(r,observation);providerChecked.set(r.armId,clock());
+    }return;
+   }
+   if(r.phase==='off_confirmed'&&!pos.inside)return;
    if(r.phase==='initializing'&&pos.inside){
     await checkedProfile(r,ticket);await checkedControl(r,ticket,true,true);
     const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,g)||!g.automationRunning)throw Error('group_unavailable');
     await checkedControl(r,ticket,true,true);await checkedProfile(r,ticket);
     const c=await read(r,ticket,()=>readCampaign(pick(r.scope,['connectionId','campaignId'])));if(!campaignObserved(r,c))throw Error('campaign_unavailable');
-    if(c.campaignEnabled&&g.groupEnabled&&schedulePosition(r,clock()).inside){await phase(r,'running');return;}
+    if(c.campaignEnabled&&g.groupEnabled&&schedulePosition(r,clock()).inside){const running=await phase(r,'running');if(journal.provider){await journal.provider(running,g);providerChecked.set(r.armId,clock());}return;}
     bootstrap=!g.groupEnabled||!c.campaignEnabled;
    }
    if(r.phase==='running'||r.phase==='initializing'){
@@ -141,18 +191,29 @@ function createAdvertisingScheduleHost({enabled=false,getSession,subscribeSessio
     transaction.writeIssued=true;const credentials=credentialEpoch,value=await resumeProfile({...r.scope,profileId:r.profileId,expectedProfileRevision:r.profileRevision,operationId:r.pendingOperationId,expectedRuleId:r.ruleId,expectedRuleVersion:r.ruleVersion,expectedControlVersion:r.controlVersion});
     if(credentials!==credentialEpoch)throw Error('write_result_unknown');
     const s=value?.state;if(!await current(r,ticket)||value?.status!=='ready'||value.actorId!==r.actorId||value.sessionId!==r.sessionId||value.connectionId!==r.scope.connectionId||value.productId!==r.scope.productId||value.profileId!==r.profileId||value.profileRevision!==r.profileRevision||value.automationState!=='awaiting_observations'||value.advertisingChanged!==false||!validExecutionControlState(s,clock())||!s.running||s.inFlight||s.ruleId!==r.ruleId||s.ruleVersion!==r.ruleVersion||s.settingsFingerprint!==r.settingsFingerprint||s.controlVersion!==r.controlVersion+1)throw Error('resume_unconfirmed');
-    await phase(r,'running',null,{controlVersion:s.controlVersion,pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;
+    const running=await phase(r,'running',null,{controlVersion:s.controlVersion,pendingOperationId:null});transaction.before=null;transaction.writeIssued=false;if(journal.provider){await journal.provider(running,g);providerChecked.set(r.armId,clock());}
    }
-  }catch(error){const latest=records.get(r.armId)??r;if(error?.readOnlyDefer&&!transaction.writeIssued){if(transaction.before&&latest.phase.endsWith('_sending'))await phase(latest,transaction.before.phase,null,{pendingOperationId:null,lastBoundaryAtMs:transaction.before.lastBoundaryAtMs});hostState='waiting_auth';return;}if(!latest.phase.endsWith('_sending')&&['profile_changed','control_changed','group_changed'].includes(error?.message))await phase(latest,'disarmed',error.message);else await hold(latest,transaction.writeIssued||latest.phase.endsWith('_sending')?'write_result_unknown':error?.message);}
+  }catch(error){const latest=records.get(r.armId)??r;if(campaignOnly&&!error?.readOnlyDefer&&(transaction.writeIssued||latest.phase.endsWith('_sending'))){for(const peer of [...records.values()])if(peer.actorId===r.actorId&&peer.scope.connectionId===r.scope.connectionId&&peer.scope.campaignId===r.scope.campaignId&&peer.phase!=='disarmed')await hold(peer,'write_result_unknown');return;}if(error?.readOnlyDefer&&!transaction.writeIssued){if(transaction.before&&latest.phase.endsWith('_sending'))await phase(latest,transaction.before.phase,null,{pendingOperationId:null,lastBoundaryAtMs:transaction.before.lastBoundaryAtMs});hostState='waiting_auth';return;}if(!latest.phase.endsWith('_sending')&&['profile_changed','control_changed','group_changed'].includes(error?.message))await phase(latest,'disarmed',error.message);else await hold(latest,transaction.writeIssued||latest.phase.endsWith('_sending')?'write_result_unknown':error?.message);}
  }
  function armTimer(){if(!active||busy)return;clear();let wait=5000;const t=clock();for(const r of records.values())if(!['hold','disarmed'].includes(r.phase)){const next=schedulePosition(r,t).nextBoundaryAtMs;if(next!==null&&next>t)wait=Math.min(wait,next-t);}timer=setTimer(()=>{timer=null;void runNow();},wait);timer?.unref?.();}
- async function runNow(){return enqueue(async()=>{if(!active)return snapshot();clear();busy=true;const ticket=epoch;try{const s=await getSession();if(!sessionOK(s)){hostState='waiting_auth';return snapshot();}owner={actorId:s.actorId,sessionId:s.sessionId};await load(s.actorId);hostState='ready';for(const r of [...records.values()])if(r.actorId===s.actorId&&!['hold','disarmed'].includes(r.phase))await processRecord(r,ticket);}catch{hostState='attention';}finally{busy=false;try{armTimer();}catch{hostState='attention';}}return snapshot();});}
+ async function runNow(){return enqueue(async()=>{if(!active)return snapshot();clear();busy=true;const ticket=epoch;try{const s=await getSession();if(!sessionOK(s)){hostState='waiting_auth';return snapshot();}owner={actorId:s.actorId,sessionId:s.sessionId};await load(s.actorId);hostState='ready';for(const r of [...records.values()])if(r.actorId===s.actorId&&!['hold','disarmed'].includes(r.phase))await processRecord(records.get(r.armId)??r,ticket);}catch{hostState='attention';}finally{try{if(journal.observe)await journal.observe([...records.values()],clock());}catch{hostState='attention';}busy=false;try{armTimer();}catch{hostState='attention';}}return snapshot();});}
  function armAfterVerifiedUserStart({session,input,response,profile}={}){return enqueue(async()=>{try{const s=await getSession();if(!sessionOK(session)||!sessionOK(s)||!same(session,s))return {ok:false,reason:'session_changed'};owner={actorId:s.actorId,sessionId:s.sessionId};const scope=pick(input??{},scopeKeys),state=response?.state;if(!validScope(scope)||!uuid(input.profileId)||!uuid(input.operationId)||!validProfile(profile)||profile.id!==input.profileId||profile.revision!==input.expectedProfileRevision||response?.status!=='ready'||response.actorId!==s.actorId||response.sessionId!==s.sessionId||response.connectionId!==scope.connectionId||response.productId!==scope.productId||response.profileId!==profile.id||response.profileRevision!==profile.revision||response.automationState!=='awaiting_observations'||response.advertisingChanged!==false||!validExecutionControlState(state,clock())||!state.running||state.inFlight||!same(state.settings.windows,profile.settings.windows)||state.settings.minBid!==profile.settings.minBid||state.settings.maxBid!==profile.settings.maxBid||state.settings.maxChange!==profile.settings.maxChange||state.dailyBudgetWon!==profile.settings.dailyBudget)return {ok:false,reason:'invalid_record'};
     await load(s.actorId);const prior=records.get(input.operationId);if(prior)return ['initializing','bootstrap_stopped','running'].includes(prior.phase)&&prior.actorId===s.actorId&&prior.sessionId===s.sessionId&&same(prior.scope,scope)&&prior.profileId===profile.id&&prior.profileRevision===profile.revision&&prior.profileFingerprint===advertisingScheduleProfileFingerprint(profile)&&prior.ruleId===state.ruleId&&prior.ruleVersion===state.ruleVersion&&prior.controlVersion===state.controlVersion+(prior.phase==='bootstrap_stopped'?1:0)&&prior.settingsFingerprint===state.settingsFingerprint?{ok:true,armId:prior.armId}:{ok:false,reason:'invalid_record'};if(records.size>=1000)return {ok:false,reason:'invalid_record'};const key=[s.actorId,scope.connectionId,scope.groupId].join(':');for(const old of records.values())if(groupKey(old)===key&&!['hold','disarmed'].includes(old.phase))await phase(old,'disarmed','superseded');const t=clock(),r={schemaVersion:1,armId:input.operationId,actorId:s.actorId,sessionId:s.sessionId,scope,profileId:profile.id,profileRevision:profile.revision,profileFingerprint:advertisingScheduleProfileFingerprint(profile),ruleId:state.ruleId,ruleVersion:state.ruleVersion,controlVersion:state.controlVersion,settingsFingerprint:state.settingsFingerprint,windows:profile.settings.windows.map(w=>pick(w,['day','startMinute','endMinute'])),schedule:structuredClone(profile.schedule),phase:'initializing',reason:null,armedAtMs:t,updatedAtMs:t,lastBoundaryAtMs:null,pendingOperationId:null};if(records.has(r.armId))return {ok:false,reason:'invalid_record'};await persist(r);cancelled.delete(key);return {ok:true,armId:r.armId};
    }catch{return {ok:false,reason:'journal_unavailable'};}});}
- function disarm({actorId,connectionId,productId}={}){if(!uuid(actorId)||!uuid(connectionId)||typeof productId!=='string')return Promise.resolve({ok:false,reason:'invalid_record'});for(const r of records.values())if(r.actorId===actorId&&r.scope.connectionId===connectionId&&r.scope.productId===productId)cancelled.add(groupKey(r));return enqueue(async()=>{try{await load(actorId);for(const r of records.values())if(r.actorId===actorId&&r.scope.connectionId===connectionId&&r.scope.productId===productId&&!['hold','disarmed'].includes(r.phase))await phase(r,'disarmed','manual_disarmed');return {ok:true};}catch{return {ok:false,reason:'journal_unavailable'};}});}
+ function disarm({actorId,connectionId,productId,profileId,profileRevision,maxProfileRevision}={}){
+  if(!uuid(actorId)||!uuid(connectionId)||typeof productId!=='string'||profileId!==undefined&&!uuid(profileId)||profileRevision!==undefined&&!whole(profileRevision,1)||maxProfileRevision!==undefined&&!whole(maxProfileRevision,1))return Promise.resolve({ok:false,reason:'invalid_record'});
+  const matches=r=>r.actorId===actorId&&r.scope.connectionId===connectionId&&r.scope.productId===productId&&(!profileId||r.profileId===profileId)&&(profileRevision===undefined||r.profileRevision===profileRevision)&&(maxProfileRevision===undefined||r.profileRevision<=maxProfileRevision);
+  for(const r of records.values())if(matches(r)&&!['hold','disarmed'].includes(r.phase))cancelled.add(groupKey(r));
+  return enqueue(async()=>{try{await load(actorId);for(const r of records.values())if(matches(r)&&!['hold','disarmed'].includes(r.phase)){cancelled.add(groupKey(r));await phase(r,'disarmed','manual_disarmed');}return {ok:true};}catch{return {ok:false,reason:'journal_unavailable'};}});
+ }
+ function disarmCampaign({actorId,connectionId,campaignId}={}){
+  if(!uuid(actorId)||!uuid(connectionId)||typeof campaignId!=='string'||!/^cmp-[A-Za-z0-9-]{1,100}$/.test(campaignId))return Promise.resolve({ok:false});
+  const matches=r=>r.actorId===actorId&&r.scope.connectionId===connectionId&&r.scope.campaignId===campaignId;
+  for(const r of records.values())if(matches(r))cancelled.add(groupKey(r));
+  return enqueue(async()=>{try{await load(actorId);for(const r of [...records.values()])if(matches(r)){cancelled.add(groupKey(r));if(r.phase!=='disarmed'&&!(r.phase==='hold'&&r.reason==='write_result_unknown'))await phase(r,'disarmed','manual_disarmed');}return {ok:true,records:[...records.values()].filter(matches).map(r=>structuredClone(r))};}catch{return {ok:false};}});
+ }
  function start(){if(active)return true;active=true;hostState='waiting';try{unsubscribe=subscribeSession(event=>{if(['refresh_started','refresh_succeeded'].includes(event?.kind)&&sameOwner(event,owner)){credentialEpoch++;refreshing=event.kind==='refresh_started'?{actorId:event.actorId,sessionId:event.sessionId}:null;}else{epoch++;credentialEpoch++;refreshing=null;}clear();if(!busy)timer=setTimer(()=>{timer=null;void runNow();},0);});if(typeof unsubscribe!=='function')throw Error('invalid_subscription');timer=setTimer(()=>{timer=null;void runNow();},0);return true;}catch{active=false;hostState='attention';return false;}}
  function stop(){active=false;epoch++;clear();try{unsubscribe?.();}catch{}unsubscribe=null;hostState='stopped';}
- return Object.freeze({start,stop,runNow,status:snapshot,armAfterVerifiedUserStart,disarm});
+ return Object.freeze({start,stop,runNow,status:snapshot,armAfterVerifiedUserStart,disarm,disarmCampaign});
 }
 module.exports={createAdvertisingScheduleHost,validAdvertisingScheduleRecord,advertisingScheduleProfileFingerprint,advertisingSchedulePhases,advertisingScheduleReasons,schedulePosition,validAdvertisingScheduleProfile:validProfile};

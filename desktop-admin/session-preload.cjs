@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('shoppingRank',Object.freeze({observe:input=>ipc
 
 contextBridge.exposeInMainWorld('crossExclusions',Object.freeze({request:input=>ipcRenderer.invoke('cross-exclusions:request',input)}));
 
-contextBridge.exposeInMainWorld('profileExecution',Object.freeze({start:input=>ipcRenderer.invoke('profile-execution:start',input),stop:input=>ipcRenderer.invoke('profile-execution:stop',input)}));
+contextBridge.exposeInMainWorld('profileExecution',Object.freeze({preflight:input=>ipcRenderer.invoke('profile-execution:preflight',input),start:input=>ipcRenderer.invoke('profile-execution:start',input),stop:input=>ipcRenderer.invoke('profile-execution:stop',input)}));
 
 contextBridge.exposeInMainWorld('groupAdvertising',Object.freeze({request:input=>ipcRenderer.invoke('group-advertising:request',input)}));
 

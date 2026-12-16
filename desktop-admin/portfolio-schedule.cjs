@@ -26,16 +26,21 @@ function portfolioSchedules({profiles,snapshot,session,connectionId,items,now=Da
   if(chosen.length!==1)continue;const p=chosen[0];
   if(typeof p.name!=='string'||!Number.isSafeInteger(p.revision)||p.revision<1||!Array.isArray(p.settings?.windows)||p.device!=='pc'||p.searchSurface!=='shopping'||p.schedule?.endAction!=='stop_ad')continue;
   const records=snapshot.records.filter(r=>validAdvertisingScheduleRecord(r)&&r.actorId===session.actorId&&keys.every(k=>r.scope[k]===(k==='connectionId'?connectionId:item[k]))).sort((a,b)=>b.armedAtMs-a.armedAtMs||b.updatedAtMs-a.updatedAtMs);
-  const fingerprint=advertisingScheduleProfileFingerprint(p),matching=records.find(r=>r.profileId===p.id&&r.profileRevision===p.revision&&r.profileFingerprint===fingerprint);
+  const fingerprint=advertisingScheduleProfileFingerprint(p),latest=records[0];
+  const matching=latest&&latest.profileId===p.id&&latest.profileRevision===p.revision&&latest.profileFingerprint===fingerprint?latest:undefined;
   // A changed selected profile is not proof that its previous local arm was
   // removed. Keep exact-scope active/held history visible as uncertainty.
-  const changed=matching?undefined:records.find(r=>r.phase!=='disarmed');
+  const changed=matching||latest?.phase==='disarmed'?undefined:latest;
   const r=matching??changed;let phase=changed?'hold':r?.phase??'unregistered',reason=changed?'profile_changed':r?.reason??null;
-  if(r&&r.sessionId!==session.sessionId){phase='hold';reason='session_changed';}
+  if(latest?.phase==='disarmed'){phase=matching?'disarmed':'unregistered';reason=matching?latest.reason:null;}
+  else if(r&&r.phase==='hold'&&item.state?.running===false&&item.state.inFlight===false&&item.state.stopReason==='admin_stopped'&&item.state.ruleId===r.ruleId&&item.state.controlVersion>r.controlVersion&&r.reason!=='write_result_unknown'&&item.state.blockReason!=='unresolved_attempt'){phase='disarmed';reason='manual_disarmed';}
+  else if(r&&r.sessionId!==session.sessionId){phase='hold';reason='session_changed';}
   else if(r&&!['disarmed','hold'].includes(r.phase)&&(!item.state||item.state.ruleId!==r.ruleId||item.state.ruleVersion!==r.ruleVersion||item.state.controlVersion!==r.controlVersion)){phase='hold';reason='control_changed';}
   const updated=r?.updatedAtMs??Date.parse(p.updatedAt);
   if(!Number.isSafeInteger(updated)||updated<0||updated>now)continue;
-  result.set(item.productId,{profileId:p.id,profileRevision:p.revision,phase,reason,updatedAtMs:updated,nextStartAtMs:nextProfileStart(p,now),profileName:p.name});
+  const ended=p.schedule.mode==='dated'&&new Date(now+kst).toISOString().slice(0,10)>p.schedule.endDate;
+  if(ended&&!item.state?.running&&!item.state?.inFlight&&reason!=='write_result_unknown'&&item.state?.blockReason!=='unresolved_attempt'){phase='completed';reason='expired_schedule';}
+  result.set(item.productId,{profileId:p.id,profileRevision:p.revision,phase,reason,updatedAtMs:updated,nextStartAtMs:['unregistered','disarmed','hold','completed'].includes(phase)?null:nextProfileStart(p,now),profileName:p.name});
  }
  return result;
 }

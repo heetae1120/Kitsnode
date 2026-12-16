@@ -41,3 +41,10 @@ test('main-only applied callback runs only for verified changed readback and can
  const events=[],f=fixture(async(_url,q)=>response(JSON.parse(q.body)),{onApplied:record=>{events.push(record);throw Error('bookkeeping failure');}});await f.call();assert.equal(events.length,0);const result=await f.call(update);assert.equal(result.applied,true);assert.equal(events.length,1);assert.equal(events[0].input.enabled,true);assert.equal(events[0].session.token,'synthetic-token');assert.equal(JSON.stringify(result).includes('synthetic-token'),false);f.dispose();
  const unknownEvents=[],g=fixture(async(_url,q)=>{const b=JSON.parse(q.body);if(b.action==='update')throw Error('unknown network result');return response(b);},{onApplied:r=>unknownEvents.push(r)});await g.call();assert.equal((await g.call(update)).reason,'write_result_unknown');assert.equal(unknownEvents.length,0);g.dispose();
 });
+
+test('ad switch binds expected state to the creative and rejects changes to other switches',async()=>{
+ const inputs=[];
+ const f=fixture(async(_url,q)=>{const b=JSON.parse(q.body);inputs.push(b);return response(b,{groupEnabled:false,groupStatus:'PAUSED',adEnabled:b.action==='update',adStatus:b.action==='update'?'ELIGIBLE':'PAUSED',servingEligible:false});});
+ await f.call();const result=await f.call({...update,target:'ad'});assert.equal(result.status,'ready');assert.equal(result.adEnabled,true);assert.equal(result.groupEnabled,false);assert.equal(inputs[1].target,'ad');assert.equal(inputs[1].expectedEnabled,false);assert.equal((await f.call({...update,target:'ad'})).reason,'reload_required');f.dispose();
+ const g=fixture(async(_url,q)=>{const b=JSON.parse(q.body);return response(b,{adEnabled:b.action==='update',adStatus:b.action==='update'?'ELIGIBLE':'PAUSED',servingEligible:false});});await g.call();assert.equal((await g.call({...update,target:'ad'})).reason,'verification_failed');g.dispose();
+});

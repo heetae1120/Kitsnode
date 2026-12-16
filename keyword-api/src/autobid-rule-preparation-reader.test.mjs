@@ -24,3 +24,8 @@ test('setup-only group observation uses the verified group price, never the unus
  const result=await f.read({context});assert.equal(result.bid,50);assert.equal(result.useGroupBid,true);assert.equal(f.calls.some(c=>c.options.method!=='GET'),false);
  const invalid=fixture({allowGroupBid:true,mutate:(path,x)=>{if(path.startsWith('/ncc/ads'))x.adAttr.useGroupBidAmt=true;return x;}});assert.equal(await invalid.read({context}),null);
 });
+
+test('inspection-only mode observes OFF group bids without relaxing executable observations',async()=>{
+ const mutate=(path,x)=>{if(path.startsWith('/ncc/adgroups'))Object.assign(x,{bidAmt:200,adgroupType:'SHOPPING',status:'PAUSED',userLock:true,autobidStrategy:{isAutobidActive:false}});if(path.startsWith('/ncc/ads')){x.adAttr.useGroupBidAmt=true;x.status='PAUSED';x.userLock=true;}return x;};
+ const inspected=fixture({allowGroupBid:true,readOnlyInspection:true,mutate}),value=await inspected.read({context});assert.equal(value.bid,200);assert.equal(value.inspectionOnly,true);assert.equal(value.source,'naver_searchad_inspection');assert.equal(inspected.calls.every(c=>c.options.method==='GET'),true);assert.equal(await fixture({allowGroupBid:true,mutate}).read({context}),null);assert.equal(await fixture({readOnlyInspection:true,mutate}).read({context}),null);
+});

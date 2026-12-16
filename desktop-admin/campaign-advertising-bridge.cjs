@@ -13,7 +13,7 @@ const validGroups=x=>Number.isSafeInteger(x.groupCount)&&x.groupCount>=0&&x.grou
 const groupJson=x=>JSON.stringify([...x].sort((a,b)=>a.groupId.localeCompare(b.groupId)));
 /** Campaign-only main bridge. Fresh proof is one-use and private; the renderer
  * supplies no expected provider state, credentials, budget, schedule or groups. */
-function installCampaignAdvertisingBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=45000}={}){
+function installCampaignAdvertisingBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=45000,stopCampaign}={}){
  if(enabled!==true)return()=>{};
  if(![getSession,subscribeSession,transport,now].every(x=>typeof x==='function')||typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>45000)throw Error('invalid_configuration');
  for(const origin of [serverOrigin,requestOrigin]){const u=new URL(origin);if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw Error('invalid_configuration');}
@@ -29,7 +29,7 @@ function installCampaignAdvertisingBridge({enabled=false,ipcMain,webContents,get
   try{
    const task=(async()=>{
     const current=await getSession();if(!sender(e)||ticket!==epoch||controller.signal.aborted||!sessionOK(current,now()))return fail();const session={...current},identity=stamp(session),proof=proofs.get(key);
-    if(write){proofs.delete(key);if(!proof||proof.identity!==identity||now()<proof.at||now()-proof.at>45000)return fail('reload_required');if(!proof.writeEnabled)return fail('writes_disabled');if(proof.automationRunning||proof.inFlight)return fail('automation_stop_required');if(proof.campaignEnabled===input.enabled)return fail('unchanged');}
+    if(write){proofs.delete(key);if(!proof||proof.identity!==identity||now()<proof.at||now()-proof.at>45000)return fail('reload_required');if(!proof.writeEnabled)return fail('writes_disabled');if(input.enabled===false&&typeof stopCampaign==='function')return stopCampaign({...input,signal:controller.signal});if(proof.automationRunning||proof.inFlight)return fail('automation_stop_required');if(proof.campaignEnabled===input.enabled)return fail('unchanged');}
     const body={...input,...(write?{expectedEnabled:proof.campaignEnabled,expectedFingerprint:proof.fingerprint}:{})};
     const response=await transport(serverOrigin+'/api/autobid-campaign-advertising',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),signal:controller.signal,redirect:'error',credentials:'omit',cache:'no-store'});
     const reader=response.body?.getReader();if(!reader)return fail();let size=0;const chunks=[];try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>262144)throw Error('response_too_large');chunks.push(r.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}

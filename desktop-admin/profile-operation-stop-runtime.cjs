@@ -5,7 +5,7 @@ const {installGroupAdvertisingBridge}=require('./group-advertising-bridge.cjs');
 const {installProfileOperationStopBridge}=require('./profile-operation-stop-bridge.cjs');
 /** Each active target owns private bridge cancellation/proof state. All private
  * subscriptions are released when that operation settles or runtime is disposed. */
-function installProfileOperationStopRuntime({bridgeOptions,disarm,now=Date.now,onStopped,onApplied}={}){
+function installProfileOperationStopRuntime({bridgeOptions,disarm,now=Date.now,onStopped,onApplied,stopCampaign}={}){
  const lanes=new Map();let active=true;
  const key=input=>typeof input?.connectionId==='string'&&typeof input?.productId==='string'?input.connectionId+':'+input.productId:null;
  const event=()=>({sender:bridgeOptions.webContents,senderFrame:bridgeOptions.webContents.mainFrame});
@@ -29,7 +29,7 @@ function installProfileOperationStopRuntime({bridgeOptions,disarm,now=Date.now,o
   catch{return {status:'unavailable'};}
   finally{if(lane&&--lane.refs===0){if(lanes.get(target)===lane)lanes.delete(target);lane.dispose();}}
  }),removeHandler:name=>bridgeOptions.ipcMain.removeHandler(name)};
- const stop=installProfileOperationStopBridge({...bridgeOptions,ipcMain,now,disarm,
+ const stop=installProfileOperationStopBridge({...bridgeOptions,ipcMain,now,disarm,stopCampaign,
   readProfile:async input=>{const row=await laneFor(input).profiles.request(event(),{action:'overview',connectionId:input.connectionId});if(row?.status!=='ready')return row;const item=row.items.find(x=>x.id===input.profileId&&['campaignId','groupId','productId'].every(k=>x[k]===input[k]));return item?{status:'ready',actorId:row.actorId,sessionId:row.sessionId,...input,item}:{status:'unavailable'};},
   ensureTargetFresh:bridgeOptions.ensureTargetFresh,
   readControl:input=>laneFor(input).control('status',input),

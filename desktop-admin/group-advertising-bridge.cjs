@@ -23,7 +23,7 @@ function installGroupAdvertisingBridge({enabled=false,ipcMain,webContents,getSes
  const sender=e=>active&&e?.sender===webContents&&e.senderFrame===webContents.mainFrame&&e.senderFrame?.url==='kitsadmin://ui/index.html'&&!webContents.isDestroyed();
  const handler=async(e,submitted,...extra)=>{
   const fail=(reason='unavailable')=>({status:'unavailable',reason});
-  if(!sender(e)||extra.length||!['read','update'].includes(submitted?.action)||!exact(submitted,submitted.action==='read'?['action',...scopeKeys]:['action',...scopeKeys,'operationId','enabled'])||!uuid(submitted.connectionId)||!id(submitted.campaignId,'cmp')||!id(submitted.groupId,'grp')||!id(submitted.productId,'nad')||submitted.action==='update'&&(!uuid(submitted.operationId)||typeof submitted.enabled!=='boolean'))return fail();
+  if(!sender(e)||extra.length||!['read','update'].includes(submitted?.action)||!(exact(submitted,submitted.action==='read'?['action',...scopeKeys]:['action',...scopeKeys,'operationId','enabled'])||submitted.action==='update'&&submitted.target==='ad'&&exact(submitted,['action',...scopeKeys,'operationId','enabled','target']))||!uuid(submitted.connectionId)||!id(submitted.campaignId,'cmp')||!id(submitted.groupId,'grp')||!id(submitted.productId,'nad')||submitted.action==='update'&&(!uuid(submitted.operationId)||typeof submitted.enabled!=='boolean'))return fail();
   let input;try{input=structuredClone(submitted);}catch{return fail();}
   const key=`${input.connectionId}:${input.campaignId}:${input.groupId}`,write=input.action==='update',ticket=epoch;
   if(pending.has(key))return fail('busy');pending.add(key);
@@ -36,9 +36,9 @@ function installGroupAdvertisingBridge({enabled=false,ipcMain,webContents,getSes
     if(write){
      proofs.delete(key);if(!proof||proof.productId!==input.productId||proof.stamp!==stamp||now()<proof.at||now()-proof.at>45000)return fail('reload_required');
      if(!proof.writeEnabled)return fail('writes_disabled');if(proof.automationRunning||proof.inFlight)return fail(proof.inFlight?'in_flight':'automation_running');
-     if(proof.groupEnabled===input.enabled)return fail('unchanged');
+     if(proof[input.target==='ad'?'adEnabled':'groupEnabled']===input.enabled)return fail('unchanged');
     }
-    const body={...input,...(write?{expectedEnabled:proof.groupEnabled,expectedFingerprint:proof.fingerprint}:{})};
+    const body={...input,...(write?{expectedEnabled:proof[input.target==='ad'?'adEnabled':'groupEnabled'],expectedFingerprint:proof.fingerprint}:{})};
     const response=await transport(serverOrigin+'/api/autobid-group-advertising',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal});
     const reader=response.body?.getReader();if(!reader)return fail();let size=0;const chunks=[];
     try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>16384)throw Error('response_too_large');chunks.push(item.value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
@@ -47,8 +47,8 @@ function installGroupAdvertisingBridge({enabled=false,ipcMain,webContents,getSes
     if(response.status!==200||data.ok!==true){proofs.delete(key);return fail(reasons.has(data.reason)?data.reason:'unavailable');}
     if(!exact(data,write?[...resultKeys,'operationId','changed']:resultKeys)||data.status!==(write?'observed_applied':'observed')||scopeKeys.some(k=>data[k]!==input[k])||write&&(data.operationId!==input.operationId||typeof data.changed!=='boolean')||!['groupEnabled','campaignEnabled','adEnabled','automationRunning','inFlight','writeEnabled'].every(k=>typeof data[k]==='boolean')||!['groupStatus','campaignStatus','adStatus'].every(k=>status(data[k]))||![true,false,null].includes(data.servingEligible)||!Number.isSafeInteger(data.fetchedAtMs)||data.fetchedAtMs<0||data.fetchedAtMs>now()+1000||now()-data.fetchedAtMs>45000||typeof data.fingerprint!=='string'||!/^[a-f0-9]{64}$/.test(data.fingerprint))return fail();
     if(data.servingEligible===true&&(!data.groupEnabled||!data.campaignEnabled||!data.adEnabled||['groupStatus','campaignStatus','adStatus'].some(k=>data[k]!=='ELIGIBLE')))return fail('verification_failed');
-    if(write&&data.groupEnabled!==input.enabled)return fail('verification_failed');
-    if(!write)proofs.set(key,{stamp,productId:input.productId,groupEnabled:data.groupEnabled,fingerprint:data.fingerprint,at:now(),writeEnabled:data.writeEnabled,automationRunning:data.automationRunning,inFlight:data.inFlight});
+    if(write&&(data[input.target==='ad'?'adEnabled':'groupEnabled']!==input.enabled||data.campaignEnabled!==proof.campaignEnabled||data[input.target==='ad'?'groupEnabled':'adEnabled']!==proof[input.target==='ad'?'groupEnabled':'adEnabled']))return fail('verification_failed');
+    if(!write)proofs.set(key,{stamp,productId:input.productId,groupEnabled:data.groupEnabled,adEnabled:data.adEnabled,campaignEnabled:data.campaignEnabled,fingerprint:data.fingerprint,at:now(),writeEnabled:data.writeEnabled,automationRunning:data.automationRunning,inFlight:data.inFlight});
     const view=Object.fromEntries(['groupEnabled','groupStatus','campaignEnabled','campaignStatus','adEnabled','adStatus','servingEligible','automationRunning','inFlight','fetchedAtMs','writeEnabled'].map(k=>[k,data[k]]));
     const ready={status:'ready',actorId:session.actorId,sessionId:session.sessionId,...Object.fromEntries(scopeKeys.map(k=>[k,input[k]])),...view,applied:write};
     // Bookkeeping cannot turn a confirmed provider switch into a failed or

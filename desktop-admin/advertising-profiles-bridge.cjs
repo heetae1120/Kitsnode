@@ -32,7 +32,7 @@ function validInput(x){
  if(x.action==='duplicate'&&(!uuid(x.newProfileId)||x.newProfileId===x.profileId))return false;
  return x.action!=='save'||validData(x);
 }
-function installAdvertisingProfilesBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,ensureTargetFresh,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',timeoutMs=45000}={}){
+function installAdvertisingProfilesBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,ensureTargetFresh,prepareDelete,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',timeoutMs=45000}={}){
  if(!enabled)return()=>{};
  if(![getSession,subscribeSession,transport].every(x=>typeof x==='function')||typeof ipcMain?.handle!=='function'||!webContents||!amount(timeoutMs,1,45000))throw Error('invalid_configuration');
  for(const value of [serverOrigin,requestOrigin]){const u=new URL(value);if(u.protocol!=='https:'||u.origin!==value)throw Error('invalid_configuration');}
@@ -51,6 +51,12 @@ function installAdvertisingProfilesBridge({enabled=false,ipcMain,webContents,get
    const s=await bounded(getSession());if(!sender(e)||!validSession(s)||ticket!==epoch)return unavailable();const session={...s},stamp=identity(session),proof=generations.get(k);
    if(mutation&&(!proof||proof.stamp!==stamp))return unavailable();
    if(!['overview','snapshot'].includes(input.action)&&ensureTargetFresh){if((await bounded(ensureTargetFresh({scope:Object.fromEntries(scopeKeys.map(k=>[k,input[k]])),session:{actorId:session.actorId,sessionId:session.sessionId}})))?.ok!==true)return unavailable();const current=await bounded(getSession());if(ticket!==epoch||!validSession(current)||identity(current)!==stamp)return unavailable();}
+   if(input.action==='delete'&&typeof prepareDelete==='function'){
+    const guard=async()=>{const current=await getSession();return sender(e)&&ticket===epoch&&Date.now()<deadline&&validSession(current)&&identity(current)===stamp;};
+    const prepared=await bounded(prepareDelete({session:structuredClone(session),input:structuredClone(input),guard}));
+    if(!await guard())return unavailable();
+    if(prepared?.ok!==true)return {status:'unavailable',reason:['profile_changed','group_running','group_unresolved','schedule_disarm_unconfirmed'].includes(prepared?.reason)?prepared.reason:'control_unavailable'};
+   }
    const dataKeys=['name','settings','representativeKeyword','searchSurface','device','schedule'];
    const body=input.action==='snapshot'?{action:'overview',connectionId:input.connectionId}:input.action==='save'?{...Object.fromEntries(Object.entries(input).filter(([k])=>!dataKeys.includes(k))),generation:proof.generation,data:Object.fromEntries(dataKeys.map(k=>[k,input[k]]))}:{...input,...(mutation?{generation:proof.generation}:{})};if(Buffer.byteLength(JSON.stringify(body))>16384)return unavailable();
    const response=await bounded(transport(serverOrigin+'/api/autobid-advertising-profiles',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(timeoutMs),redirect:'error',credentials:'omit',cache:'no-store'}));
