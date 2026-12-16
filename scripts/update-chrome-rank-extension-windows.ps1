@@ -27,7 +27,11 @@ function Get-KitsChromeExtensionUpdatePlan([string]$ReleaseDirectory,[string]$Ex
  $reader=Join-Path $p.releaseDirectory 'app/browser-extension/shopping-capture/ad-rank-page.mjs';Assert-KitsChromeNoLinks $reader -File
  $readerHash=(Get-FileHash -LiteralPath $reader).Hash.ToLowerInvariant();$assets=@($p.assets|ForEach-Object{$a=$_;$prior=@($old.files|Where-Object{$_.path -ceq $a.path});if($prior.Count -ne 1){throw 'invalid_install_receipt'};[ordered]@{path=$a.path;source=$a.source;previousSha256=$prior[0].sha256;sha256=$a.sha256}})
  $readerAsset=@($assets|Where-Object{$_.path -ceq 'extension/ad-rank-page.mjs'})[0]
- if($readerHash -cne $readerAsset.sha256 -or $readerHash -cne $readerAsset.previousSha256){throw 'audited_reader_changed'}
+ if($readerHash -cne $readerAsset.sha256){throw 'audited_reader_changed'}
+ # Reviewed narrow reader upgrade: recognize PMax identity without mapping it to nad-*.
+ # Both copies and the exact predecessor/next bytes are pinned; unknown reader edits stay blocked.
+ $reviewedReaderUpgrade=$current.version -in @('1.0.1','1.0.2') -and $next.version -ceq '1.0.3' -and $readerAsset.previousSha256 -ceq 'c61d02be323acab06e32a48b30544ed394e59e0bd6ea11a7d5e61832aea2cda5' -and $readerHash -ceq '3a5ecea199e47b1fd09b77f8a0848a3cb7be670cfe0aeacc645de4f0cd82e757'
+ if($readerHash -cne $readerAsset.previousSha256 -and -not $reviewedReaderUpgrade){throw 'audited_reader_changed'}
  $plan=[ordered]@{schemaVersion=1;operation='extension_assets_only';releaseDirectory=$p.releaseDirectory;extensionSourceReleaseSha256=$ExpectedSha256;preservedNativeReleaseSha256=$old.releaseAggregateSha256;settingsDirectory=$p.settingsDirectory;privateDirectory=$p.privateDirectory;extensionDirectory=$p.extensionDirectory;extensionId=$p.extensionId;nativeHostName=$p.nativeHostName;registeredManifest=$p.existingRegistration;priorReceiptSha256=$p.priorReceiptSha256;previousVersion=$current.version;nextVersion=$next.version;assets=$assets;preservedFiles=@($old.files|Where-Object{$_.path -cnotlike 'extension/*'}|ForEach-Object{[ordered]@{path=$_.path;sha256=$_.sha256}});journal=$journal;manualStep='Only after successful update, reload this extension once in Chrome. App restart and login are not required by this updater.'}
  return [pscustomobject]@{Plan=$plan;PlanSha256=Get-KitsChromeHash ($plan|ConvertTo-Json -Depth 10 -Compress)}
 }

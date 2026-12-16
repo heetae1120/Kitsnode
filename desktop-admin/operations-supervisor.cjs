@@ -86,7 +86,7 @@ function markdown(report){
 
 /** Foreground read-only supervisor. It never starts ads, increases budgets or
  * claims LLM reasoning. Dependency callbacks remain main-process only. */
-function createOperationsSupervisor({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,readPortfolio,readExposureRecords,restoreExposureRecords,readRankCollectionStatus,readAdvertisingSchedules=()=>[],cloudStorage,reportRoot,now=Date.now,timers={},notify,intervalMs=60000}={}){
+function createOperationsSupervisor({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,readPortfolio,readExposureRecords,restoreExposureRecords,readRankCollectionStatus,readWebChecks=()=>[],readWebMonitoring=()=>({enabled:false}),readAdvertisingSchedules=()=>[],cloudStorage,reportRoot,now=Date.now,timers={},notify,intervalMs=60000}={}){
  const off=Object.freeze({start:()=>false,stop:()=>{},runNow:async()=>({state:'disabled'}),status:()=>({state:'disabled',mode:'rule_based_supervision',busy:false,diagnostics:[]})});if(enabled!==true)return off;
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
  async function advertisingSchedulesFor(actorId,connectionId){
@@ -169,7 +169,8 @@ function createOperationsSupervisor({enabled=false,getSession,subscribeSession,l
     const exposureObservations=Array.isArray(exposureInput)?exposureInput.slice(-2000).map(x=>safeExposure(x,session.actorId,account.scopeId)).filter(Boolean):[];
     const rankCollection=await rankCollectionFor(account.scopeId,observedAtMs);if(!await current())throw failure('context_changed');
     const scheduleState=await advertisingSchedulesFor(session.actorId,account.scopeId);if(!await current())throw failure('context_changed');
-    const report={schemaVersion:1,mode:'rule_based_supervision',actorId:session.actorId,connectionId:account.scopeId,companyName:text(account.name),observedAtMs,coverage:'unverified',profiles:safeProfiles,products,alerts:next,firstExposureObservedAtMs:null,exposureObservations,rankCollection,...scheduleState};
+    const webChecks=readWebChecks({actorId:session.actorId,sessionId:session.sessionId,connectionId:account.scopeId});
+    const report={webChecks,webMonitoring:readWebMonitoring({connectionId:account.scopeId}),schemaVersion:1,mode:'rule_based_supervision',actorId:session.actorId,connectionId:account.scopeId,companyName:text(account.name),observedAtMs,coverage:'unverified',profiles:safeProfiles,products,alerts:next,firstExposureObservedAtMs:null,exposureObservations,rankCollection,...scheduleState};
     const base=[session.actorId,'업체-'+account.scopeId],date=localDate(observedAtMs),historyPath=[...base,'실행기록',date+'.json'];
     stage='report_history';if(!await current())throw failure('context_changed');const prior=await readHistory(reportRoot,historyPath);if(prior&&(prior.actorId!==session.actorId||prior.connectionId!==account.scopeId))throw Error('history_scope_mismatch');
     const meaningfulProducts=products.map(p=>({...p,advertising:p.advertising?{...p.advertising,observedAtMs:undefined}:null,execution:p.execution?{...p.execution,observedAtMs:undefined}:null}));
@@ -208,6 +209,13 @@ function createOperationsSupervisor({enabled=false,getSession,subscribeSession,l
  }
  function start(){if(active)return true;active=true;state='waiting';try{unsubscribe=subscribeSession(changed);if(typeof unsubscribe!=='function')throw Error('invalid_subscription');arm(0);return true;}catch{active=false;state='attention';return false;}}
  function stop(){active=false;epoch++;clear();try{unsubscribe?.();}catch{}unsubscribe=null;alerts.clear();diagnostics=[];state='stopped';}
- return Object.freeze({start,stop,runNow,persistExposure,readExposureHistory,status:()=>({state,mode:'rule_based_supervision',busy,lastRunAtMs,accountCount,persistenceState,cloud:cloudStorage?.status(),diagnostics:diagnostics.map(x=>({...x}))})});
+ async function persistWebObservation(row){
+  const session=await getSession(),at=clock();
+  if(!validSession(session,at)||row.actorId!==session.actorId||!uuid(row.connectionId)||!id(row.productId,'nad')||!id(row.groupId,'grp')||!/^([a-f0-9]{64})$/.test(row.runId)||!stamp(row.firstWebObservedAtMs)||row.firstWebObservedAtMs>at||at-row.firstWebObservedAtMs>120000)return false;
+  const submitted=identity(session),current=async()=>{const latest=await getSession();return active&&validSession(latest,clock())&&identity(latest)===submitted;};
+  const value={schemaVersion:1,...row,sessionId:session.sessionId,source:'native_main_keyword_web_monitor'};
+  await atomicWrite(reportRoot,[session.actorId,'업체-'+row.connectionId,'실행기록','웹노출',localDate(row.firstWebObservedAtMs),row.runId+'.json'],JSON.stringify(value,null,2)+'\n',current);return true;
+ }
+ return Object.freeze({start,stop,runNow,persistExposure,persistWebObservation,readExposureHistory,status:()=>({state,mode:'rule_based_supervision',busy,lastRunAtMs,accountCount,persistenceState,cloud:cloudStorage?.status(),diagnostics:diagnostics.map(x=>({...x}))})});
 }
 module.exports={createOperationsSupervisor,supervisorDiagnosticStages,supervisorDiagnosticReasons};
