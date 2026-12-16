@@ -8,7 +8,7 @@ async function recoverSessionJournal({journal,trustedAdminActorId,operationId,re
  try{
   const pending=journal.read();if(pending===null)return {ok:true,phase:'no_recovery_needed'};
   if(!uuid(pending.operationId)||!['login','refresh','active'].includes(pending.kind))return {ok:false,phase:'blocked'};
-  if(pending.kind==='refresh'||!uuid(pending.actorId)||!uuid(pending.sessionId))return {ok:false,phase:'issuance_unknown',operationId:pending.operationId};
+  if(!uuid(pending.actorId)||!uuid(pending.sessionId))return {ok:false,phase:'issuance_unknown',operationId:pending.operationId};
   if(pending.actorId!==trustedAdminActorId)return {ok:false,phase:'blocked'};
   if(resolve&&operationId!==pending.operationId)return {ok:false,phase:'review_mismatch'};
   const proof=await proveAbsent({actorId:pending.actorId,sessionId:pending.sessionId});

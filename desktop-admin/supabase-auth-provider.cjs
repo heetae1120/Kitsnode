@@ -19,7 +19,7 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
  // an editable username, email, renderer flag or user_metadata claim. This
  // check is separate from Naver operator credentials and advertiser delegation.
  if(!uuid(trustedAdminActorId)||typeof verifyAdminSession!=='function')throw Error('invalid_configuration');
- let state=null,busy=false,epoch=0,unknown=false,confirming=false;
+ let state=null,busy=false,epoch=0,unknown=false,confirming=false,failedRenewal=null,revokedRenewal=null;
  const quarantine=new Set();
  async function call(path,{method='POST',body,token,timeoutMs=10000}={}){
   const headers={apikey:publishableKey,accept:'application/json'};if(body!==undefined)headers['content-type']='application/json';if(token)headers.authorization=`Bearer ${token}`;
@@ -76,17 +76,24 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
    }catch{throw Error('auth_unavailable')}finally{busy=false}
   },
   async renew(previous){
-   if(busy||confirming||unknown||quarantine.size||!state||previous?.actorId!==state.actorId||previous?.sessionId!==state.sessionId||previous?.token!==state.token)throw Error('auth_unavailable');busy=true;const ticket=epoch,old=state;
-   try{let response;try{response=await call('/auth/v1/token?grant_type=refresh_token',{body:{refresh_token:old.refresh}})}catch{unknown=true;throw Error('auth_unavailable')}if(response?.status!==200){unknown=true;throw Error('auth_unavailable')}const next=await validate(response,old.actorId);
+   if(busy||confirming||unknown||quarantine.size||!state||previous?.actorId!==state.actorId||previous?.sessionId!==state.sessionId||previous?.token!==state.token)throw Error('auth_unavailable');busy=true;const ticket=epoch,old=state;failedRenewal=null;revokedRenewal=null;
+   try{let response;try{response=await call('/auth/v1/token?grant_type=refresh_token',{body:{refresh_token:old.refresh}})}catch{unknown=true;throw Error('auth_unavailable')}if(response?.status!==200){
+     unknown=true;
+     if([400,401,403].includes(response?.status))try{const denial=await boundedJson(response),codes=['session_not_found','refresh_token_not_found','refresh_token_already_used','invalid_refresh_token'],allowed=['code','error_code','message','msg','error_id'];if(denial&&typeof denial==='object'&&!Array.isArray(denial)&&Object.keys(denial).every(k=>allowed.includes(k)&&['string','number'].includes(typeof denial[k]))&&(codes.includes(denial.code)&& (denial.error_code===undefined||denial.error_code===denial.code)||codes.includes(denial.error_code)&&(denial.code===undefined||denial.code===response.status)))failedRenewal={actorId:old.actorId,sessionId:old.sessionId,token:old.token,epoch:ticket};}catch{}
+     throw Error('auth_unavailable');}const next=await validate(response,old.actorId);
     if(ticket!==epoch||next.sessionId!==old.sessionId){quarantine.add(next.token);await revokeToken(next.token);throw Error('auth_unavailable')}
     state=next;return {actorId:next.actorId,sessionId:next.sessionId,token:next.token,expiresAtMs:next.expiresAtMs};
    }catch{quarantine.add(old.token);if(ticket===epoch)state=null;throw Error('auth_unavailable')}finally{busy=false}
   },
   async revoke(session){
    if(!opaque(session?.token))return false;
-   ++epoch;if(state&&session.actorId===state.actorId&&session.sessionId===state.sessionId)state=null;
-   return revokeToken(session.token);
+   const receipt=failedRenewal,exact=receipt&&receipt.epoch===epoch&&['actorId','sessionId','token'].every(k=>receipt[k]===session[k]);
+   const ticket=++epoch;failedRenewal=null;revokedRenewal=null;if(state&&session.actorId===state.actorId&&session.sessionId===state.sessionId)state=null;
+   const revoked=await revokeToken(session.token);
+   if(revoked&&exact&&ticket===epoch&&!busy&&quarantine.size===0){unknown=false;revokedRenewal={actorId:session.actorId,sessionId:session.sessionId,token:session.token,epoch:ticket};}
+   return revoked;
   },
+  confirmRenewalRevoked(session){return !!revokedRenewal&&revokedRenewal.epoch===epoch&&!state&&!unknown&&!busy&&quarantine.size===0&&['actorId','sessionId','token'].every(k=>revokedRenewal[k]===session?.[k]);},
   async confirmRevocation(session){
    if(busy||confirming||unknown||typeof confirmSessionRevoked!=='function')return false;
    const tokens=session===null?[...quarantine]:opaque(session?.token)&&quarantine.has(session.token)?[session.token]:[];
