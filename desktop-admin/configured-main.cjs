@@ -6,6 +6,17 @@ const {createSupabaseAuthProvider}=require('./supabase-auth-provider.cjs');
 const {createConfiguredTransport}=require('./configured-transport.cjs');
 const fields=['serverOrigin','requestOrigin','supabaseOrigin','trustedProjectRef','publishableKey','trustedAdminActorId'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
+// Bounded local evidence contains no identities, credentials or server details.
+function recordSessionDiagnostic(directory,event){
+ try{
+  const filename=path.join(directory,'session-diagnostics.json');let events=[];
+  try{const info=fs.lstatSync(filename);if(!info.isFile()||info.isSymbolicLink()||info.size>65536)return false;const prior=JSON.parse(fs.readFileSync(filename,'utf8'));if(!Array.isArray(prior))return false;events=prior.slice(-63)}catch(error){if(error.code!=='ENOENT')return false}
+  const record={at:new Date().toISOString()};
+  if(event.event==='startup'){record.event='startup';record.recovery=event.recovery?'required':'not_required'}
+  else if(event.event==='session_shutdown'&&['confirmed','not_requested','unconfirmed'].includes(event.revocation)){record.event='shutdown';record.revocation=event.revocation}else return false;
+  fs.writeFileSync(filename,JSON.stringify([...events,record])+'\n',{mode:0o600});return true;
+ }catch{return false}
+}
 function validateConfig(value){
  const pinFields=['serverCertificatePath','serverCertificateSha256'],optional=[...pinFields,'performanceCollectionEnabled','administratorLogin','shoppingRankCollectorEnabled','rankObservationPublishingEnabled','rankCollectorSource'];
  if(!value||typeof value!=='object'||Array.isArray(value)||!fields.every(k=>Object.hasOwn(value,k))||Object.keys(value).some(k=>!fields.includes(k)&&!optional.includes(k))||pinFields.some(k=>Object.hasOwn(value,k))&&!pinFields.every(k=>Object.hasOwn(value,k))||Object.hasOwn(value,'performanceCollectionEnabled')&&typeof value.performanceCollectionEnabled!=='boolean')throw Error('invalid_administrator_configuration');
@@ -57,7 +68,8 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   const userData=app.getPath('userData');if(typeof userData!=='string'||!path.isAbsolute(userData))throw Error('invalid_administrator_configuration');
   journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
-  return Object.freeze({backgroundControlEnabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
+  recordSessionDiagnostic(path.join(userData,'auth-state'),{event:'startup',recovery:journal.read()!==null});
+  return Object.freeze({recordShutdown:event=>recordSessionDiagnostic(path.join(userData,'auth-state'),event),backgroundControlEnabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
    providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession}),
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}

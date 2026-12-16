@@ -5,6 +5,21 @@ const {createSessionLifecycle}=require('../session-lifecycle.cjs'),{installSessi
 const actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222',operationId='33333333-3333-4333-8333-333333333333';
 test('known refresh recovery needs exact independent absence and preserves unknown or concurrent records',async()=>{for(const mode of ['known','absent_false','unknown','changed']){const f=fixture();f.replace({...f.pending,kind:'refresh',...(mode==='unknown'?{actorId:null,sessionId:null}:{})});let checked=0;const result=await recoverSessionJournal({journal:f.journal,trustedAdminActorId:actorId,resolve:true,operationId,proveAbsent:async input=>{checked++;assert.deepEqual(input,{actorId,sessionId});if(mode==='changed')f.replace({...f.pending,operationId:sessionId});return mode!=='absent_false';}});assert.equal(result.ok,mode==='known');assert.equal(f.clears,mode==='known'?1:0);assert.equal(checked,mode==='unknown'?0:1);}});
 function fixture(){let pending={actorId,sessionId,operationId,kind:'login'},clears=0;return {journal:{read:()=>pending&&{...pending},clear:id=>{assert.equal(id,pending.operationId);clears++;pending=null}},replace:x=>pending=x,get pending(){return pending},get clears(){return clears}}}
+
+test('explicit termination needs reviewed active record, then independent absence proof before clear',async()=>{
+ for(const mode of ['inspect','review','login','refresh','failure','proof_failure','changed','success']){
+  const f=fixture();f.replace({...f.pending,kind:mode==='login'?'login':mode==='refresh'?'refresh':'active'});let terminated=0,proofs=0;
+  const result=await recoverSessionJournal({journal:f.journal,trustedAdminActorId:actorId,operationId:mode==='review'?sessionId:operationId,resolve:mode!=='inspect',terminatePrevious:true,terminateSession:async record=>{terminated++;assert.equal(record.sessionId,sessionId);if(mode==='changed')f.replace({...f.pending,operationId:sessionId});return mode!=='failure'},proveAbsent:async()=>{proofs++;return mode!=='proof_failure'}});
+  assert.equal(result.ok,mode==='success');assert.equal(f.clears,mode==='success'?1:0);if(['inspect','review','login','refresh'].includes(mode))assert.equal(terminated,0);if(['failure','changed'].includes(mode))assert.equal(proofs,0);
+ }
+});
+
+test('termination child alone receives owner credential and an exact reviewed operation',async()=>{
+ let captured;const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.kill=()=>{};
+ const proof=createRecoveryProof({nodeExecutable:'C:\\Node\\node.exe',terminate:true,journalPath:'C:\\Data\\session-journal.json',env:{KITS_ADMIN_RECOVERY_DATABASE_URL:'PRIVATE-OWNER',KITS_AUTOBID_DATABASE_URL:'PRIVATE-RUNTIME'},spawnChild:(...args)=>{captured=args;return child}});
+ const pending=proof({actorId,sessionId,operationId});assert.match(captured[1][0],/terminate-admin-recovery-session\.mjs$/);assert.deepEqual(captured[1].slice(1),[actorId,sessionId,operationId,'C:\\Data\\session-journal.json']);assert.equal(captured[2].env.KITS_AUTOBID_DATABASE_URL,'PRIVATE-OWNER');assert.equal(captured[2].env.KITS_ADMIN_RECOVERY_DATABASE_URL,undefined);
+ assert.equal(captured[2].env.KITS_ADMIN_RECOVERY_RUNTIME_DATABASE_URL,'PRIVATE-RUNTIME');child.stdout.emit('data',Buffer.from(JSON.stringify({absent:true,actorId,sessionId})));child.emit('close',0);assert.equal(await pending,true);
+});
 test('known session recovery requires independent exact proof, explicit operation review, and unchanged journal',async()=>{
  const f=fixture(),input={journal:f.journal,trustedAdminActorId:actorId};let calls=0;const proveAbsent=async v=>{assert.deepEqual(v,{actorId,sessionId});calls++;return true};
  assert.deepEqual(await recoverSessionJournal({...input,proveAbsent}),{ok:true,phase:'ready_to_resolve',operationId});assert.equal(f.clears,0);

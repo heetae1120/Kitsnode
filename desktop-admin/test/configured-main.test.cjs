@@ -89,6 +89,14 @@ test('configured startup never guesses recovery for an unresolved previous issua
  assert.deepEqual(await lifecycle.login(),{status:'unavailable'});assert.deepEqual(await lifecycle.resolveRevocation(),{status:'unavailable'});assert.equal(calls,0);assert.notEqual(second.journal.read(),null);second.journal.close();
 });
 
+test('bounded startup/shutdown evidence records no credentials or identities',t=>{
+ const f=fixture(t),configured=createConfiguredDesktopSession({...f,transport:async()=>{throw Error('must not fetch')}});
+ const filename=path.join(f.userData,'auth-state','session-diagnostics.json');
+ assert.equal(JSON.parse(fs.readFileSync(filename,'utf8'))[0].recovery,'not_required');
+ for(let i=0;i<80;i++)assert.equal(configured.recordShutdown({event:'session_shutdown',revocation:'confirmed',token:'PRIVATE',actorId}),true);
+ const raw=fs.readFileSync(filename,'utf8'),records=JSON.parse(raw);assert.equal(records.length,64);assert.equal(records.at(-1).event,'shutdown');assert.equal(records.at(-1).revocation,'confirmed');assert.equal(raw.includes('PRIVATE'),false);assert.equal(raw.includes(actorId),false);configured.journal.close();
+});
+
 test('optional pinned loopback configuration composes local TLS proof with public Auth transport',{skip:process.platform!=='win32',timeout:30000},async t=>{
  const f=fixture(t),{generateLocalCertificate}=require('./local-certificate-fixture.cjs'),certificate=generateLocalCertificate(f.directory),{createAutobidNodeServer}=await import('../../keyword-api/src/autobid-node-server.mjs');let localProofs=0,publicCalls=0;
  const token=['e30',Buffer.from(JSON.stringify({sub:actorId,session_id:sessionId,exp:Math.floor(Date.now()/1000)+3600,aud:'authenticated'})).toString('base64url'),'sig'].join('.');
