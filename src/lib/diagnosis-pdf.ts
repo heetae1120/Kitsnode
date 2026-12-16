@@ -1,4 +1,4 @@
-import {keys as entryKeys,labels as entryLabels,indicators,observation,reviewLabel,change,notices} from './starter-entry';
+import {keys as entryKeys,labels as entryLabels,indicators,observation,reviewLabel,change,notices,type Rival} from './starter-entry';
 import {day,num,won as amount} from './starter-document';
 import {scoreKeys,scoreLabels} from './starter-opportunity';
 import {formatRange,type CountRange} from './naver-keywords';
@@ -163,9 +163,22 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
    text('최고가 '+amount(ads.high.price)+' · '+(ads.high.brand||'')+' '+ads.high.title);
    text('평균가 '+amount(c.averagePrice)+' · 내 가격은 '+(c.difference===0?'평균과 동일':'평균보다 '+amount(Math.abs(c.difference))+' ('+num(Math.abs(c.percent))+'%) '+(c.difference>0?'높음':'낮음'))+' · 평균가 적용 시 개당 '+earnings(c.averageProfit));
   }else if(s?.organic)text('일반 상품 참고가 '+s.organic.count+'개 · 최저 '+amount(s.organic.low.price)+' · 평균 '+amount(s.organic.average)+' · 최고 '+amount(s.organic.high.price));
+  if(!ads && e.pricing){
+   const p=e.pricing;
+   text('손실을 피하는 최저 판매가 '+(p.minimum===null?'산정 불가':amount(p.minimum))+' · 개당 판매 수수료 '+amount(p.fee)+' · 이익률 '+num(p.rate)+'%',11,positive);
+   text('내 상품 가격별 예상 이익 · 광고비 제외',10,muted);
+   for(const row of p.cases){
+    const label=row.percent===0?'현재 가격':num(Math.abs(row.percent))+'% '+(row.percent<0?'인하':'인상');
+    text(label+' · 판매가 '+amount(row.price)+' · 개당 '+earnings(row.unit),10);
+   }
+  }
   text('재고 '+num(r.quantity)+'개 · 상품 원가 '+amount(input.cost)+' · 수수료 '+num(input.feePercent)+'% · 물류 '+amount(input.logistics)+' · 포장 '+amount(input.packaging)+' · 반품 '+amount(input.returns)+' · 고정비 합계 '+amount(input.fixed+input.certification),10);
   text('총매출 '+amount(r.sales)+' · 총비용 '+amount(r.costs)+(r.examples?' · 비용에 참고값 포함':''),10);
   text([chapters[1].headline,...chapters[1].items.map(([k,v])=>k+' '+v)].join(' / '),10,muted);
+  function printPeriods(row:Pick<Rival,'week'|'month'>){
+    const periods=[row.week,row.month].map((v,i)=>v?(i?'30일 ':'7일 ')+change(v.delta)+'건 · 하루 평균 '+change(v.daily)+'건':'').filter(Boolean);
+    if(periods.length)text(periods.join('     /     '),10,muted);
+  }
   if(s?.rivals.length){
    newPage('STARTER / COMPETITORS');
    text('어떤 브랜드에 리뷰가 쌓일까요?',19);
@@ -178,8 +191,20 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
     y-=7;
     text(row.brand+' · '+row.title,11,positive);
     text(amount(row.price)+(row.total===null?'':' · 누적 리뷰 '+num(row.total)+'건')+' · 최초 관측 '+row.first,10);
-    const periods=[row.week,row.month].map((v,i)=>v?(i?'30일 ':'7일 ')+change(v.delta)+'건 · 하루 평균 '+change(v.daily)+'건':'').filter(Boolean);
-    if(periods.length)text(periods.join('     /     '),10,muted);
+    printPeriods(row);
+   }
+  }
+  if(s?.reviewLeaders?.length){
+   newPage('STARTER / REVIEWS');
+   section('누적 리뷰가 많은 상품 · 브랜드별 1개');
+   text(observation(s),10,muted);
+   text('동급 상품 '+s.products+'개 중 브랜드별 누적 리뷰 최다 상품 기준입니다. 집계 방식 · '+reviewLabel(s),10);
+   for(const [index,row] of s.reviewLeaders.entries()){
+    if(y<112)newPage('STARTER / REVIEWS');
+    y-=7;
+    text((index+1)+'. '+row.brand+' · '+row.title,11,positive);
+    text('누적 리뷰 '+num(row.total)+'건 · 판매가 '+amount(row.price)+' · 최초 관측 '+row.first,10);
+    printPeriods(row);
    }
   }
   const pages=doc.getPages();

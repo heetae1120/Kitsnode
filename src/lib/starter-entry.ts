@@ -1,6 +1,11 @@
 import {model} from '../../keyword-api/src/market-model.mjs';
 import {consultationEndpoint} from './consultation-api';
-import {salesFundedMarketingPlan, type MarketingPlanInput} from './marketing-plan';
+import {
+  marketingBreakEvenPrice,
+  salesFundedMarketingPlan,
+  sellingCosts,
+  type MarketingPlanInput,
+} from './marketing-plan';
 import {num, won} from './starter-document';
 
 export const labels = {
@@ -27,6 +32,7 @@ export type Rival = {
 };
 type Extreme = {brand: string | null; title: string; price: number};
 type Prices = {low: Extreme; high: Extreme; average: number; median: number; count: number};
+export type ReviewLeader = Omit<Rival, 'hits' | 'total'> & {total: number};
 export type Sample = {
   version: string;
   source: string;
@@ -50,6 +56,7 @@ export type Sample = {
   concentration: number | null;
   reviewMethod: 'created' | 'net';
   rivals: Rival[];
+  reviewLeaders?: ReviewLeader[];
   pages: boolean;
   ads: Prices | null;
   organic: Prices | null;
@@ -68,7 +75,7 @@ export const notices: Record<Status, string> = {
   missing: '이 대표어와 규격에 맞는 동급 상품 자료가 부족해요.',
   expired: '기존 자료가 만료됐어요.',
   choose: '제품군과 규격을 선택해야 가격을 비교할 수 있어요.',
-  unlinked: '아직 연결된 시장 자료 공급처가 없어요.',
+  unlinked: '승인된 시장 자료가 없어 등급과 경쟁 가격을 산정할 수 없어요.',
   error: '시장 자료를 불러오지 못했어요. 다시 조회해 주세요.',
   loading: '승인된 시장 자료를 찾고 있어요.',
 };
@@ -169,6 +176,29 @@ function decision(a: ReturnType<typeof aggregate>, unit: number, s?: Sample) {
   }
 }
 
+// These are price scenarios for the seller's own product, never market observations.
+export function sellerPricing(input: MarketingPlanInput) {
+  const {price, quantity} = input;
+  const plan = salesFundedMarketingPlan(input);
+  const seen = new Set<number>();
+  const minimum = marketingBreakEvenPrice(input);
+  const cases = [-10, -5, 0, 5].flatMap((percent) => {
+    const value = Math.max(1, Math.round((price * (100 + percent)) / 100));
+    if (percent !== 0 && (value === price || value > 999999999999)) return [];
+    if (seen.has(value)) return [];
+    seen.add(value);
+    return [{percent, price: value, unit: sellingCosts({...input, price: value}).profitRoom / quantity}];
+  });
+  return {minimum, fee: plan.fee, rate: (100 * plan.profitRoom) / plan.sales, profit: plan.profitRoom, cases};
+}
+
+export function shoppingReviewUrl(keyword: string) {
+  const url = new URL('https://search.shopping.naver.com/search/all');
+  url.searchParams.set('query', keyword.trim());
+  url.searchParams.set('sort', 'review');
+  return url.href;
+}
+
 export function analyzeEntry(input: MarketingPlanInput, term: string, result: Lookup) {
   const s = result.status === 'ready' ? result.sample : undefined;
   const m = s?.metrics,
@@ -184,15 +214,15 @@ export function analyzeEntry(input: MarketingPlanInput, term: string, result: Lo
         : brand * model.brandDensityWeight + 100 * (1 - s.concentration) * (1 - model.brandDensityWeight),
     price: s?.pages && ads && ads.count >= model.minAds ? priceScore(input.price, ads.median) : null,
   });
-  const profit = (price: number) => salesFundedMarketingPlan({...input, price}).profitRoom / input.quantity;
-  const unit = profit(input.price);
+  const pricing = sellerPricing(input);
+  const unit = pricing.profit / input.quantity;
   const [verdict, action] = decision(a, unit, s);
   const comparison = ads
     ? {
         difference: input.price - ads.average,
         percent: (input.price / ads.average - 1) * 100,
         averagePrice: Math.round(ads.average),
-        averageProfit: profit(Math.round(ads.average)),
+        averageProfit: sellingCosts({...input, price: Math.round(ads.average)}).profitRoom / input.quantity,
       }
     : null;
   const reasons: Partial<Record<Key, string>> = {};
@@ -241,6 +271,7 @@ export function analyzeEntry(input: MarketingPlanInput, term: string, result: Lo
     sample: s,
     previous: !!result.previous,
     unit,
+    pricing,
     price: input.price,
     comparison,
     verdict,

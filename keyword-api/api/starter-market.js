@@ -1,6 +1,7 @@
 import {createHash, createHmac} from 'node:crypto';
 import {inspect, kst, normalize, permits} from '../src/market-evidence.mjs';
 import {model} from '../src/market-model.mjs';
+import {catalogRows, groupKey} from '../src/reviewed-catalog.mjs';
 
 const limit = 2_000_000;
 const hash = (data) => createHash('sha256').update(JSON.stringify(data)).digest('hex');
@@ -8,7 +9,6 @@ const receipt = (key, id, raw, source) =>
   createHmac('sha256', key)
     .update(JSON.stringify([id, raw, source, model.version]))
     .digest('hex');
-const groupKey = (d) => hash([normalize(d.keyword), d.category, d.family, d.spec, d.device]);
 // Never relax a specific request into a differently sized product or accessory.
 const tags = [
   /필터/,
@@ -105,11 +105,12 @@ export function createMarketHandler({fetcher = fetch, clock = Date.now} = {}) {
       admin
         ? json({error: '서버에 권한 확인된 공급처와 저장소를 먼저 설정하세요.'}, 503)
         : json({status: 'unlinked'});
-    if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base) || !service || !anon) return unlinked();
+    const connected = /^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base) && !!service && !!anon;
     try {
       const sources = JSON.parse(env.STARTER_MARKET_SOURCES || '[]');
       const active = sources.filter((s) => permits(s, now));
-      if (!active.length) return unlinked();
+      const catalog = !base && !service && !anon && !admin && env.STARTER_MARKET_CATALOG;
+      if (!active.length || (!connected && !catalog)) return unlinked();
       const rest = async (path, data) =>
         fetcher(base + '/rest/v1/' + path, {
           method: data ? 'POST' : 'GET',
@@ -126,6 +127,10 @@ export function createMarketHandler({fetcher = fetch, clock = Date.now} = {}) {
         const query = params.get('keyword') || '';
         const q = normalize(query);
         if (!q || q.length > 120) return json({status: 'missing'});
+        if (catalog) {
+          const rows = catalogRows(catalog, active, q, now);
+          return json(selectSample(rows, query, params.get('choice'), params.get('device'), now));
+        }
         const response = await rest('rpc/starter_lookup', {q, grants_allowed: active.map(hash)});
         if (!response.ok) throw Error();
         return json(selectSample(await response.json(), query, params.get('choice'), params.get('device'), now));

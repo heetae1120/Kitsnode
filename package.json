@@ -8,6 +8,7 @@
     "start": "serve out --listen tcp://0.0.0.0:3000",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "market:review": "node --env-file-if-exists=keyword-api/.env.local keyword-api/scripts/review-market.mjs",
     "keywords:server": "node --env-file-if-exists=keyword-api/.env.local keyword-api/server.mjs"
   },
   "dependencies": {

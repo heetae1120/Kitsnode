@@ -19,8 +19,8 @@ export function budgetPurchaseCapacity(available:number,cost:number):number|null
   return Number.isSafeInteger(count)?count:null;
 }
 
-/** Exact whole-unit threshold from original decimal inputs, not rounded intermediates. */
-export function marketingBreakEvenUnits(p: MarketingPlanInput, marketing: number): number | null {
+/** Use one integer scale for exact break-even quantities and prices. */
+function scaledMarketingCosts(p: MarketingPlanInput, marketing: number) {
   const parts = (value: number) => {
     if (!Number.isFinite(value) || value < 0) throw new Error('입력 금액이 올바르지 않습니다.');
     const [coefficient, exponent = '0'] = value.toString().toLowerCase().split('e');
@@ -40,28 +40,52 @@ export function marketingBreakEvenUnits(p: MarketingPlanInput, marketing: number
   const returns = hasReturnSource ? percentOf(p.returnHandling!, p.returnRate!) : parts(p.returns);
   const costs = [parts(p.cost), parts(p.logistics), parts(p.packaging), returns];
   const fixed = [p.certification, p.fixed, marketing].map(parts);
-  const scale = Math.max(price.scale, fee.scale, ...costs.map(v => v.scale), ...fixed.map(v => v.scale));
+  const feeRate = percentOf(1, p.feePercent);
+  const scale = Math.max(price.scale, fee.scale, feeRate.scale, ...costs.map(v => v.scale), ...fixed.map(v => v.scale));
   const scaled = (value: {units: bigint; scale: number}) => value.units * 10n ** BigInt(scale - value.scale);
-  const margin = scaled(price) - scaled(fee) - costs.reduce((sum, v) => sum + scaled(v), 0n);
-  if (margin <= 0n) return null;
+  const expenses = costs.reduce((sum, v) => sum + scaled(v), 0n);
   const required = fixed.reduce((sum, v) => sum + scaled(v), 0n);
+  const margin = scaled(price) - scaled(fee) - expenses;
+  return {margin, required, expenses, netRate: 10n ** BigInt(scale) - scaled(feeRate)};
+}
+
+/** Smallest whole-won price that recovers all costs at full sell-through, before ads. */
+export function marketingBreakEvenPrice(p: MarketingPlanInput): number | null {
+  const {expenses, required, netRate} = scaledMarketingCosts(p, 0);
+  const quantity = BigInt(p.quantity);
+  const total = expenses * quantity + required;
+  if (total === 0n) return 1;
+  const net = netRate * quantity;
+  if (net <= 0n) return null;
+  const price = (total + net - 1n) / net;
+  return price <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(price) : null;
+}
+
+export function marketingBreakEvenUnits(p: MarketingPlanInput, marketing: number): number | null {
+  const {margin, required} = scaledMarketingCosts(p, marketing);
+  if (margin <= 0n) return null;
   const units = (required + margin - 1n) / margin;
   if (units > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('입력 금액이 너무 큽니다.');
   return Number(units);
+}
+
+// Price comparisons use the same pre-ad costs without computing an unrelated ad budget.
+export function sellingCosts(p: MarketingPlanInput) {
+  const fee = p.price * p.feePercent / 100;
+  const returns = p.returnRate !== undefined && p.returnHandling !== undefined ? p.returnRate / 100 * p.returnHandling : p.returns;
+  const variable = p.cost + fee + p.logistics + p.packaging + returns;
+  const margin = p.price - variable;
+  const fixed = p.certification + p.fixed;
+  return {fee, variable, margin, fixed, profitRoom: margin * p.quantity - fixed};
 }
 
 export function marketingPlan(p: MarketingPlanInput) {
   if (Object.values(p).some(v => !Number.isFinite(v) || v < 0) || p.price <= 0 || !Number.isSafeInteger(p.quantity) || p.quantity < 1 || p.feePercent > 100) {
     throw new Error('판매가·수량은 0보다 크게, 비용은 0 이상으로 입력해 주세요. 수수료는 100% 이하여야 합니다.');
   }
-  const fee = p.price * p.feePercent / 100;
-  const returns = p.returnRate !== undefined && p.returnHandling !== undefined ? p.returnRate / 100 * p.returnHandling : p.returns;
-  const variable = p.cost + fee + p.logistics + p.packaging + returns;
-  const margin = p.price - variable;
-  const fixed = p.certification + p.fixed;
+  const {fee, variable, margin, fixed, profitRoom} = sellingCosts(p);
   const reserved = variable * p.quantity + fixed;
   const cashRoom = p.available - reserved;
-  const profitRoom = margin * p.quantity - fixed;
   const marketing = Math.max(0, Math.floor(Math.min(cashRoom, profitRoom, p.marketingBudget ?? Infinity)));
   const perOrder = Math.max(0, margin - fixed / p.quantity);
   const breakEvenUnits = marketingBreakEvenUnits(p, marketing);

@@ -1,6 +1,6 @@
 'use client';
-import {useId, useRef, useState, type ReactNode} from 'react';
-import {ArrowLeft, ArrowRight, ChevronDown, RefreshCw} from 'lucide-react';
+import {useId, useRef, useState, type ReactNode, type Ref} from 'react';
+import {ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, RefreshCw} from 'lucide-react';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {
   change,
@@ -10,10 +10,12 @@ import {
   notices,
   observation,
   reviewLabel,
+  shoppingReviewUrl,
   type Entry,
   type Lookup,
   type Sample,
 } from '@/lib/starter-entry';
+import {exampleEntry} from '@/lib/starter-entry-example';
 import {num, won} from '@/lib/starter-document';
 import {productLink} from '@/lib/starter-market';
 import {ConsultationForm} from './consultation-form';
@@ -31,6 +33,43 @@ type Props = {
   onPriceChange?: (price: number) => void;
 };
 
+const requirements = {
+  demand: '최근 30일 검색량',
+  competition: '동일 조건의 검색 결과 수',
+  brand: '동급 상품 40개의 브랜드',
+  review: '7일간의 리뷰 기록',
+  price: '광고 상품 3개 이상의 판매가',
+};
+
+function SellerStats({entry: e}: {entry: Entry}) {
+  const v = e.pricing;
+  if (!v) return null;
+  return (
+    <dl className="me-stats me-own-stats">
+      <div>
+        <dt>내 판매가</dt>
+        <dd>{won(e.price)}</dd>
+      </div>
+      <div>
+        <dt>개당 총비용</dt>
+        <dd>{won(e.price - e.unit)}</dd>
+      </div>
+      <div>
+        <dt>개당 판매 수수료</dt>
+        <dd>{won(v.fee)}</dd>
+      </div>
+      <div>
+        <dt>예상 이익률</dt>
+        <dd>{num(v.rate)}%</dd>
+      </div>
+      <div>
+        <dt>전량 판매 이익</dt>
+        <dd>{won(v.profit)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 function Summary({entry: e, examples}: {entry: Entry; examples: boolean}) {
   const s = e.sample;
   return (
@@ -47,17 +86,49 @@ function Summary({entry: e, examples}: {entry: Entry; examples: boolean}) {
             </div>
           )}
           <div>
-            <h2>{e.verdict}</h2>
-            <p>{e.reason}</p>
+            {s || !e.pricing ? (
+              <>
+                <h2>{e.verdict}</h2>
+                <p>{e.reason}</p>
+              </>
+            ) : (
+              <>
+                <span className="me-status">
+                  {e.status === 'loading' ? '시장 조회 중' : '시장 진입 판단 보류'}
+                </span>
+                <h2 className="me-unit">
+                  {e.unit <= 0 ? (
+                    e.verdict
+                  ) : (
+                    <>
+                      한 개 팔면 <b>{won(e.unit)}</b>이 남아요
+                    </>
+                  )}
+                </h2>
+              </>
+            )}
             {notices[e.status] && <p>{notices[e.status]}</p>}
-            <p className="me-profit">
-              광고비 제외 개당 예상 이익 <b data-loss={e.unit < 0}>{won(e.unit)}</b>
-            </p>
+            {(s || e.unit <= 0 || !e.pricing) && (
+              <p className="me-profit">
+                광고비 제외 개당 예상 이익 <b data-loss={e.unit < 0}>{won(e.unit)}</b>
+              </p>
+            )}
             <p className="me-task">
               <b>먼저 할 일</b> {e.action}
             </p>
           </div>
         </div>
+        {!s && (
+          <div className="me-metrics me-required">
+            <h3>시장 등급에 필요한 자료</h3>
+            {keys.map((k) => (
+              <div key={k}>
+                <span>{labels[k]}</span>
+                <small>{requirements[k]}</small>
+              </div>
+            ))}
+          </div>
+        )}
         {s && (
           <div className="me-metrics">
             {keys.map((k) => (
@@ -80,6 +151,7 @@ function Summary({entry: e, examples}: {entry: Entry; examples: boolean}) {
           </div>
         )}
       </div>
+      {!s && <SellerStats entry={e} />}
       {s && (
         <>
           <dl className="me-stats">
@@ -97,17 +169,63 @@ function Summary({entry: e, examples}: {entry: Entry; examples: boolean}) {
         </>
       )}
       <p className="op-caption">
-        전량 판매와 입력 비용 기준입니다. {examples && '비용에 참고값이 포함됐어요. '}
+        광고비를 제외하고 입력한 수량을 모두 판매할 때의 예상치입니다. {examples && '비용에 참고값이 포함됐어요. '}
         {s && '검색 횟수는 관심의 규모를 나타냅니다. 구매자 수와는 다릅니다.'}
       </p>
     </section>
   );
 }
 
-function Rivals({s}: {s: Sample}) {
+function ReviewSearch({term}: {term: string}) {
+  return (
+    <a
+      className="op-button me-shopping"
+      href={shoppingReviewUrl(term)}
+      target="_blank"
+      rel="noopener noreferrer"
+      referrerPolicy="no-referrer"
+    >
+      네이버 쇼핑에서 ‘{term}’ 검색 <ArrowUpRight />
+    </a>
+  );
+}
+
+function ReviewGuide({entry: e, live}: {entry: Entry; live: boolean}) {
+  return (
+    <section className="op-panel me-review-guide">
+      <h2>어떤 브랜드에 리뷰가 많을까요?</h2>
+      <p>‘{e.term}’의 브랜드별 리뷰 순위를 확인할 자료가 부족해요.</p>
+      <ol>
+        <li>
+          <b>같은 규격끼리 비교하세요</b>
+          <p>본품과 소모품을 구분하고 용량과 구성 수량을 맞춰 보세요.</p>
+        </li>
+        <li>
+          <b>리뷰 많은 순으로 살펴보세요</b>
+          <p>각 브랜드에서 누적 리뷰가 가장 많은 상품의 가격과 리뷰 수를 비교하세요.</p>
+        </li>
+        <li>
+          <b>최근에도 리뷰가 쌓이는지 확인하세요</b>
+          <p>누적 리뷰가 많아도 최근 7일 동안 새로 올라온 리뷰는 적을 수 있어요.</p>
+        </li>
+      </ol>
+      {live && (
+        <>
+          <ReviewSearch term={e.term} />
+          <p className="op-caption">새 창에서 열립니다. 검색 결과는 진단서에 자동으로 담기지 않아요.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Rivals({s, live = false}: {s: Sample; live?: boolean}) {
   const [period, setPeriod] = useState<'week' | 'month'>('week');
   const [expanded, setExpanded] = useState(false);
-  const rows = s.rivals;
+  const [byTotal, setByTotal] = useState(
+    !s.rivals.some((row) => row.week || row.month) && !!s.reviewLeaders?.length,
+  );
+  const rows = byTotal ? (s.reviewLeaders ?? []) : s.rivals;
   const any = rows.some((row) => row.week || row.month);
   const samples = rows.filter((row) => row[period]).length;
   const columns = [
@@ -119,7 +237,29 @@ function Rivals({s}: {s: Sample}) {
   ];
   return (
     <section className="op-panel me-rivals">
-      <h2>어떤 브랜드에 리뷰가 쌓일까요?</h2>
+      <h2>{byTotal ? '어떤 브랜드에 리뷰가 많을까요?' : '어떤 브랜드에 리뷰가 쌓일까요?'}</h2>
+      {!!s.reviewLeaders?.length && (
+        <div className="me-tabs me-review-mode" role="group" aria-label="브랜드 비교 기준">
+          <button
+            aria-pressed={!byTotal}
+            onClick={() => {
+              setByTotal(false);
+              setExpanded(false);
+            }}
+          >
+            상품 수 많은 순
+          </button>
+          <button
+            aria-pressed={byTotal}
+            onClick={() => {
+              setByTotal(true);
+              setExpanded(false);
+            }}
+          >
+            누적 리뷰 많은 순
+          </button>
+        </div>
+      )}
       <div className="me-controls">
         <p>
           일반 검색 {s.products}개 중 브랜드 식별 {s.identified}개
@@ -143,7 +283,7 @@ function Rivals({s}: {s: Sample}) {
       {rows.length > 0 ? (
         <>
           <p className="op-caption">
-            {s.observedAt.slice(0, 10)} 관측 ·{' '}
+            {s.observedAt.slice(0, 10)} 관측 · {byTotal && '브랜드별 최다 리뷰 상품 ' + rows.length + '개 · '}
             {any
               ? (period === 'week' ? '7일' : '30일') + ' 유효 표본 ' + samples + '개'
               : '비교 가능한 이력이 없어 누적 리뷰를 표시합니다.'}
@@ -196,13 +336,15 @@ function Rivals({s}: {s: Sample}) {
             </button>
           )}
           <p className="op-caption">
-            동급 고유 상품 수가 많은 브랜드부터 표시하고, 동률은 첫 노출 순으로 정렬했어요. 리뷰는 각 브랜드에서
-            가장 먼저 노출된 상품 한 개의 기록입니다.
+            {byTotal
+              ? '브랜드별로 누적 리뷰가 가장 많은 동급 상품 하나씩을 비교합니다. 상품 리뷰 수는 브랜드 전체 리뷰 수와 다릅니다. 정렬을 바꿔도 평가 점수는 그대로예요.'
+              : '동급 고유 상품 수가 많은 브랜드부터 표시하고, 동률은 첫 노출 순으로 정렬했어요. 리뷰는 각 브랜드의 첫 노출 상품 기준입니다.'}
           </p>
         </>
       ) : (
         <p>동급 상품에서 브랜드를 식별할 자료가 부족해요.</p>
       )}
+      {live && <ReviewSearch term={s.keyword} />}
     </section>
   );
 }
@@ -242,6 +384,62 @@ function PriceInput({price, apply}: {price: number; apply: (value: number) => vo
   );
 }
 
+function PriceCases({entry: e, apply}: {entry: Entry; apply?: Props['onPriceChange']}) {
+  const p = e.pricing;
+  if (!p) return null;
+  return (
+    <div className="me-cases">
+      <div className="me-floor">
+        <span>손실을 피하는 최저 판매가</span>
+        <strong>{p.minimum == null ? '산정 불가' : won(p.minimum)}</strong>
+      </div>
+      <p>
+        {p.minimum == null
+          ? '수수료율과 원가를 확인하세요.'
+          : p.minimum > e.price
+            ? '현재보다 ' + won(p.minimum - e.price) + ' 이상 올려야 비용을 회수해요.'
+            : p.minimum === e.price
+              ? '여기서 가격을 더 낮추면 손실이 발생해요.'
+              : '지금보다 최대 ' + won(e.price - p.minimum) + ' 낮춰도 비용을 회수할 수 있어요.'}
+      </p>
+      <div className="me-case-row">
+        <span>가격 변경</span>
+        <span>판매가</span>
+        <span>개당 이익</span>
+      </div>
+      {p.cases.map((row) => {
+        const label =
+          row.percent === 0 ? '현재 가격' : Math.abs(row.percent) + '% ' + (row.percent < 0 ? '인하' : '인상');
+        const content = (
+          <>
+            <span>{label}</span>
+            <span>{won(row.price)}</span>
+            <b data-loss={row.unit < 0}>{won(row.unit)}</b>
+          </>
+        );
+        return apply && row.percent !== 0 ? (
+          <button
+            key={row.percent}
+            className="me-case-row"
+            type="button"
+            aria-label={label + ' · ' + won(row.price) + ' 적용'}
+            onClick={() => apply(row.price)}
+          >
+            {content}
+          </button>
+        ) : (
+          <div className="me-case-row" key={row.percent} data-current={row.percent === 0}>
+            {content}
+          </div>
+        );
+      })}
+      <p className="op-caption">
+        입력한 비용과 수수료율로 계산한 가격별 예상 이익입니다.{apply && ' 원하는 행을 누르면 판매가에 적용돼요.'}
+      </p>
+    </div>
+  );
+}
+
 function Pricing({entry: e, onPriceChange}: {entry: Entry; onPriceChange?: Props['onPriceChange']}) {
   const s = e.sample,
     ads = s?.ads,
@@ -252,7 +450,7 @@ function Pricing({entry: e, onPriceChange}: {entry: Entry; onPriceChange?: Props
     max = Math.max(...prices);
   return (
     <section className="op-panel me-pricing">
-      <h2>내 가격은 어디쯤일까요?</h2>
+      <h2>{ads || organic ? '내 가격은 어디쯤일까요?' : '얼마까지 낮춰도 괜찮을까요?'}</h2>
       {onPriceChange ? (
         <PriceInput key={e.price} price={e.price} apply={onPriceChange} />
       ) : (
@@ -310,24 +508,70 @@ function Pricing({entry: e, onPriceChange}: {entry: Entry; onPriceChange?: Props
           일반 상품 {organic.count}개 참고가 · 최저 {won(organic.low.price)} · 평균 {won(organic.average)} · 최고{' '}
           {won(organic.high.price)}. 광고가 평가에서 제외했어요.
         </p>
-      ) : onPriceChange ? (
-        <p>판매가를 바꾸면 수수료와 고정비를 반영해 이익을 다시 계산해요.</p>
       ) : null}
+      {!ads && <PriceCases entry={e} apply={onPriceChange} />}
     </section>
+  );
+}
+
+function Example({close, heading}: {close: () => void; heading: Ref<HTMLHeadingElement>}) {
+  const [price, setPrice] = useState(50000);
+  const e = exampleEntry(price);
+  return (
+    <div className="op-root op-report me-report me-example">
+      <header className="op-heading">
+        <div className="op-label">STARTER　/　가상 데이터 · 진단서 예시</div>
+        <h1 ref={heading} tabIndex={-1}>
+          가습기, 지금 진입해도 될까요?
+        </h1>
+        <button className="op-button" data-diagnosis-back onClick={close}>
+          <ArrowLeft /> 내 진단으로 돌아가기
+        </button>
+      </header>
+      <p className="me-example-note">
+        가상 데이터로 만든 예시입니다. 내 상품과 분리되어 있으며 저장과 PDF 출력은 지원하지 않습니다.
+      </p>
+      <Summary entry={e} examples={false} />
+      <div className="me-grid">
+        <Rivals s={e.sample!} />
+        <Pricing entry={e} onPriceChange={setPrice} />
+      </div>
+      <div className="op-footer">
+        <button className="op-button" onClick={close}>
+          <ArrowLeft /> 예시 닫기
+        </button>
+      </div>
+    </div>
   );
 }
 
 export function EntryView({record, query, lookup, onSearch, onPriceChange, back, details, children}: Props) {
   const [consult, setConsult] = useState(false);
+  const [example, setExample] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const {input, chapters, entry} = record.starter!;
   const e = entry!,
     s = e.sample;
+  function toggleExample(value: boolean) {
+    setExample(value);
+    requestAnimationFrame(() => {
+      heading.current?.focus({preventScroll: true});
+      window.scrollTo({top: 0, behavior: 'instant'});
+    });
+  }
+  if (example && onSearch) return <Example heading={heading} close={() => toggleExample(false)} />;
   return (
     <div className="op-root op-report me-report">
       <header className="op-heading">
-        <div className="op-label">STARTER　/　시장 진입 진단서</div>
+        <div className="op-label me-header-label">
+          STARTER　/　시장 진입 진단서
+          {onSearch && (
+            <button type="button" className="op-link" onClick={() => toggleExample(true)}>
+              예시 보기 · 가상 데이터 <ArrowRight />
+            </button>
+          )}
+        </div>
         <h1 ref={heading} tabIndex={-1}>
           {e.term}, 지금 진입해도 될까요?
         </h1>
@@ -366,7 +610,11 @@ export function EntryView({record, query, lookup, onSearch, onPriceChange, back,
       )}
       <Summary entry={e} examples={record.examples} />
       <div className="me-grid">
-        {s && <Rivals key={observation(s)} s={s} />}
+        {s?.rivals.length ? (
+          <Rivals key={JSON.stringify([s.keyword, s.sample, observation(s)])} s={s} live={!!onSearch} />
+        ) : (
+          <ReviewGuide entry={e} live={!!onSearch} />
+        )}
         <Pricing entry={e} onPriceChange={onPriceChange} />
       </div>
       <div className="op-folds">

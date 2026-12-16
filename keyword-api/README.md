@@ -83,6 +83,8 @@ Vercel에서 실제 호출 중인 배포의 Production/Preview 환경에 세 변
 
 ### 서버와 권한 설정
 
+웹 관리자 업로드는 아래 세 단계를 모두 사용합니다. 별도 저장소가 없는 서버에서 소규모 자료를 검수할 때는 3번의 허가 설정과 [로컬 검수 절차](#서버-운영자의-로컬-검수)를 따릅니다.
+
 1. 기존 상담 관리자와 동일한 Supabase 프로젝트에 [starter-market.sql](starter-market.sql)을 적용합니다. 원본은 RLS와 권한 회수로 비공개이며 서버의 `service_role`로만 승인 기록을 등록·조회합니다. 새 회원 테이블은 필요하지 않습니다.
 2. 서버에서 기존 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CONSULTATION_ADMIN_EMAILS`, `ALLOWED_ORIGINS`를 사용합니다. 브라우저는 기존 상담 API와 같은 디렉터리의 `starter-market`으로 연결됩니다. 공개 환경변수에는 서버 비밀값을 넣지 마세요.
 3. 계약 또는 검수 자료의 증빙을 확인한 운영자가 서버 전용 `STARTER_MARKET_SOURCES`에 JSON 배열을 설정합니다. 미설정 기본값은 `[]`입니다. 아래 구조에서 빈 값은 실제 허가 정보로 채웁니다. `grant`는 비공개 허가 기록 식별자, `name`은 표시 허가된 출처명입니다. `from`과 `until`은 KST 허가 기간입니다. `scopes`에는 확인된 범위만 넣습니다.
@@ -115,6 +117,37 @@ Vercel에서 실제 호출 중인 배포의 Production/Preview 환경에 세 변
 고객의 `GET /api/starter-market?keyword=...&device=pc`는 정규화한 대표어와 별칭으로 찾고, 규격이 모호할 때 반환된 후보의 `choice`로 다시 조회합니다. 기기별 자료를 합산하지 않습니다. 같은 규격에서 요청 기기가 없으면 사용 가능한 관측 기기를 명시합니다. 최신 관측이 만료되면 유효한 이전 승인본을 날짜와 함께 표시합니다. 유효한 승인본이 없으면 해당 사유를 반환합니다. 원본 상품 ID, 비교어 목록, 허가 증빙, 승인자 정보는 공개 응답에 넣지 않습니다.
 
 실제 제휴 피드나 예약 수집은 연결되어 있지 않습니다. 각 업로드에 실재하는 이력을 포함해야 합니다. 자료가 없을 때 테스트 응답으로 대체하지 않습니다. [STARTER 계산 기준](../README.md#starter-시장-진입-진단)과 [테스트](../tests/starter-entry.test.ts)를 참고하세요.
+
+### 서버 운영자의 로컬 검수
+
+아래 명령은 프로젝트 루트에서 실행합니다. 서버 전용 `STARTER_MARKET_SOURCES`는 상단의 허가 설정과 동일한 값을 사용합니다. 운영자가 출처와 실제 허가 범위를 먼저 확인해야 합니다. 확인값은 미리 본 내용의 변경을 검사할 뿐 자료 사용 권한을 부여하지 않습니다.
+
+1. 저장소 밖에 운영자 전용 폴더를 만들고 **웹 관리자와 같은 빈 서식**을 생성합니다. 아래 경로는 예시입니다.
+
+```sh
+mkdir -p -m 700 "$HOME/kits-private"
+npm run market:review -- --template "$HOME/kits-private/products.json"
+```
+
+2. 위 표에 따라 승인 근거가 있는 자료로 채웁니다. 일반 상품의 누적 리뷰만 확보했다면 `products`에 동급 상품과 `reviews`를 기록하고 이력이 없는 행은 `history: []`로 둡니다. `searches`, `results`가 없으면 `null`, `ads`, `peers`, `checkedPages`가 없으면 `[]`입니다. 필요한 출처와 관측 조건은 그대로 기록합니다. 복수 표본은 각각 작성한 객체를 하나의 JSON 배열에 담습니다.
+3. 미리보기에서 출처, 규격, 기기, 관측일, 유효·제외 건수와 브랜드별 누적 리뷰 최다 상품을 원본과 대조합니다. 조건이 맞으면 출력된 검수 확인값을 두 번째 인수로 넣습니다. 파일 변경이나 권한 변경 시 다시 검수해야 합니다. 기존 출력 파일은 덮어쓰지 않습니다.
+
+```sh
+npm run market:review -- "$HOME/kits-private/products.json"
+npm run market:review -- "$HOME/kits-private/products.json" '검수확인값' "$HOME/kits-private/approved.env"
+```
+
+4. 다음과 같이 로컬 서버에서 확인합니다. 웹 앱은 `NEXT_PUBLIC_CONSULTATION_API_URL=http://127.0.0.1:8787/api/consultations`로 실행하고 해당 앱의 주소를 `ALLOWED_ORIGINS`에 포함합니다.
+
+```sh
+node --env-file-if-exists=keyword-api/.env.local --env-file="$HOME/kits-private/approved.env" keyword-api/server.mjs
+```
+
+승인 파일에는 검색용 대표어·별칭, 허가 설정 해시, 규격 식별자와 표시용 요약이 들어 있습니다. 원본 파일·상품 ID 목록·비교어 원문·권한 증빙을 복사하지 않습니다. `STARTER_MARKET_CATALOG` 값은 gzip과 Base64로 인코딩되어 있어 암호화 효과는 없습니다. 서버 전용으로 보관하며 공개 빌드와 저장소에 넣지 마세요. 서버의 환경변수 용량 한도를 넘는 자료는 관리자 저장소를 사용하세요.
+
+이 경로는 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`가 모두 없을 때만 공개 요약 조회에 사용합니다. 일부만 설정되거나 저장소가 응답하지 않을 때 임의 전환하지 않습니다. 관리자 원본 조회 및 업로드는 비활성화됩니다. 자료가 만료되면 동일한 조건의 유효한 이전 관측을 찾습니다. 허가가 변경되거나 만료된 출처는 신규 조회에서 제외합니다.
+
+### 키워드 통계 부가 필드
 
 키워드 통계 응답에는 제공된 경우 `pcCtr`, `mobileCtr`, `adDepth`를 추가로 매핑합니다. 각각 `monthlyAvePcCtr`, `monthlyAveMobileCtr`, `plAvgDepth`에서 읽으며 월간 검색량이나 클릭 수로 임의 역산하지 않습니다.
 

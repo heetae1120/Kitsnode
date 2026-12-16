@@ -1,64 +1,8 @@
 'use client';
 import {useState} from 'react';
 import {entryEndpoint, lookupSample, observation, type Sample} from '@/lib/starter-entry';
+import {template} from '../../keyword-api/src/market-template.mjs';
 
-const context = {source: '', category: '', device: 'pc', sort: '', method: '', observedAt: '', days: 30};
-const product = {
-  id: '',
-  family: '',
-  spec: '',
-  title: '',
-  brand: '',
-  kind: 'standard',
-  rank: null,
-  priceType: 'sale',
-  price: null,
-};
-const template = {
-  ...context,
-  reference: '',
-  version: '',
-  keyword: '',
-  aliases: [],
-  family: '',
-  spec: '',
-  expiresAt: '',
-  searches: null,
-  results: null,
-  registered: false,
-  reviewMethod: 'net',
-  session: '',
-  checkedPages: [],
-  products: [
-    {
-      ...product,
-      channel: 'organic',
-      url: '',
-      reviews: null,
-      unit: '',
-      stable: false,
-      history: [{id: '', source: '', device: 'pc', unit: '', at: '', reviews: null, stable: false}],
-      created: {id: '', unit: '', complete: false, from: '', to: '', timestamps: []},
-    },
-  ],
-  ads: [{...product, channel: 'naver-shopping-ad', page: null, session: '', verified: false}],
-  peers: [
-    {
-      ...context,
-      reference: '',
-      keyword: '',
-      searches: null,
-      results: null,
-      products: null,
-      identified: null,
-      brands: null,
-      reviewDays: 7,
-      reviewN: null,
-      reviewMethod: 'net',
-      reviewMedian: null,
-    },
-  ],
-};
 type Validation = {
   digest: string;
   summary: Sample;
@@ -166,9 +110,20 @@ export function MarketAdmin({token}: {token: string}) {
               {key} · {n}건
             </p>
           ))}
-          {check.summary.rivals.map((r) => (
+          {check.summary.rivals.length > 0 && (
+            <details open={!check.summary.reviewLeaders?.length}>
+              <summary>노출 상품 수 기준 대표 상품</summary>
+              {check.summary.rivals.map((r) => (
+                <p key={r.brand}>
+                  {r.brand} · {r.title} · {r.price.toLocaleString()}원
+                </p>
+              ))}
+            </details>
+          )}
+          {!!check.summary.reviewLeaders?.length && <p>브랜드별 누적 리뷰 최다 상품</p>}
+          {check.summary.reviewLeaders?.map((r) => (
             <p key={r.brand}>
-              {r.brand} · {r.title} · {r.price.toLocaleString()}원
+              {r.brand} · {r.title} · {r.price.toLocaleString()}원 · 리뷰 {r.total.toLocaleString()}건
             </p>
           ))}
           {!saved ? (

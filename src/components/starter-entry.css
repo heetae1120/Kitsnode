@@ -82,3 +82,43 @@
   .me-table th b {font-size:17px}
   .me-table th :is(a,span) {font-size:14px}
 }
+
+.me-header-label,.me-floor,.me-required>div {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.me-header-label .op-link {letter-spacing:normal}
+.me-status {display:inline-block;margin-bottom:10px;color:#95420d;font-size:13px;font-weight:700;background:#fff0df;border-radius:6px;padding:4px 10px}
+.me-report h2.me-unit {font-size:clamp(24px,3.2cqw,36px);margin-bottom:10px}
+.me-unit b {color:#086760;white-space:nowrap}
+.me-required {gap:0}
+.me-required h3 {font-size:15px;font-weight:700;margin:0 0 6px}
+.me-required>div {padding:5px 0;border-top:1px solid var(--op-line);font-size:14px}
+.me-required small {color:var(--slate);font-size:13px}
+.me-own-stats>div:last-child dd {color:var(--navy)}
+.me-grid .me-review-guide ol {display:grid;gap:20px;counter-reset:step;padding:0;list-style:none;margin:24px 0}
+.me-review-guide li {position:relative;counter-increment:step;padding-left:43px}
+.me-review-guide li:before {content:counter(step);display:grid;place-items:center;position:absolute;left:0;top:0;width:31px;height:31px;border-radius:50%;font-size:14px;font-weight:700;background:#ebf5ff;color:var(--navy)}
+.me-review-guide li b {font-weight:700}
+.me-review-guide li p {margin-top:4px}
+.me-grid .op-button.me-shopping {color:var(--navy);margin:12px 0 8px;background:#edf6ff;border:1px solid #bbd6f2;max-width:100%;font-size:14px}
+.me-grid .me-review-mode {width:fit-content;margin:0 0 16px;flex-wrap:wrap}
+.me-grid .me-review-mode button {font-size:13px;padding:6px 12px}
+.mp-main:has(.me-example) .mp-savebar {display:none}
+.me-example .me-example-note {margin:0 0 16px;padding:12px 16px;border-radius:14px;border:1px solid #f3c8a0;background:#fff4e6;color:#7c370d;font-weight:650}
+.me-example :is(.me-rivals,.me-pricing) h2:before {display:block;content:'가상 데이터';font-size:12px;letter-spacing:0;color:#97440e;margin-bottom:8px}
+.me-floor {padding:10px 12px;margin:14px 0 8px;border-radius:12px;color:var(--navy);background:#eff6ff;font-size:14px}
+.me-floor strong {font-size:19px}
+.me-cases .me-case-row {display:grid;width:100%;grid-template-columns:minmax(0,1fr) 1.15fr 1.15fr;gap:4px;border-top:1px solid var(--op-line);text-align:right;padding:9px 6px;font-size:14px;line-height:1.45}
+.me-cases .me-case-row:nth-child(3) {font-size:12px;color:var(--slate);margin-top:14px}
+.me-case-row span:first-child {text-align:left}
+.me-cases button {cursor:pointer;color:var(--navy)}
+.me-cases button:hover {background:#f1f7ff}
+.me-cases [data-current=true] {background:#fff5eb;color:#97370c;font-weight:700}
+.me-cases p.op-caption {font-size:12px;margin-top:10px}
+.me-cases [data-loss=true] {color:#a12029}
+@container (max-width:500px) {
+  .me-header-label>.op-link {font-size:13px}
+  .me-required>div {font-size:13px}
+  .me-required small {font-size:12px}
+  .me-review-guide li {padding-left:37px}
+  .me-grid .me-review-mode button {font-size:12px;padding:6px 9px}
+  .me-cases .me-case-row {font-size:13px;padding:9px 2px}
+}

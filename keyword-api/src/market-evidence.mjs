@@ -257,6 +257,7 @@ export function inspect(d, source, now) {
     throw Error('표시 가능한 유효 자료가 없습니다.');
   if (d.results !== null && d.results < organic.length) throw Error('전체 결과 수가 동급 표본 수보다 작습니다.');
   const groups = new Map();
+  const mostReviewed = new Map();
   let identified = 0;
   for (const row of organic) {
     if (!row.brand) continue;
@@ -264,12 +265,29 @@ export function inspect(d, source, now) {
     const key = normalize(row.brand);
     if (!groups.has(key)) groups.set(key, {hits: 0, row});
     groups.get(key).hits++;
+    // A different SKU may have the most reviews. Keep the first exposure for the score.
+    if (
+      !row.merged &&
+      !row.transferred &&
+      !row.optionsChanged &&
+      count(row.reviews) &&
+      row.reviews > (mostReviewed.get(key)?.reviews ?? -1)
+    ) {
+      mostReviewed.set(key, row);
+    }
   }
+  const observations = new Map();
+  function readProduct(row) {
+    if (!observations.has(row.id)) observations.set(row.id, representative(row, d, source, skip));
+    return observations.get(row.id);
+  }
+  const reviewLeaders = [...mostReviewed.values()]
+    .sort((a, b) => b.reviews - a.reviews || a.rank - b.rank)
+    .slice(0, model.representatives)
+    .map(readProduct);
   const sorted = [...groups.values()].sort((a, b) => b.hits - a.hits);
   const concentration = identified ? sorted.slice(0, 3).reduce((n, g) => n + g.hits, 0) / identified : null;
-  const rivals = sorted
-    .slice(0, model.representatives)
-    .map((g) => ({...representative(g.row, d, source, skip), hits: g.hits}));
+  const rivals = sorted.slice(0, model.representatives).map((g) => ({...readProduct(g.row), hits: g.hits}));
   const reviews = rivals.flatMap((r) => (r.week ? [r.week.daily] : []));
   const peers = [],
     seen = new Set([d.keyword, ...d.aliases].map(normalize));
@@ -352,6 +370,7 @@ export function inspect(d, source, now) {
     concentration,
     reviewMethod: d.reviewMethod,
     rivals,
+    reviewLeaders,
     metrics,
     organic: distribution(organic),
     pages,
