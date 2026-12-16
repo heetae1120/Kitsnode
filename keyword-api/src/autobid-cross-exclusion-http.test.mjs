@@ -33,3 +33,18 @@ test('provider results are validated and no arbitrary raw error is returned',asy
  const response=await f.handle(request(base));assert.equal(response.status,200);assert.equal(JSON.stringify(await response.json()).includes('not-returned'),false);
  const g=fixture({provider:{apply:async()=>({ok:false,reason:'raw provider secret'})}});assert.deepEqual(await (await g.handle(request(base))).json(),{ok:false});
 });
+
+test('preview accepts enabled groups but returns no executable proof or arbitrary data',async()=>{
+ const groups=review.groups.map(g=>({...g,productId:'nad-one',groupEnabled:true,credential:'must-not-return'}));
+ const f=fixture({store:{preview:async x=>({ok:true,status:'preview',expiresAtMs:300000,groups})}});
+ const response=await f.handle(request({...prepare,action:'preview',anchorGroupId:'grp-one'}));assert.equal(response.status,200);
+ const result=await response.json();assert.equal(result.status,'preview');assert.equal(result.groups[0].groupEnabled,true);assert.equal(result.groups[0].productId,'nad-one');assert.equal(result.planHash,undefined);assert.equal(result.planId,undefined);assert.equal(result.groups[0].credential,undefined);
+ assert.equal((await f.handle(request({...prepare,action:'preview',rows:[]}))).status,400);
+});
+
+test('inspection exposes only current keyword rows and cannot accept an internal read-only bypass flag',async()=>{
+ const g={groupId:'grp-one',productId:'nad-one',profileId:review.groups[0].profileId,profileRevision:2,profileName:'평일',representativeKeyword:'메인',rows:[{keyword:'제외',matchType:'PHRASE'}],secret:'hidden'};
+ const f=fixture({store:{inspect:async()=>({ok:true,status:'inspection',observedAtMs:100000,groups:[g]})}});
+ const response=await f.handle(request({...prepare,action:'inspect'}));assert.equal(response.status,200);const result=await response.json();assert.equal(result.groups[0].rows[0].keyword,'제외');assert.equal(result.groups[0].secret,undefined);assert.equal(result.planId,undefined);
+ assert.equal((await f.handle(request({...prepare,action:'inspect',readOnlySnapshot:true}))).status,400);
+});

@@ -50,7 +50,7 @@ export function createNaverCrossExclusionProvider({enabled=false,writeEnabled=fa
   try{return await work({signal,wait});}catch{return failure('unavailable','provider_unavailable');}finally{clearTimeout(timer);controller.abort();external?.removeEventListener('abort',relay);}
  };
  const active=(input,ctx)=>{if(ctx.signal.aborted||clock()>=input.actor.expiresAtMs)throw Error('inactive');};
- const binding=async(input,groupId,ctx)=>{active(input,ctx);const b=await ctx.wait(()=>resolveBinding({actor:{...input.actor},connectionId:input.connectionId,campaignId:input.campaignId,groupId},{signal:ctx.signal}));if(!validBinding(b)||b.connectionId!==input.connectionId)throw Error('binding_unavailable');active(input,ctx);return bindingCopy(b);};
+ const binding=async(input,groupId,ctx,readOnlySnapshot=false)=>{active(input,ctx);const b=await ctx.wait(()=>resolveBinding({actor:{...input.actor},connectionId:input.connectionId,campaignId:input.campaignId,groupId,...(readOnlySnapshot?{readOnlySnapshot:true}:{})},{signal:ctx.signal}));if(!validBinding(b)||b.connectionId!==input.connectionId)throw Error('binding_unavailable');active(input,ctx);return bindingCopy(b);};
  const credentials=async(input,ctx)=>{const c=await ctx.wait(()=>getOperatorCredentials({signal:ctx.signal}));active(input,ctx);if(![c?.apiKey,c?.secretKey].every(s=>typeof s==='string'&&/^[\x21-\x7e]{1,8192}$/.test(s))||!numeric(c.principalCustomerId))throw Error('credentials_unavailable');return {apiKey:c.apiKey,secretKey:c.secretKey,principalCustomerId:c.principalCustomerId};};
  const mapping=async(input,b,c,ctx,write)=>{const resolve=createAccountResolver({...c,fetcher,now:clock,includeManagerAccounts:true,timeoutMs:8000});const r=await ctx.wait(()=>resolve(b.adAccountId,{signal:ctx.signal}));active(input,ctx);if(!r?.ok||r.customerId!==b.customerId||r.adAccountId!==b.adAccountId||!(write?['OWNER','MASTER']:['OWNER','MASTER','READ_ONLY']).includes(r.role))throw Error('account_unverified');};
  const request=async(input,b,c,ctx,method,path,{query,body}={})=>{
@@ -76,8 +76,8 @@ export function createNaverCrossExclusionProvider({enabled=false,writeEnabled=fa
  };
  const readGroup=(input,{signal}={})=>bounded(async ctx=>{
   if(!scope(input)||!id(input.groupId,'grp'))return failure('blocked','invalid_input');
-  const b=await binding(input,input.groupId,ctx),c=await credentials(input,ctx);await mapping(input,b,c,ctx,false);
-  const s=await snapshot(input,input.groupId,b,c,ctx);if(!isDeepStrictEqual(b,await binding(input,input.groupId,ctx)))return failure('blocked','authorization_changed');
+  const b=await binding(input,input.groupId,ctx,input.readOnlySnapshot===true),c=await credentials(input,ctx);await mapping(input,b,c,ctx,false);
+  const s=await snapshot(input,input.groupId,b,c,ctx);if(!isDeepStrictEqual(b,await binding(input,input.groupId,ctx,input.readOnlySnapshot===true)))return failure('blocked','authorization_changed');
   return {ok:true,status:'observed',connectionId:input.connectionId,campaignId:input.campaignId,groupId:input.groupId,targetId:s.targetId,rows:s.rows.map(r=>({keyword:r.keyword,matchType:r.type===1?'EXACT':'PHRASE'})),fingerprint:s.fingerprint,groupStopped:s.groupStopped,automationRunning:b.automationRunning,fetchedAtMs:s.fetchedAtMs,writeEnabled:writeEnabled&&b.writeAllowed};
  },signal);
  const apply=(input,{signal}={})=>bounded(async ctx=>{

@@ -37,6 +37,14 @@ test('cross plans, human confirmation, exact ownership, durable steps and start 
  const make=()=>createAutobidCrossExclusionStore({enabled:true,pool:runtime,trustedAdminActorId:admin,readGroup:(...args)=>provider.readGroup(...args),resolveCohort:async q=>cohortValid?{ok:true,shoppingProductId:splitCohorts&&q.groups[0].groupId==='grp-two'?'99999999999':'91403238429',verifiedUntilMs:nowMs+300000,ads:q.groups.map(g=>({...g,shoppingProductId:splitCohorts&&g.groupId==='grp-two'?'99999999999':'91403238429'}))}:{ok:false},now:()=>nowMs});
  store=make();provider=createNaverCrossExclusionProvider({enabled:true,writeEnabled:true,resolveBinding:(...a)=>store.resolveBinding(...a),resolvePlan:(...a)=>store.resolvePlan(...a),journal:{reserve:(...a)=>store.journal.reserve(...a),consume:(...a)=>store.journal.consume(...a),finishStep:(...a)=>store.journal.finishStep(...a),finish:(...a)=>store.journal.finish(...a)},getOperatorCredentials:async()=>({apiKey:'fixture-key',secretKey:'fixture-secret',principalCustomerId:'999'}),fetcher,now:()=>nowMs});
  const prepare=()=>store.prepare({...scope,operationId:randomUUID(),groups});
+ providerStopped=false;
+ const previewCounts=async()=> (await pool.query('SELECT (SELECT count(*) FROM kitsnode_autobid_admin.cross_exclusion_plans WHERE connection_id=$1)::int plans,(SELECT count(*) FROM kitsnode_autobid_admin.cross_exclusion_ownership WHERE connection_id=$1)::int ownership',[connection])).rows[0];
+ const beforePreview=await previewCounts();
+ const preview=await store.preview({...scope,operationId:randomUUID(),groups,anchorGroupId:'grp-one'});
+ assert.equal(preview.status,'preview',JSON.stringify(preview));assert.equal(preview.groups.length,2);assert.equal(preview.groups[0].groupEnabled,true);assert.equal(preview.groups[0].productId,'nad-one');assert.equal(preview.planId,undefined);assert.equal(writeCount,0);assert.deepEqual(await previewCounts(),beforePreview,'preview creates neither executable plans nor ownership');
+ assert.equal((await prepare()).reason,'group_not_stopped_or_unverified','normal prepare still requires group OFF');
+ providerStopped=true;
+
  const selection=r=>({...scope,planId:r.planId,planVersion:r.planVersion,planHash:r.planHash,operationId:randomUUID()});
  assert.equal((await store.prepare({...scope,operationId:randomUUID(),groups:[groups[0]]})).reason,'cohort_incomplete','unchecked selected same-product peer cannot be omitted');
  splitCohorts=true;const separate=await store.prepare({...scope,operationId:randomUUID(),groups:[groups[0]],anchorGroupId:groups[0].groupId});assert.equal(separate?.status,'review_required',JSON.stringify(separate));assert.equal(separate.groups.length,1,'unrelated products are classified but excluded from automatic changes');splitCohorts=false;

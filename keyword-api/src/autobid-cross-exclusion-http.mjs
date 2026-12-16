@@ -6,7 +6,7 @@ const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).
 export function validCrossExclusionRequest(b){
  if(!uuid(b?.connectionId)||!id(b.campaignId,'cmp'))return false;
  const scope=['action','connectionId','campaignId'];
- if(b.action==='prepare')return exact(b,[...scope,'operationId','groups',...(Object.hasOwn(b,'anchorGroupId')?['anchorGroupId']:[])])&&(!Object.hasOwn(b,'anchorGroupId')||id(b.anchorGroupId,'grp')&&Array.isArray(b.groups)&&b.groups.some(g=>g.groupId===b.anchorGroupId))&&uuid(b.operationId)&&Array.isArray(b.groups)&&b.groups.length>0&&b.groups.length<=70&&b.groups.every(g=>exact(g,['groupId','productId'])&&id(g.groupId,'grp')&&id(g.productId,'nad'))&&new Set(b.groups.map(g=>g.groupId)).size===b.groups.length;
+ if(['prepare','preview','inspect'].includes(b.action))return exact(b,[...scope,'operationId','groups',...(Object.hasOwn(b,'anchorGroupId')?['anchorGroupId']:[])])&&(!Object.hasOwn(b,'anchorGroupId')||id(b.anchorGroupId,'grp')&&Array.isArray(b.groups)&&b.groups.some(g=>g.groupId===b.anchorGroupId))&&uuid(b.operationId)&&Array.isArray(b.groups)&&b.groups.length>0&&b.groups.length<=70&&b.groups.every(g=>exact(g,['groupId','productId'])&&id(g.groupId,'grp')&&id(g.productId,'nad'))&&new Set(b.groups.map(g=>g.groupId)).size===b.groups.length;
  if(b.action==='read')return exact(b,[...scope,'planId'])&&uuid(b.planId);
  return ['confirm','apply'].includes(b.action)&&exact(b,[...scope,'planId','planVersion','planHash','operationId'])&&uuid(b.planId)&&uuid(b.operationId)&&Number.isSafeInteger(b.planVersion)&&b.planVersion>0&&hex(b.planHash);
 }
@@ -41,6 +41,16 @@ export function createAutobidCrossExclusionHttp({enabled=false,origin,verifySess
     if(action==='apply'){
      if(result.status!=='observed_applied'||result.planId!==body.planId||result.planVersion!==body.planVersion||!Number.isSafeInteger(result.writeCount)||result.writeCount<0||result.writeCount>140||!Array.isArray(result.groups)||result.groups.length>70||result.groups.some(g=>!id(g?.groupId,'grp')||!id(g.targetId,'tgt')||!hex(g.fingerprint)))return reply(503,{ok:false});
      return reply(200,{ok:true,status:'observed_applied',planId:result.planId,planVersion:result.planVersion,writeCount:result.writeCount,groups:result.groups.map(g=>({groupId:g.groupId,targetId:g.targetId,fingerprint:g.fingerprint}))});
+    }
+    if(action==='inspect'){
+     if(result.status!=='inspection'||!Number.isSafeInteger(result.observedAtMs)||!Array.isArray(result.groups)||!result.groups.length||result.groups.length>70)return reply(503,{ok:false});
+     const groups=[];for(const g of result.groups){const rows=safeRows(g.rows);if(!id(g.groupId,'grp')||!id(g.productId,'nad')||!uuid(g.profileId)||!Number.isSafeInteger(g.profileRevision)||g.profileRevision<1||!text(g.profileName,80)||!text(g.representativeKeyword)||!rows)return reply(503,{ok:false});groups.push({groupId:g.groupId,productId:g.productId,profileId:g.profileId,profileRevision:g.profileRevision,profileName:g.profileName,representativeKeyword:g.representativeKeyword,rows});}
+     return reply(200,{ok:true,status:'inspection',observedAtMs:result.observedAtMs,groups});
+    }
+    if(action==='preview'){
+     if(result.status!=='preview'||!Number.isSafeInteger(result.expiresAtMs)||result.expiresAtMs<=now()||!Array.isArray(result.groups)||!result.groups.length||result.groups.length>70)return reply(503,{ok:false});
+     const groups=[];for(const g of result.groups){const add=safeRows(g.add),remove=safeRows(g.remove),preserve=safeRows(g.preserve);if(!id(g.groupId,'grp')||!id(g.productId,'nad')||!uuid(g.profileId)||!Number.isSafeInteger(g.profileRevision)||g.profileRevision<1||!text(g.profileName,80)||!text(g.representativeKeyword)||typeof g.groupEnabled!=='boolean'||!add||!remove||!preserve)return reply(503,{ok:false});groups.push({groupId:g.groupId,productId:g.productId,profileId:g.profileId,profileRevision:g.profileRevision,profileName:g.profileName,representativeKeyword:g.representativeKeyword,groupEnabled:g.groupEnabled,add,remove,preserve});}
+     return reply(200,{ok:true,status:'preview',expiresAtMs:result.expiresAtMs,groups});
     }
     const review=safeReview(result);return review?reply(200,review):reply(503,{ok:false});
    }

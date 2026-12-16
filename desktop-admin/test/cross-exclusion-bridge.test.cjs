@@ -12,3 +12,17 @@ test('cross bridge deadline preserves uncertain-write outcome and consumes apply
  let stall=false;const f=fixture(async(_url,init)=>{const request=JSON.parse(init.body);if(stall)return new Promise(()=>{});return reply(request.action==='confirm'?'confirmed':'review_required');});
  const mutation={...scope,planId,planVersion:1,operationId};await f.call({action:'read',...scope,planId});await f.call({action:'confirm',...mutation});stall=true;assert.equal((await f.call({action:'apply',...mutation})).reason,'write_result_unknown');assert.equal((await f.call({action:'apply',...mutation})).reason,'review_required');assert.equal((await f.call({action:'read',...scope,planId})).reason,'timeout');f.dispose();
 });
+
+test('preview exposes exact pause scopes without granting confirm or apply proof',async()=>{
+ const f=fixture(async()=>Response.json({ok:true,status:'preview',expiresAtMs:now+60000,groups:[{...group,productId:'nad-one',groupEnabled:true}]}));
+ const preview=await f.call({action:'preview',...scope,operationId,anchorGroupId:'grp-one',groups:[{groupId:'grp-one',productId:'nad-one'}]});assert.equal(preview.status,'ready');assert.equal(preview.preview.groups[0].groupEnabled,true);
+ assert.equal((await f.call({action:'confirm',...scope,planId,planVersion:1,operationId})).reason,'review_required');f.dispose();
+});
+
+test('current keyword inspection is scoped, freshness checked, and grants no mutation proof',async()=>{
+ const data={ok:true,status:'inspection',observedAtMs:now,groups:[{groupId:'grp-one',productId:'nad-one',profileId:planId,profileRevision:1,profileName:'기본',representativeKeyword:'메인',rows:[{keyword:'제외',matchType:'EXACT'}]}]};
+ const f=fixture(async()=>Response.json(data)),input={action:'inspect',...scope,operationId,groups:[{groupId:'grp-one',productId:'nad-one'}]};
+ assert.equal((await f.call(input)).inspection.groups[0].rows[0].keyword,'제외');
+ assert.equal((await f.call({action:'apply',...scope,planId,planVersion:1,operationId})).reason,'review_required');
+ data.groups[0].groupId='grp-foreign';assert.equal((await f.call(input)).status,'unavailable');data.groups[0].groupId='grp-one';data.observedAtMs=now-181000;assert.equal((await f.call(input)).status,'unavailable');f.dispose();
+});

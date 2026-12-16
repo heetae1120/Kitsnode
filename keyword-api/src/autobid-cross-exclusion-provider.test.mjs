@@ -43,6 +43,10 @@ function fixture(options={}){
   return {request:{...input,operationId:ids.operation,planId:ids.plan,planVersion:1,planHash:crossExclusionPlanHash(plan)},plan};
  }};
 }
+
+test('read-only keyword inspection while automation runs performs GETs and cannot authorize applying',async()=>{
+ const f=fixture();f.setRunning(true);f.setStopped(false);const result=await f.provider.readGroup({...input,groupId:'grp-a',readOnlySnapshot:true});assert.equal(result.ok,true);assert.equal(result.automationRunning,true);assert.ok(result.rows.some(r=>r.keyword==='수동제외'));assert.ok(f.calls.every(c=>c.method==='GET'));assert.equal(f.events.some(e=>e.event==='PUT'),false);
+});
 test('cross-exclusion transport and mutation require explicit enablement',async()=>{
  assert.equal((await createNaverCrossExclusionProvider().apply()).reason,'disabled');
  const f=fixture({writeEnabled:false}),{request}=await f.prepare();assert.equal((await f.provider.apply(request)).reason,'writes_disabled');assert.equal(f.calls.filter(c=>c.method==='PUT').length,0);
