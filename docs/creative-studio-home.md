@@ -1,17 +1,21 @@
 # 키츠노드 홈페이지
 
-홈 경로 `/`는 `src/app/page.tsx`에서 `AgencyHome`을 렌더링한다. 화면은 첫 문구와 성장 기록, 업무 소개, 진단 선택 순서로 이어진다. `/tools/`와 `/tools/start/`의 기존 진입점은 별도로 유지한다.
+홈 경로 `/`는 `src/app/page.tsx`에서 `AgencyHome`을 렌더링한다. 상단의 상품 진단은 마지막 장면인 `#diagnosis`로, 소개는 `#what-we-do`로 이동한다. 로그인과 회원 메뉴는 기존 `MemberMenu`를 사용한다.
 
-## 구성
+## 다섯 장면
 
-- `src/components/agency/agency-home.tsx`에서 문구, 성장 수치, 스타터와 플레이어의 진단 링크를 관리한다. 기존 제품 도면과 회원 메뉴를 재사용하며, 서비스와 정책 링크는 루트 레이아웃의 공통 하단에 있다.
-- `src/components/agency/agency.css`의 `--period`가 배경 한 주기를 정한다. 저녁에서 새벽, 아침을 거쳐 30초에 걸쳐 저녁으로 돌아온다. 글자색은 고정하고 새벽 배경에만 반투명한 빛을 더한다. 움직임 줄이기가 켜져 있으면 저녁 배경을 유지한다.
-- `src/components/agency/service-gallery.tsx`는 업무 선택과 사진, 설명을 같은 상태로 관리한다. 이전·다음 버튼과 좌우 스와이프를 지원한다. 사진 경로는 `NEXT_PUBLIC_BASE_PATH`를 반영한다.
-- `src/components/public-categories.tsx`의 홈 메뉴는 같은 문서의 `#diagnosis`와 `#what-we-do`로 이동한다. 다른 페이지의 상단 메뉴는 기존 경로를 사용한다.
+1. 첫 질문과 유리 물음표. 제목 색은 고정하고 배경은 저녁에서 새벽, 아침을 거쳐 30초에 걸쳐 저녁으로 돌아온다. `agency.css`의 `--period`가 주기를 정한다.
+2. 성장 기록. 제품 도면이 그려지고 매출, 누적 판매량, 네이버 리뷰 수치가 표시된다.
+3. 업무 소개. `service-gallery.tsx`에서 프로덕트, 팝업, 브랜딩 사진과 설명을 함께 보여준다.
+4. 광고 운영. 궤도 그래픽과 함께 광고 수익률 확인, 클릭 비용 분석, 자동 입찰을 소개한다.
+5. 진단 안내. 하단의 진단하러 가기 버튼을 누르면 `/tools/`에서 스타터, 플레이어 또는 사업 스타일 찾기를 고를 수 있다.
+
+## 모션과 접근성
+
+`motion-layer.tsx`에서 `home-motion.ts`를 연결한다. `public/kn-motion/`에는 정지 이미지와 16프레임씩 담은 WebP 5장이 있다. 이미지 경로에 `NEXT_PUBLIC_BASE_PATH`를 적용한다. 사용자가 움직임 줄이기를 켜면 저녁 배경, 정적 이미지와 최종 수치를 표시한다.
 
 ## 배포 전 확인
 
-1. `npm test`, `PAGES_BASE_PATH=/Kitsnode npm run build`, `npm run typecheck`를 실행한다.
-2. 상단 상품 진단과 진단하러 가기가 같은 선택 영역으로 이동하는지 확인한다. 선택지는 `/tools/starter/`, `/tools/player/`, `/tools/style/`로 바로 연결된다.
-3. 소개의 각 항목과 이전·다음 버튼을 눌러 사진과 설명이 함께 바뀌는지 확인한다. 광고 운영에서 `/tools/?view=ad-check`로 갈 수 있어야 한다.
-4. 데스크톱과 모바일에서 헤더와 본문의 대비, 배경 순환, 첫 화면과 하단 간 이동을 확인한다.
+- `npm test`, `PAGES_BASE_PATH=/Kitsnode npm run build`, `npm run typecheck`를 실행한다.
+- 모바일과 데스크톱에서 헤더와 본문의 대비, 배경 순환, 이미지 로딩, 키보드 이동을 확인한다.
+- 상단 상품 진단을 누르고 마지막 장면의 진단하러 가기를 누르면 `/Kitsnode/tools/` 선택 화면이 열려야 한다.

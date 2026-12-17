@@ -12,8 +12,8 @@
 
 | 경로 | 내용 | 주요 파일 |
 |---|---|---|
-| `/` | 크리에이티브 스튜디오 홈 (배경 순환, 성장 기록, 업무 소개, 진단 선택) | `src/components/agency/agency-home.tsx`, `service-gallery.tsx`, `agency.css` |
-| `/tools/` | 상품 진단 (`?view=ad-check`로 광고 점검 화면) | `src/components/marketing-planner.tsx` |
+| `/` | 크리에이티브 스튜디오 홈 (첫 질문 → 성장 기록 → 업무 소개 → 광고 운영 → 하단 진단 버튼) | `src/components/agency/agency-home.tsx`, `service-gallery.tsx`, `agency.css` |
+| `/tools/` | 스타터·플레이어 선택 및 사업 스타일 찾기 (`?view=ad-check`로 광고 점검 화면) | `src/components/marketing-planner.tsx` |
 | `/tools/start/` | 첫 판매 진단 소개 → `/tools/starter/`로 이동 | `src/app/tools/start/page.tsx` |
 | `/tools/starter/` | STARTER 수익 구조 진단 | `marketing-planner.tsx` (`mode="starter"`) |
 | `/tools/player/` | PLAYER 사업 성장 진단 (사업 이해 25문항 → 성장 목표·매출 단계 → 사업 현황 → 수익성·성장 격차·검색 수요·광고 효율 → 90일 실행 계획 → 종합 진단서) | `src/components/player/`, 계산은 `src/lib/player/` |

@@ -1,9 +1,11 @@
-import type {Metadata} from 'next';
-import {AgencyHome} from '@/components/agency/agency-home';
+import type { Metadata } from 'next';
+import { AgencyHome } from '@/components/agency/agency-home';
 
-export const metadata:Metadata={title:'키츠노드 — 브랜드의 다음을 함께',description:'브랜드의 다음을 만드는 독립 크리에이티브 스튜디오. 브랜드 전략, 광고·퍼포먼스 마케팅, 크리에이티브와 디지털 경험을 연결합니다.',openGraph:{title:'키츠노드 — 브랜드의 다음을 함께',description:'브랜드 전략부터 광고와 디자인까지, 성장을 위한 다음 방향을 함께 찾습니다.'}};
+const title = '키츠노드 — 제품 기획부터 광고 운영까지';
+const description = '소형 전자제품 브랜드를 직접 키운 키츠노드의 제품 기획, 팝업, 브랜딩과 광고 운영을 소개합니다. 내 상품의 예상 이익과 사업의 수익성을 진단해 보세요.';
 
-// Preserve the original entry URL and campaign attribution; no redirect.
+export const metadata: Metadata = { title, description, openGraph: { title, description } };
+
 export default function Page() {
   return <AgencyHome />;
 }

@@ -1,71 +1,102 @@
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
 import { BrandWordmark } from '../brand-wordmark';
 import { PublicCategories } from '../public-categories';
 import { CaseStudyDrawing } from './case-study-drawing';
 import { MemberMenu } from './member-menu';
 import { ServiceGallery } from './service-gallery';
+import { MotionLayer } from './motion-layer';
 import './agency.css';
 
-function BrandRecord() {
-  return (
-    <div className="kn-day-base" id="growth">
-      <a href="#what-we-do" className="kn-day-record" id="proof">
-        <div className="kn-day-record-lead">
-          <CaseStudyDrawing />
-          <div><span>직접 키운 전자제품 브랜드</span><strong>4년간의 성장 기록</strong></div>
-        </div>
-        <div className="kn-day-metric"><span>최고 연 매출</span><strong>130<small>억 원</small></strong></div>
-        <div className="kn-day-metric"><span>누적 판매량</span><strong>130<small>만 개</small><sup>+</sup></strong></div>
-        <div className="kn-day-metric"><span>네이버 누적 리뷰</span><strong>20<small>만 건</small><sup>+</sup></strong></div>
-        <span className="kn-day-down"><ArrowRight className="kn-day-icon" aria-hidden="true" /></span>
-      </a>
-    </div>
-  );
-}
+const media = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/kn-motion/';
 
-function BrandHero() {
+function Opening() {
   return (
-    <section className="kn-day-hero" id="home" aria-labelledby="hero-title">
+    <section id="home" className="kn-scene kn-day-hero" aria-labelledby="hero-title">
       <div className="kn-day-skies" aria-hidden="true">
         <div className="kn-day-sky kn-day-evening" />
         <div className="kn-day-sky kn-day-dawn" />
         <div className="kn-day-sky kn-day-midnight" />
       </div>
-      <div className="kn-day-opening">
-        <div className="kn-day-message">
-          <h1 id="hero-title">하루의 모든 순간,<br />브랜드는 고객을 만납니다.</h1>
-          <p>첫 판매부터 다음 성장까지, <span>내 브랜드에 필요한 전략을 찾아보세요.</span></p>
-          <a className="kn-day-cta" href="#diagnosis">진단하러 가기<ArrowRight className="kn-day-icon" aria-hidden="true" /></a>
+      <div className="kn-frame kn-opening">
+        <div className="kn-question-text">
+          <h1 id="hero-title">고객은 왜 이 상품을 살까요?<br />하나 팔면 얼마가 남을까요?</h1>
+          <p>키츠노드는 제품을 기획할 때부터<br />광고비를 쓰고도 이익이 남는지 따집니다.</p>
+        </div>
+        <div className="kn-glass-sign" aria-hidden="true">
+          <img src={media + 'sign.webp'} alt="" fetchPriority="high" width={960} height={1200} />
+          <canvas width={688} height={860} />
         </div>
       </div>
-      <BrandRecord />
+      <a href="#growth" className="kn-scroll" aria-label="브랜드 성장 기록으로 내려가기">
+        <ArrowDown size={21} strokeWidth={1.65} aria-hidden="true" /><span lang="en">Scroll</span>
+      </a>
     </section>
   );
 }
 
-function DiagnosisPicker() {
+function Growth() {
   return (
-    <section id="diagnosis" className="kn-day-diagnosis" aria-labelledby="pick-title">
-      <div className="kn-day-wrap">
-        <p className="kn-day-kicker">Brand diagnosis</p>
-        <h2 id="pick-title">지금, 어떤 단계에 계신가요?</h2>
-        <div className="kn-day-paths">
-          <Link className="kn-day-path kn-day-starter" href="/tools/starter/">
-            <div className="kn-day-route-name">STARTER <ArrowUpRight className="kn-day-icon" aria-hidden="true" /></div>
-            <h3>첫 판매를 준비하고 있어요.</h3>
-            <p>시작에 필요한 비용과 한 개를 팔 때 남는 이익,<br className="kn-day-wide" /> 손익분기점까지 계산해 보세요.</p>
-            <div className="kn-day-route-action">내 상품 진단하기 <ArrowRight className="kn-day-icon" aria-hidden="true" /></div>
-          </Link>
-          <Link className="kn-day-path kn-day-player" href="/tools/player/">
-            <div className="kn-day-route-name">PLAYER <ArrowUpRight className="kn-day-icon" aria-hidden="true" /></div>
-            <h3>이미 사업을 운영하고 있어요.</h3>
-            <p>매출과 비용, 광고 성과를 살펴보고<br className="kn-day-wide" /> 다음 90일에 집중할 일을 정해 보세요.</p>
-            <div className="kn-day-route-action">내 사업 진단하기 <ArrowRight className="kn-day-icon" aria-hidden="true" /></div>
-          </Link>
+    <section id="growth" className="kn-scene kn-growth" aria-labelledby="growth-title">
+      <div id="proof" className="kn-frame kn-growth-grid">
+        <div className="kn-revenue">
+          <p className="kn-overline" lang="en">Brand Growth</p>
+          <h2 id="growth-title">첫 판매 후 4년 만에<br />최고 연 매출 <span className="kn-revenue-total"><b data-count="130">130</b>억 원</span></h2>
+          <p className="kn-body">키츠노드가 직접 기획하고 판매한<br />소형 전자제품 브랜드의 성장 기록입니다.</p>
         </div>
-        <a href="#top" className="kn-day-top" aria-label="맨 위로"><ArrowRight className="kn-day-icon" aria-hidden="true" /></a>
-        <Link className="kn-day-style-link" href="/tools/style/">나의 사업 스타일 찾기 <ArrowUpRight className="kn-day-icon" aria-hidden="true" /></Link>
+        <figure className="kn-draft">
+          <div className="kn-drawing"><CaseStudyDrawing /></div>
+          <figcaption>보조배터리 · 무선 충전기</figcaption>
+        </figure>
+        <dl className="kn-totals">
+          <div><dt>브랜드 누적 판매량</dt><dd><b data-count="130">130</b>만 개<sup>+</sup></dd></div>
+          <div><dt>네이버 누적 리뷰</dt><dd><b data-count="20">20</b>만 건<sup>+</sup></dd></div>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function Performance() {
+  return (
+    <section className="kn-scene kn-performance" id="technology" aria-labelledby="ad-title">
+      <div className="kn-frame kn-ad-grid">
+        <div className="kn-ad-title">
+          <p className="kn-overline" lang="en">Performance Marketing</p>
+          <h2 id="ad-title">한 건을 팔기 위해<br />얼마까지 쓸 수 있을까요?</h2>
+          <p className="kn-body">판매가에서 원가와 수수료, 목표 이익을 빼면<br className="kn-break" /> 주문 한 건에 쓸 수 있는 광고비가 보입니다.</p>
+        </div>
+        <div className="kn-orbit" aria-hidden="true">
+          <svg viewBox="0 0 600 600" fill="none">
+            {Array.from({ length: 42 }, (_, i) => (
+              <ellipse key={i} cx="300" cy="300" rx="261" ry="114" transform={`rotate(${i * 4.28} 300 300)`} />
+            ))}
+          </svg>
+          <canvas width={980} height={980} />
+          <img src={media + 'pearl.webp'} width={272} height={272} loading="lazy" alt="" />
+        </div>
+        <ul className="kn-ad-steps">
+          <li>24시간 광고 수익률 확인</li>
+          <li>네이버 검색어별 클릭 비용 분석</li>
+          <li>목표 이익에 맞춘 자동 입찰</li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function DiagnosisInvitation() {
+  return (
+    <section id="diagnosis" className="kn-scene kn-invitation" aria-labelledby="diagnosis-title">
+      <div className="kn-ripple" aria-hidden="true">
+        {Array.from({length: 8}, (_, i) => <i key={i} />)}
+      </div>
+      <div className="kn-frame kn-invitation-copy">
+        <h2 id="diagnosis-title">내 상품, <span>어디부터 살펴볼까요?</span></h2>
+        <p className="kn-body">첫 판매 전에는 필요한 예산과 손익분기점을,<br />판매 중이라면 수익과 광고 효율을 확인하세요.</p>
+        <Link className="kn-diagnose" href="/tools/">
+          진단하러 가기 <ArrowRight size={23} strokeWidth={1.7} aria-hidden="true" />
+        </Link>
       </div>
     </section>
   );
@@ -79,23 +110,16 @@ export function AgencyHome() {
         <a href="#top" className="kn-masthead-mark" aria-label="키츠노드 홈"><BrandWordmark /></a>
         <PublicCategories home />
         <div className="kn-masthead-member"><MemberMenu /></div>
+        <span className="kn-read-progress" aria-hidden="true" />
       </header>
       <main className="kn-home-main" id="main-content" tabIndex={-1}>
-        <BrandHero />
-        <section id="what-we-do" className="kn-day-about" aria-labelledby="about-title">
-          <div className="kn-day-wrap" id="about">
-            <div className="kn-day-intro">
-              <div>
-                <p className="kn-day-kicker">About kitsnode</p>
-                <h2 id="about-title">제품을 기획할 때부터<br />팔고 남는 이익까지 봅니다.</h2>
-              </div>
-              <p className="kn-day-detail">키츠노드가 직접 운영한 소형 전자제품 브랜드는 첫 판매 후 4년 만에 연 매출 130억 원을 기록했습니다. 그 과정에서 쌓은 경험으로 제품의 판매가와 원가, 고객을 만나는 채널별 수익을 함께 점검합니다.</p>
-            </div>
-            <ServiceGallery />
-          </div>
-        </section>
-        <DiagnosisPicker />
+        <Opening />
+        <Growth />
+        <ServiceGallery />
+        <Performance />
+        <DiagnosisInvitation />
       </main>
+      <MotionLayer />
     </div>
   );
 }
