@@ -2,7 +2,7 @@ name: Validate application
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'fix/**']
   pull_request:
 
 permissions:
@@ -22,3 +22,11 @@ jobs:
       - run: node --import tsx --test tests/member-naver-intent.test.mjs tests/member-self-withdraw*.test.mjs tests/member-self-withdraw-ui.test.tsx
       - run: npm run build
       - run: npm run typecheck
+      - name: Save review-only website build
+        if: startsWith(github.ref, 'refs/heads/fix/') || (github.event_name == 'pull_request' && startsWith(github.head_ref, 'fix/'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-site
+          path: out
+          if-no-files-found: error
+          retention-days: 3
