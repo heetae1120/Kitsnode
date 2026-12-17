@@ -48,6 +48,6 @@ export function SimpleAutobidSettings({connectionId,productId,productName,initia
  {!nextDay&&start>=end&&<p role="alert">종료 시간을 시작 시간보다 뒤로 선택하거나 ‘다음 날 종료’를 선택해 주세요.</p>}
  {nextDay&&end>start&&<p role="alert">다음 날 종료 시간은 시작 시각과 같거나 이전 시각으로 선택해 주세요. 한 일정은 최대 24시간입니다.</p>}
  </>}
- <details open={!stage}><summary>시간대별로 다르게 설정</summary><ScheduleWeekEditor onPendingChange={setSchedulePending} windows={windows} minBid={number(min)} maxBid={number(max)} disabled={busy||disabled} onChange={next=>edit(()=>{setCustomWindows(next);setReplaceSchedule(false);})}/></details>
+ <details><summary>시간대별로 다르게 설정</summary><ScheduleWeekEditor onPendingChange={setSchedulePending} windows={windows} minBid={number(min)} maxBid={number(max)} disabled={busy||disabled} onChange={next=>edit(()=>{setCustomWindows(next);setReplaceSchedule(false);})}/></details>
  </fieldset>{schedulePending&&<p role="status">{stage===2?'미완료 시간표 편집이 있습니다. 다음 기간·시간표 단계에서 적용하거나 닫은 뒤 저장해 주세요.':'시간표 편집을 마친 뒤 ‘시간표에 적용’을 눌러 주세요. 적용 전에는 저장하거나 운영을 켤 수 없습니다.'}</p>}{!hideSave&&<button type="submit" disabled={busy||disabled||schedulePending}>{busy?'저장 중…':'설정 저장'}</button>}<p role="status">{message}</p></form></section>;
 }

@@ -15,29 +15,35 @@ function snapshotOf(value:unknown,identity:Identity,scope:Scope,context:string):
  * automated bidding switch. It never activates a parent campaign or an ad. */
 export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,groupId,productId,groupName,allowControl=true,compact=false,onReady,onChanged}:{allowControl?:boolean;compact?:boolean;onReady?:(ready:boolean)=>void;onChanged?:()=>void;api?:GroupAdvertisingApi;identity:Identity;groupName?:string}&Scope){
  const context=[identity.actorId,identity.sessionId,connectionId,campaignId,groupId,productId].join(':'),scope={connectionId,campaignId,groupId,productId};
- const [stored,setStored]=useState<Snapshot|null>(null),[review,setReview]=useState<{target:'group'|'ad';enabled:boolean}|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [stored,setStored]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const proofAvailable=useRef(false);
  const version=useRef(0),pending=useRef<number|null>(null),live=useRef(true),currentContext=useRef(context);currentContext.current=context;
  const snapshot=stored?.context===context?stored:null;
- useEffect(()=>{onReady?.(!!snapshot&&snapshot.adEnabled&&!snapshot.automationRunning&&!snapshot.inFlight&&snapshot.writeEnabled);},[snapshot?.adEnabled,snapshot?.automationRunning,snapshot?.inFlight,snapshot?.writeEnabled,snapshot?.context,onReady]);
+ useEffect(()=>{onReady?.(!busy&&!!snapshot&&snapshot.adEnabled&&!snapshot.automationRunning&&!snapshot.inFlight&&snapshot.writeEnabled);},[busy,snapshot?.adEnabled,snapshot?.automationRunning,snapshot?.inFlight,snapshot?.writeEnabled,snapshot?.context,onReady]);
  const current=(ticket:number)=>live.current&&version.current===ticket&&currentContext.current===context;
- async function read(reviewTarget:{target:'group'|'ad';enabled:boolean}|null=null){
-  if(!api||pending.current!==null)return;const ticket=++version.current;pending.current=ticket;setBusy(true);setReview(null);setMessage('');
+ async function read(){
+  if(!api||pending.current!==null)return;const ticket=++version.current;pending.current=ticket;proofAvailable.current=false;setBusy(true);setMessage('');
   try{
-   const value=await api.request({action:'read',...scope});if(!current(ticket))return;const next=snapshotOf(value,identity,scope,context);if(!next)throw Error('unavailable');setStored(next);
-   if(reviewTarget!==null){if(!next.writeEnabled)setMessage('광고 상태 조회 모드입니다.');else if(next.automationRunning||next.inFlight)setMessage('자동입찰을 중지하고 진행 중인 변경이 끝난 뒤 광고 상태를 바꿔 주세요.');else if(next[reviewTarget.target==='ad'?'adEnabled':'groupEnabled']===reviewTarget.enabled)setMessage(`이미 ${reviewTarget.target==='ad'?'상품 소재':'그룹 광고'}가 ${reviewTarget.enabled?'ON':'OFF'} 상태입니다.`);else setReview(reviewTarget);}
+   const value=await api.request({action:'read',...scope});if(!current(ticket))return;const next=snapshotOf(value,identity,scope,context);if(!next)throw Error('unavailable');proofAvailable.current=true;setStored(next);
   }catch{if(current(ticket)){setStored(null);setMessage('그룹 광고 상태를 확인하지 못했습니다. 다시 확인해 주세요.');}}
   finally{if(pending.current===ticket)pending.current=null;if(current(ticket))setBusy(false);}
  }
- useEffect(()=>{live.current=true;version.current++;pending.current=null;setStored(null);setReview(null);setBusy(false);setMessage('');void read();return()=>{live.current=false;version.current++;pending.current=null;};},[api,identity.actorId,identity.sessionId,connectionId,campaignId,groupId,productId]);
- async function apply(){
-  if(!api||review===null||!snapshot?.writeEnabled||snapshot.automationRunning||snapshot.inFlight||pending.current!==null)return;
-  const desired=review.enabled,target=review.target,label=target==='ad'?'상품 소재':'그룹 광고',ticket=++version.current;pending.current=ticket;setBusy(true);setMessage('');
+ useEffect(()=>{live.current=true;version.current++;pending.current=null;proofAvailable.current=false;setStored(null);setBusy(false);setMessage('');void read();return()=>{live.current=false;version.current++;pending.current=null;proofAvailable.current=false;};},[api,identity.actorId,identity.sessionId,connectionId,campaignId,groupId,productId]);
+ async function apply(target:'group'|'ad',desired:boolean){
+  if(!api||!snapshot?.writeEnabled||snapshot.automationRunning||snapshot.inFlight||pending.current!==null)return;
+  const label=target==='ad'?'상품 소재':'그룹 광고',field=target==='ad'?'adEnabled':'groupEnabled',ticket=++version.current;pending.current=ticket;setBusy(true);setMessage(`${label} ${desired?'ON':'OFF'} 처리 중…`);
   try{
+   let before=snapshot;const age=Date.now()-before.fetchedAtMs;
+   if(!proofAvailable.current||age<0||age>30000){proofAvailable.current=false;const value=await api.request({action:'read',...scope});if(!current(ticket))return;const next=snapshotOf(value,identity,scope,context);if(!next)throw Error('unavailable');before=next;setStored(next);proofAvailable.current=true;}
+   if(!before.writeEnabled||before.automationRunning||before.inFlight){setMessage('자동입찰 실행 상태 또는 광고 변경 권한이 바뀌었습니다. 상태를 다시 확인해 주세요.');return;}
+   if(before[field]===desired){setMessage(`이미 ${label}가 ${desired?'ON':'OFF'} 상태입니다.`);return;}
+   // Consume the existing main-process proof once; a second click refreshes it.
+   proofAvailable.current=false;
    const result=await api.request({action:'update',...scope,operationId:crypto.randomUUID(),enabled:desired,...(target==='ad'?{target:'ad'}:{})});if(!current(ticket))return;
-   const next=snapshotOf(result,identity,scope,context);setReview(null);setStored(null);
+   const next=snapshotOf(result,identity,scope,context);setStored(null);
    if(next&&object(result)&&result.applied===true&&next[target==='ad'?'adEnabled':'groupEnabled']===desired){setStored(next);setMessage(`${label} ${desired?'ON':'OFF'} 반영을 확인했습니다.`);onChanged?.();}
    else setMessage(object(result)&&result.reason==='automation_stop_required'?'자동입찰을 먼저 중지하고 진행 중인 변경이 끝난 뒤 다시 확인해 주세요.':'광고 변경 결과를 확인하지 못했습니다. 자동 재전송하지 않습니다. 상태를 새로고침해 주세요.');
-  }catch{if(current(ticket)){setStored(null);setReview(null);setMessage('광고 변경 결과가 불확실합니다. 자동 재전송하지 않습니다. 상태를 새로고침해 주세요.');}}
+  }catch{if(current(ticket)){proofAvailable.current=false;setStored(null);setMessage('광고 변경 결과를 확인하지 못했습니다. 자동 재전송하지 않습니다. 상태를 새로고침해 주세요.');}}
   finally{if(pending.current===ticket)pending.current=null;if(current(ticket))setBusy(false);}
  }
  if(!api)return null;
@@ -51,16 +57,10 @@ export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,grou
    {!compact&&<p className="scope-note">마지막 확인 {new Date(snapshot.fetchedAtMs).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</p>}
    {allowControl&&blocked&&<p>자동입찰 {snapshot.automationRunning?'실행 중':'중지'}{snapshot.inFlight?' · 변경 처리 중':''}입니다. 광고 상태를 바꾸려면 자동입찰 중지 후 처리가 끝날 때까지 기다려 주세요.</p>}
    {allowControl&&!snapshot.writeEnabled&&<p>광고 상태 조회 모드입니다.</p>}
-   {allowControl&&<div className="advertising-switch-actions" role="group" aria-label="그룹·상품 소재 개별 스위치">{!compact&&<p className="scope-note">각 스위치를 독립적으로 변경합니다. 캠페인·그룹·소재가 모두 ON이어야 광고 집행이 가능합니다.</p>}<button type="button" disabled={busy||!snapshot.writeEnabled||!!blocked} onClick={()=>void read({target:'group',enabled:!snapshot.groupEnabled})}>{snapshot.groupEnabled?'그룹 광고 OFF로 변경':'그룹 광고 ON으로 변경'}</button><button type="button" disabled={busy||!snapshot.writeEnabled||!!blocked} onClick={()=>void read({target:'ad',enabled:!snapshot.adEnabled})}>{snapshot.adEnabled?'상품 소재 OFF로 변경':'상품 소재 ON으로 변경'}</button></div>}
+   {allowControl&&<div className="advertising-switch-actions" role="group" aria-label="그룹·상품 소재 개별 스위치">{!compact&&<p className="scope-note">한 번 누르면 바로 전환합니다. 캠페인·그룹·소재가 모두 ON이면 광고비가 발생할 수 있습니다.</p>}<button type="button" aria-pressed={snapshot.groupEnabled} aria-label={snapshot.groupEnabled?'그룹 광고 OFF로 변경':'그룹 광고 ON으로 변경'} disabled={busy||!snapshot.writeEnabled||!!blocked} onClick={()=>void apply('group',!snapshot.groupEnabled)}>그룹 {snapshot.groupEnabled?'ON':'OFF'}</button><button type="button" aria-pressed={snapshot.adEnabled} aria-label={snapshot.adEnabled?'상품 소재 OFF로 변경':'상품 소재 ON으로 변경'} disabled={busy||!snapshot.writeEnabled||!!blocked} onClick={()=>void apply('ad',!snapshot.adEnabled)}>소재 {snapshot.adEnabled?'ON':'OFF'}</button></div>}
    {!snapshot.adEnabled&&<p role="status">상품 소재가 OFF입니다. 소재를 ON으로 변경한 뒤 자동입찰 시작·예약을 등록해 주세요.</p>}
    {!compact&&snapshot.groupEnabled&&snapshot.servingEligible!==true&&<p>그룹 스위치가 켜져 있어도 캠페인·소재·예산 등의 조건으로 광고가 노출되지 않을 수 있습니다.</p>}
   </>}
-  {allowControl&&review!==null&&snapshot&&<div role="group" aria-label={review.target==='ad'?'상품 소재 변경 확인':'그룹 광고 변경 확인'}>
-   <p>{review.target==='ad'?'선택한 상품 소재':groupName??'선택한 그룹'}의 실제 네이버 광고 스위치를 <strong>{review.enabled?'ON':'OFF'}</strong>으로 변경합니다.</p>
-   <p>{review.enabled?'광고비가 발생할 수 있습니다. 캠페인 기간·예산과 소재 상태가 허용해야 노출됩니다.':'이 그룹의 광고 노출을 중지합니다. 반영에는 시간이 걸릴 수 있습니다.'}</p>
-   <p>자동입찰·예약은 등록하지 않습니다. {review.target==='ad'?'이 상품 소재만 변경하며 캠페인·그룹 스위치와 입찰가는 유지합니다.':'이 그룹만 변경하며 캠페인·소재 스위치는 유지합니다.'}</p>
-   <button type="button" disabled={busy} onClick={()=>void apply()}>{review.target==='ad'?(review.enabled?'상품 소재 ON 적용':'상품 소재 OFF 적용'):(review.enabled?'그룹 광고 ON 적용':'그룹 광고 OFF 적용')}</button><button type="button" disabled={busy} onClick={()=>setReview(null)}>취소</button>
-  </div>}
   <p role="status" aria-live="polite">{busy?'광고 상태 확인·처리 중…':message}</p>
  </section>;
 }

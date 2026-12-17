@@ -13,7 +13,7 @@ function describeControlRequest({action,target,profile}){
  const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
  const period=profile.schedule?.mode==='dated'?profile.schedule.startDate+' ~ '+profile.schedule.endDate:'매주 반복';
  const windows=(profile.settings?.windows??[]).map(w=>'월화수목금토일'[w.day]+' '+clock(w.startMinute)+'~'+clock(w.endMinute)).join('\n');
- return [String(profile.productName??target.productId).slice(0,160),'저장 설정: '+String(profile.name??'').slice(0,100)+' · 버전 '+profile.revision,'운영 기간: '+period,windows,action==='start'?'기존 저장 조건으로 운영을 시작합니다. 광고비가 발생할 수 있습니다.':'입찰과 광고를 중지하고 후속 예약을 해제합니다.'].join('\n');
+ return [String(profile.productName??target.productId).slice(0,160),'저장 설정: '+String(profile.name??'').slice(0,100)+' · 버전 '+profile.revision,'운영 기간: '+period,windows,action==='start'?'기존 저장 조건으로 운영을 시작합니다. 광고비가 발생할 수 있습니다.':'이 상품이 속한 캠페인 전체의 광고·자동입찰·예약을 종료합니다. 그룹·소재 스위치는 유지합니다.'].join('\n');
 }
 async function safeDirectory(root){
  if(typeof root!=='string'||!path.isAbsolute(root)||path.resolve(root)===path.parse(path.resolve(root)).root)throw Error('invalid_directory');
@@ -58,7 +58,7 @@ function createRuiControlHost({configPath,getSession,readTarget,readState,execut
       if(await confirm({action:q.action,target:q.target,profile:structuredClone(before),expiresAtMs:q.expiresAtMs})!==true)throw Error('operator_declined');
       await current();const after=await readTarget(q.target);await current();if(targetHash(before)!==targetHash(after))throw Error('profile_changed');
       issued=true;const execution=await execute({action:q.action,target:q.target,operationId:id});await current();
-      const confirmed=execution?.status==='ready'&&execution.actorId===owner.actorId&&execution.sessionId===owner.sessionId&&execution.connectionId===q.target.connectionId&&execution.productId===q.target.productId&&execution.profileId===q.target.profileId&&execution.profileRevision===q.target.expectedProfileRevision&&(q.action==='start'?execution.advertisingScheduleArmed===true:execution.groupOffConfirmed===true);
+      const confirmed=execution?.status==='ready'&&execution.actorId===owner.actorId&&execution.sessionId===owner.sessionId&&execution.connectionId===q.target.connectionId&&execution.productId===q.target.productId&&execution.profileId===q.target.profileId&&execution.profileRevision===q.target.expectedProfileRevision&&(q.action==='start'?execution.advertisingScheduleArmed===true:(execution.groupOffConfirmed===true||execution.campaignOffConfirmed===true));
       result={version:1,id,action:q.action,state:confirmed?'confirmed':'uncertain',...(confirmed?{outcome:q.action==='start'?'schedule_armed':'off_confirmed'}:{}),checkedAtMs:now(),target:q.target,...(confirmed?{}:{reason:'execution_unconfirmed'})};
      }
     }catch(error){if(issued)result.state='uncertain';const reasons=['operator_declined','session_or_request_expired','control_disabled','profile_changed'];result.reason=reasons.includes(error?.message)?error.message:'unavailable';}

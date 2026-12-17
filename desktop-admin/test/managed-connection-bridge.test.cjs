@@ -25,6 +25,16 @@ test('session token change during response and unknown response fields are rejec
 test('stalled session and oversized or malformed streams fail within one deadline',async()=>{const f=fixture({getSession:()=>new Promise(()=>{}),timeoutMs:10});assert.deepEqual(await f.invoke({action:'discover'}),{status:'unavailable'});f.dispose();for(const body of ['x'.repeat(65537),'{invalid']){const g=fixture({transport:async()=>new Response(body)});assert.deepEqual(await g.invoke({action:'discover'}),{status:'unavailable'});g.dispose();}});
 
 const writeEvidence={reference:'Synthetic explicit approval',termsVersion:'managed-autobid-v1',scope:'AUTOBID_CONFIGURE_WRITE',expiresAt:new Date(time+3600000).toISOString()};
+
+test('only a confirmed connection wakes advertiser-folder supervision; failed local save does not replay connect',async()=>{
+ let wakes=0;
+ const f=fixture({onConnected:({connectionId:connection})=>{assert.equal(connection,connectionId);wakes++;throw Error('disk unavailable');},transport:async()=>Response.json({ok:true,mode:'connect',connectionId,revision:1})});
+ assert.equal((await f.invoke({action:'apply',operationId:actorId,review:review()})).status,'ready');
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(wakes,1);f.dispose();
+ const denied=fixture({onConnected:()=>wakes++,transport:async()=>Response.json({ok:true,mode:'connect',connectionId:actorId,revision:1})});
+ assert.equal((await denied.invoke({action:'apply',operationId:actorId,review:review()})).status,'unavailable');
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(wakes,1);denied.dispose();
+});
 const authorizationReview=()=>({...review(),mode:'authorize',expectedRevision:2,evidence:{...writeEvidence},configureAllowed:true,writeAllowed:true,connectionGeneration:actorId,delegationGeneration:sessionId});
 const authorizationInput=()=>({action:'review',mode:'authorize',connectionId,customerId:'123',adAccountId:'456',evidence:{...writeEvidence}});
 test('authorize accepts only explicit bounded approval and a versioned all-rights review',()=>{

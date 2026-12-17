@@ -36,7 +36,7 @@ async function boundedJson(response,signal){
  try{for(;;){if(signal.aborted)throw Error('cancelled');const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536)throw Error('unavailable');chunks.push(value);}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));}
  finally{signal.removeEventListener('abort',cancel);cancel();try{reader.releaseLock();}catch{}}
 }
-function installManagedConnectionBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=10000}={}){
+function installManagedConnectionBridge({enabled=false,ipcMain,webContents,getSession,subscribeSession,transport,serverOrigin='https://review.invalid',requestOrigin='https://review.invalid',now=Date.now,timeoutMs=10000,onConnected}={}){
  if(enabled!==true)return()=>{};
  if(typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||![getSession,subscribeSession,transport,now].every(f=>typeof f==='function')||!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>10000)throw Error('invalid_configuration');
  for(const origin of [serverOrigin,requestOrigin]){let u;try{u=new URL(origin);}catch{throw Error('invalid_configuration');}if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw Error('invalid_configuration');}
@@ -61,6 +61,7 @@ function installManagedConnectionBridge({enabled=false,ipcMain,webContents,getSe
    const response=await call(()=>transport(serverOrigin+'/api/admin/connections',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(input),redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal}));
    const value=await call(()=>boundedJson(response,controller.signal)),after=await call(()=>getSession()),time=clock();
    if(!current()||!sessionOK(after,time)||!same(after,session)||!validManagedResult(value,input,time))return unavailable();
+   if(input.action==='apply'&&value.mode==='connect'&&typeof onConnected==='function')void Promise.resolve().then(()=>onConnected({connectionId:value.connectionId})).catch(()=>{});
    return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,...structuredClone(value)};
   }catch{return unavailable();}finally{controller.abort();clearTimeout(timer);controllers.delete(controller);}
  };
