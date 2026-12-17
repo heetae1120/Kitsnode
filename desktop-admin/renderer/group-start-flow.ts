@@ -1,6 +1,7 @@
 import type {AdvertisingProfile,AdvertisingProfilesApi,ProfileScope} from './saved-advertising-profiles';
 import type {ProfileExecutionApi} from './profile-execution-panel';
-import {startTiming,type StartPreview} from './operation-start-flow';
+import {startTiming,takePreviewOverview,type StartPreview} from './operation-start-flow';
+import {preparationReads} from './preparation-reads';
 
 export type GroupStartTarget={scope:ProfileScope;profile:AdvertisingProfile;groupName?:string};
 export type GroupStartResult={groupId:string;keyword:string;status:'running'|'reserved'|'attention'|'not_attempted';message:string};
@@ -13,22 +14,22 @@ const bound=(x:unknown,identity:Identity,scope:ProfileScope):x is Record<string,
 export async function preflightReviewedGroups({targets,api,identity,current}:{targets:GroupStartTarget[];api:ProfileExecutionApi|undefined;identity:Identity;current:()=>boolean}):Promise<void>{
  if(!api?.preflight||!targets.length||new Set(targets.map(t=>t.scope.groupId)).size!==targets.length||targets.some(t=>t.scope.connectionId!==targets[0].scope.connectionId||t.scope.campaignId!==targets[0].scope.campaignId))throw Error('시작 전 점검 연결을 확인하지 못했습니다. 광고 상태를 변경하지 않았습니다.');
  const proofs:number[]=[];
- for(const {scope,profile} of targets){
+ await preparationReads(targets,async({scope,profile})=>{
   if(!current())throw Error('화면이 변경되어 시작 전 점검을 취소했습니다.');
-  const x=await api.preflight({...scope,profileId:profile.id,expectedProfileRevision:profile.revision});
+  const x=await api.preflight!({...scope,profileId:profile.id,expectedProfileRevision:profile.revision});
   if(!current()||!bound(x,identity,scope)||!Object.entries(scope).every(([k,v])=>x[k]===v)||x.profileId!==profile.id||x.profileRevision!==profile.revision||x.mode!=='read_only'||!Number.isSafeInteger(x.checkedAtMs)||Number(x.checkedAtMs)>Date.now()||Date.now()-Number(x.checkedAtMs)>60000){
    const reason=object(x)&&typeof x.reason==='string'?x.reason:'';
-   const labels:Record<string,string>={rank_source_not_ready:'순위 수집 연결을 확인해 주세요.',budget_reached:'설정한 일일 예산에 도달했습니다.',budget_unavailable:'최신 광고비를 확인하지 못했습니다.',profile_changed:'저장 설정이 변경되었습니다.',profile_not_applied:'저장 설정을 다시 선택해 주세요.',group_busy:'선택한 그룹에 실행 중이거나 확인되지 않은 요청이 있습니다.',permission_required:'현재 광고 변경 권한을 확인해 주세요.'};
+   const labels:Record<string,string>={rank_source_not_ready:'순위 수집 연결을 확인해 주세요.',budget_reached:'설정한 일일 예산에 도달했습니다.',budget_unavailable:'최신 광고비를 확인하지 못했습니다.',profile_changed:'저장 설정이 변경되었습니다.',profile_not_applied:'저장 설정을 다시 선택해 주세요.',group_busy:'선택한 그룹에 실행 중이거나 확인되지 않은 요청이 있습니다.',permission_required:'현재 광고 변경 권한을 확인해 주세요.',session_unavailable:'현재 프로그램 로그인 세션을 확인하지 못했습니다.',preflight_timeout:'서버의 준비 점검 응답 시간이 초과됐습니다. 잠시 후 준비 상태를 다시 확인해 주세요.',preflight_rate_limited:'조회 요청이 많아 점검이 보류됐습니다. 잠시 후 다시 확인해 주세요.',preflight_unavailable:'서버의 준비 점검 응답을 확인하지 못했습니다.',target_unavailable:'현재 상품의 연결·입찰 상태를 확인하지 못했습니다.',target_unverified:'상품 연결의 최신 확인이 필요합니다. 상품 정보를 다시 조회해 주세요.',control_unavailable:'자동입찰 실행 상태를 조회하지 못했습니다.',control_changed:'점검 중 자동입찰 실행 상태가 바뀌었습니다. 다시 확인해 주세요.',authority_changed:'점검 중 로그인 세션이나 광고 권한이 바뀌었습니다. 다시 확인해 주세요.',execution_disabled:'서버의 자동입찰 실행이 비활성 상태입니다.',unresolved_attempt:'처리 결과가 확인되지 않은 기존 입찰 요청이 있습니다.'};
    throw Error(`시작 전 점검을 통과하지 못했습니다. ${labels[reason]??'대상·권한·실행 상태를 다시 확인해 주세요.'} 광고 상태를 변경하지 않았습니다.`);
   }
   proofs.push(Number(x.checkedAtMs));
- }
+ });
  if(!current()||proofs.some(t=>Date.now()-t>60000||t>Date.now()))throw Error('점검 유효 시간이 지나 광고 상태를 변경하지 않았습니다. 다시 확인해 주세요.');
 }
 
 /** The server preview has already classified these exact ads as the same product. */
 export async function readGroupStartTargets({api,identity,scope,preview,current}:{api:AdvertisingProfilesApi;identity:Identity;scope:ProfileScope;preview:StartPreview;current:()=>boolean}):Promise<GroupStartTarget[]>{
- const x=await api.request({action:'overview',connectionId:scope.connectionId});
+ const x=takePreviewOverview(preview,api,identity,scope)??await api.request({action:'overview',connectionId:scope.connectionId});
  if(!current()||!bound(x,identity,scope)||!Array.isArray(x.items))throw Error('그룹별 저장 설정을 확인하지 못했습니다.');
  return preview.groups.map(g=>{
   const found=(x.items as unknown[]).filter(p=>object(p)&&p.selected===true&&p.campaignId===scope.campaignId&&p.groupId===g.groupId&&p.productId===g.productId&&p.id===g.profileId&&p.revision===g.profileRevision&&p.representativeKeyword===g.representativeKeyword);

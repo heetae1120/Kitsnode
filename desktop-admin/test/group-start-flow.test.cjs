@@ -1,0 +1,24 @@
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),Module=require('node:module');
+const built=require('esbuild').buildSync({entryPoints:[path.join(__dirname,'../renderer/group-start-flow.ts')],bundle:true,write:false,platform:'node',format:'cjs'}),loaded=new Module(__filename);loaded._compile(built.outputFiles[0].text,__filename);
+const {startReviewedGroups,readGroupStartTargets,preflightReviewedGroups}=loaded.exports;
+function fixture(options={}){
+ const identity={actorId:'actor',sessionId:'session'},base={connectionId:'connection',campaignId:'cmp-one'},calls=[];
+ const targets=[1,2,3].map(i=>({scope:{...base,groupId:'grp-'+i,productId:'nad-'+i},profile:{id:'profile-'+i,revision:2,name:'그룹 '+i,selected:true,device:'pc',searchSurface:'shopping',representativeKeyword:'키워드 '+i,settings:{minBid:50,maxBid:1000,maxChange:50,dailyBudget:10000,windows:Array.from({length:7},(_,day)=>({day,startMinute:0,endMinute:1440,pcRank:i,mobileRank:1,maxBid:1000}))},schedule:{mode:'weekly',startDate:null,endDate:null,endAction:'stop_ad'},updatedAt:'2026-12-10T00:00:00Z'}}));
+ const profiles={request:async()=>({status:'ready',...identity,connectionId:base.connectionId,items:targets.map(t=>({...structuredClone(t.profile),...t.scope,...(options.changed&&t.scope.groupId==='grp-2'?{revision:3}:{})}))})};
+ const api={start:async x=>{calls.push(x);if(options.throwAt===calls.length)throw Error('network');return options.failAt===calls.length?{status:'unavailable'}:{status:'ready',...identity,connectionId:x.connectionId,productId:x.productId,profileId:x.profileId,profileRevision:x.expectedProfileRevision,advertisingScheduleArmed:true,advertisingSchedulePhase:calls.length===2?'off_confirmed':'running'};}};
+ return {targets,profiles,api,identity,calls,current:()=>true,onResult:()=>{}};
+}
+test('one reviewed product starts distinct groups once with each keyword settings revision and schedule',async()=>{const f=fixture(),r=await startReviewedGroups(f);assert.deepEqual(r.map(x=>x.status),['running','reserved','running']);assert.deepEqual(f.calls.map(x=>[x.groupId,x.productId,x.profileId,x.expectedProfileRevision]),f.targets.map(t=>[t.scope.groupId,t.scope.productId,t.profile.id,2]));assert.ok(f.calls.every(x=>x.manageAdvertising===true));assert.equal(new Set(f.calls.map(x=>x.operationId)).size,3);});
+test('unknown second result keeps first confirmed and never starts remaining groups or retries',async()=>{const f=fixture({failAt:2}),r=await startReviewedGroups(f);assert.deepEqual(r.map(x=>x.status),['running','attention','not_attempted']);assert.equal(f.calls.length,2);});
+test('transport failure stops remaining requests',async()=>{const f=fixture({throwAt:1}),r=await startReviewedGroups(f);assert.deepEqual(r.map(x=>x.status),['attention','not_attempted','not_attempted']);assert.equal(f.calls.length,1);});
+test('a stale peer revision blocks every start before the first write',async()=>{const f=fixture({changed:true});await assert.rejects(startReviewedGroups(f));assert.deepEqual(f.calls,[]);});
+test('duplicate group or different advertiser cannot be submitted as a batch',async()=>{for(const mode of ['duplicate','foreign']){const f=fixture();if(mode==='duplicate')f.targets[1].scope.groupId=f.targets[0].scope.groupId;else f.targets[1].scope.connectionId='foreign';await assert.rejects(startReviewedGroups(f));assert.deepEqual(f.calls,[]);}});
+test('a foreign overview cannot supply group start targets',async()=>{const f=fixture();await assert.rejects(readGroupStartTargets({api:{request:async()=>({status:'ready',...f.identity,sessionId:'foreign',connectionId:'connection',items:[]})},identity:f.identity,scope:f.targets[0].scope,preview:{groups:[]},current:()=>true}));});
+
+test('failed reservation checks explain timeout and session failures and never issue a start',async()=>{
+ for(const [reason,label] of [['preflight_timeout',/응답 시간이 초과/],['session_unavailable',/로그인 세션/],['preflight_rate_limited',/조회 요청이 많아/],['control_unavailable',/실행 상태를 조회/],['target_unverified',/상품 연결의 최신 확인/]]){
+  const f=fixture();f.api.preflight=async()=>({status:'unavailable',reason});await assert.rejects(preflightReviewedGroups(f),label);assert.deepEqual(f.calls,[]);
+ }
+});
+
+test('future bid-only profile is reservation without claiming advertising OFF',async()=>{const f=fixture();f.targets=f.targets.slice(0,1);const d=new Date(Date.now()+86400000+32400000).toISOString().slice(0,10);Object.assign(f.targets[0].profile.schedule,{mode:'dated',startDate:d,endDate:d,endAction:'bid_only'});f.api.start=async input=>{f.calls.push(input);return {status:'ready',...f.identity,connectionId:input.connectionId,productId:input.productId,profileId:input.profileId,profileRevision:input.expectedProfileRevision};};const r=await startReviewedGroups(f);assert.equal(r[0].status,'reserved');assert.doesNotMatch(r[0].message,/광고 OFF/);assert.equal(f.calls[0].manageAdvertising,undefined);});

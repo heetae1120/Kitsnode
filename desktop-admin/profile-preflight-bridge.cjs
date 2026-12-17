@@ -15,15 +15,16 @@ function installProfilePreflightBridge({enabled=false,ipcMain,webContents,getSes
   if(rest.length||!sender(e)||!exact(input,fields)||!uuid(input.connectionId)||!uuid(input.profileId)||!['campaignId','groupId','productId'].every((k,i)=>typeof input[k]==='string'&&new RegExp(`^${['cmp','grp','nad'][i]}-[A-Za-z0-9-]{1,100}$`).test(input[k]))||!Number.isSafeInteger(input.expectedProfileRevision)||input.expectedProfileRevision<1)return fail();
   input=structuredClone(input);const ticket=epoch,c=new AbortController();controllers.add(c);let timer;
   try{return await Promise.race([(async()=>{
-   const s=await getSession();if(!sender(e)||ticket!==epoch||!valid(s))return fail();const session={...s};
+   const s=await getSession();if(!sender(e)||ticket!==epoch)return fail('authority_changed');if(!valid(s))return fail('session_unavailable');const session={...s};
    const response=await transport(serverOrigin+'/api/autobid-profile-preflight',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(input),signal:c.signal,redirect:'error',credentials:'omit',cache:'no-store'});
+   if([401,403,429].includes(response.status)){void response.body?.cancel().catch(()=>{});return fail(response.status===401?'session_unavailable':response.status===403?'permission_required':'preflight_rate_limited');}
    const reader=response.body?.getReader();if(!reader)return fail();let size=0;const chunks=[];try{for(;;){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>4096)throw Error('oversize');chunks.push(r.value);}}finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks))),after=await getSession();
    if(!sender(e)||c.signal.aborted||ticket!==epoch||!valid(after)||['actorId','sessionId','token','expiresAtMs'].some(k=>after[k]!==session[k]))return fail('authority_changed');
    if(response.status!==200||data.ok!==true)return fail(typeof data.reason==='string'&&/^[a-z_]{1,80}$/.test(data.reason)?data.reason:'preflight_unavailable');
    if(!exact(data,['ok','mode','profileId','profileRevision','checkedAtMs','individualBidSetupRequired'])||data.mode!=='read_only'||data.profileId!==input.profileId||data.profileRevision!==input.expectedProfileRevision||!Number.isSafeInteger(data.checkedAtMs)||data.checkedAtMs>now()||now()-data.checkedAtMs>60000||typeof data.individualBidSetupRequired!=='boolean')return fail();
    return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,...input,...{profileRevision:data.profileRevision,mode:data.mode,checkedAtMs:data.checkedAtMs,individualBidSetupRequired:data.individualBidSetupRequired}};
-  })(),new Promise(resolve=>{timer=setTimeout(()=>{resolve(fail());c.abort();},timeoutMs);c.signal.addEventListener('abort',()=>resolve(fail('authority_changed')),{once:true});})]);}
+  })(),new Promise(resolve=>{timer=setTimeout(()=>{resolve(fail('preflight_timeout'));c.abort();},timeoutMs);c.signal.addEventListener('abort',()=>resolve(fail('authority_changed')),{once:true});})]);}
   catch{return fail();}finally{clearTimeout(timer);c.abort();controllers.delete(c);}
  };
  ipcMain.handle('profile-execution:preflight',check);

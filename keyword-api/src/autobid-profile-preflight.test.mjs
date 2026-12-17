@@ -23,6 +23,23 @@ test('slow final reads cannot outlive authority or observation and spending fres
  for(const [mode,reason] of [['authority','authority_changed'],['observation','target_unavailable'],['budget','budget_unavailable']]){const f=fixture();let time=f.deps.now();const initial=time;f.deps.now=()=>time;if(mode==='authority')f.authority.expiresAtMs=initial+1;if(mode==='budget')f.budget.observedAtMs=initial-59999;const read=f.deps.profiles.call;let calls=0;f.deps.profiles.call=async x=>{if(++calls===2)time+=mode==='observation'?60001:2;return read(x);};assert.equal((await f.run()).reason,reason,mode);}
 });
 
+test('independent snapshot and provider reads overlap while final validation remains mandatory',async()=>{
+ const f=fixture(),entered=[];let release;const wait=new Promise(r=>release=r);
+ for(const [owner,key] of [[f.deps.profiles,'call'],[f.deps.drafts,'read'],[f.deps,'readControl'],[f.deps,'readContext']]){const original=owner[key];owner[key]=async(...args)=>{entered.push(key);await wait;return original(...args);};}
+ let providerRelease;const providerWait=new Promise(r=>providerRelease=r),providers=[];
+ for(const key of ['readObservation','readBudget']){const original=f.deps[key];f.deps[key]=async(...args)=>{providers.push(key);await providerWait;return original(...args);};}
+ const work=f.run();await new Promise(r=>setImmediate(r));assert.equal(entered.length,4);assert.equal(providers.length,0);release();
+ await new Promise(r=>setImmediate(r));assert.deepEqual(providers,['readObservation','readBudget']);
+ f.authority.reference='changed';providerRelease();assert.equal((await work).reason,'authority_changed');assert.deepEqual(f.actions,['read','read']);
+});
+
+test('invalid authority or scope cannot launch parallel snapshot or provider reads',async()=>{
+ for(const mode of ['authority','target']){const f=fixture();if(mode==='authority')f.authority.expiresAtMs=0;else f.binding.groupId='grp-other';
+  for(const key of ['readContext','readControl','readObservation','readBudget'])f.deps[key]=async()=>{throw Error('must not read');};
+  assert.equal((await f.run()).reason,mode==='authority'?'permission_required':'target_unavailable');assert.deepEqual(f.actions,[]);
+ }
+});
+
 test('future registration skips unknown, stale or reached daily spend; due start still reads and enforces it',async()=>{
  for(const reason of ['budget_unavailable','budget_reached']){
   const f=fixture();f.p.settings.windows[0].startMinute=900;

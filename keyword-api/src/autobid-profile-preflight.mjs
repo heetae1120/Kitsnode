@@ -28,16 +28,20 @@ export function createAutobidProfilePreflight({enabled=false,profiles,drafts,res
    active();if(await rankSourceReady()!==true)return fail('rank_source_not_ready');active();
    const authority=await authorize(target);active();if(!authority||!integer(authority.expiresAtMs)||authority.expiresAtMs<=active())return fail('permission_required');
    const binding=await resolveTarget(target);active();if(!binding||scopeKeys.some(k=>binding[k]!==input[k]))return fail('target_unavailable');
-   const first=await readProfile();active();const p=first?.item;if(first?.ok!==true||!profileValid(p))return fail('profile_changed');
-   const draft=await drafts.read(target);active();if(draft?.ok!==true||!Number.isSafeInteger(draft.revision)||draft.revision<1||!same(draft.settings,p.settings))return fail('profile_not_applied');
-   const state=await readControl(target);active();if(!validExecutionControlState(state,clock()))return fail('control_unavailable');if(state.running||state.inFlight)return fail('group_busy');
+   // Independent reads start only after authority and exact target validation.
+   const [first,draft,state,context]=await Promise.all([readProfile(),drafts.read(target),readControl(target),readContext(target)]);active();
+   const p=first?.item;if(first?.ok!==true||!profileValid(p))return fail('profile_changed');
+   if(draft?.ok!==true||!Number.isSafeInteger(draft.revision)||draft.revision<1||!same(draft.settings,p.settings))return fail('profile_not_applied');
+   if(!validExecutionControlState(state,clock()))return fail('control_unavailable');if(state.running||state.inFlight)return fail('group_busy');
    if(!['none','not_configured','approval_required','agreement_required','budget_unavailable','budget_reached'].includes(state.blockReason))return fail(state.blockReason);
-   const context=await readContext(target);active();if(!context||context.draftRevision!==draft.revision||context.draftGeneration!==draft.generation||!context.binding)return fail('target_unavailable');
+   if(!context||context.draftRevision!==draft.revision||context.draftGeneration!==draft.generation||!context.binding)return fail('target_unavailable');
    const reserved=isFutureAdvertisingReservation(p,active());
-   const observation=await readObservation({context,signal});active();if(!observation||!(observation.source==='naver_searchad'||observation.source==='naver_searchad_inspection'&&observation.inspectionOnly===true)||!same(observation.binding,context.binding)||!fresh(observation.observedAtMs)||!integer(observation.bid)||observation.bid<50||observation.bid>100000||observation.bid%10!==0||typeof observation.useGroupBid!=='boolean')return fail('target_unavailable');
+   const [observation,budget]=await Promise.all([readObservation({context,signal}),reserved?null:readBudget({...target,binding})]);active();
+   if(!observation||!(observation.source==='naver_searchad'||observation.source==='naver_searchad_inspection'&&observation.inspectionOnly===true)||!same(observation.binding,context.binding)||!fresh(observation.observedAtMs)||!integer(observation.bid)||observation.bid<50||observation.bid>100000||observation.bid%10!==0||typeof observation.useGroupBid!=='boolean')return fail('target_unavailable');
    // Group-bid conversion is a write and remains a later explicit start step.
-   const budget=reserved?null:await readBudget({...target,binding});active();if(!reserved&&!budgetValid(budget,p))return fail(budget?.status==='reached'||integer(budget?.spendWon)&&budget.spendWon>=p.settings.dailyBudget?'budget_reached':'budget_unavailable');
-   const finalProfile=await readProfile(),finalDraft=await drafts.read(target),finalState=await readControl(target),finalAuthority=await authorize(target),finalBinding=await resolveTarget(target);active();
+   if(!reserved&&!budgetValid(budget,p))return fail(budget?.status==='reached'||integer(budget?.spendWon)&&budget.spendWon>=p.settings.dailyBudget?'budget_reached':'budget_unavailable');
+   const [finalProfile,finalDraft,finalState]=await Promise.all([readProfile(),drafts.read(target),readControl(target)]);active();
+   const [finalAuthority,finalBinding]=await Promise.all([authorize(target),resolveTarget(target)]);active();
    if(finalProfile?.ok!==true||!profileValid(finalProfile.item)||!same(finalProfile.item,p)||!same(finalDraft,draft))return fail('profile_changed');
    if(!same(finalAuthority,authority)||finalAuthority.expiresAtMs<=active()||!same(finalBinding,binding)||await rankSourceReady()!==true)return fail('authority_changed');
    if(!validExecutionControlState(finalState,clock())||!same(finalState,state))return fail('control_changed');

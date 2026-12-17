@@ -2,6 +2,7 @@ import type {CampaignAdvertisingApi} from './campaign-advertising-panel';
 import type {AdvertisingProfile,AdvertisingProfilesApi,ProfileScope} from './saved-advertising-profiles';
 import type {GroupAdvertisingApi} from './group-advertising-panel';
 import type {CrossExclusionApi} from './cross-exclusion-panel';
+import {preparationReads} from './preparation-reads';
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 export type StartPlan={id:string;version:number;expiresAtMs:number;groups:{groupId:string;profileId?:string;profileRevision?:number;profileName:string;representativeKeyword:string;add:{keyword:string}[];remove:{keyword:string}[];preserve:{keyword:string}[]}[]};
 type Identity={actorId:string;sessionId:string};
@@ -25,7 +26,16 @@ export async function prepareStartPlan({api,profiles,identity,scope,profile,curr
  return plan as StartPlan;
 }
 export type StartPreview={expiresAtMs:number;groups:(StartPlan['groups'][number]&{productId:string;groupEnabled:boolean})[]};
+// Only the immediate target-list read may consume this exact preview's list.
+// Final confirmation and start always fetch current settings again.
+const previewOverviews=new WeakMap<object,{overview:unknown;profiles:AdvertisingProfilesApi;identity:Identity;scope:ProfileScope;at:number}>();
+export function takePreviewOverview(preview:StartPreview,profiles:AdvertisingProfilesApi,identity:Identity,scope:ProfileScope):unknown{
+ const saved=previewOverviews.get(preview);previewOverviews.delete(preview);
+ if(!saved||saved.profiles!==profiles||saved.identity.actorId!==identity.actorId||saved.identity.sessionId!==identity.sessionId||(['connectionId','campaignId','groupId','productId'] as const).some(k=>saved.scope[k]!==scope[k])||Date.now()<saved.at||Date.now()-saved.at>30000||preview.expiresAtMs<=Date.now())return undefined;
+ return saved.overview;
+}
 export async function previewStartPlan({api,profiles,identity,scope,profile,current}:{api:CrossExclusionApi;profiles:AdvertisingProfilesApi;identity:Identity;scope:ProfileScope;profile:AdvertisingProfile;current:()=>boolean}):Promise<StartPreview>{
+ const overviewStartedAt=Date.now();
  const overview=await profiles.request({action:'overview',connectionId:scope.connectionId});
  if(!current()||!bound(overview,identity,scope)||!Array.isArray(overview.items))throw Error('저장 설정을 확인하지 못했습니다. 다시 조회해 주세요.');
  const peers=overview.items.filter((p:unknown)=>object(p)&&p.selected===true&&p.campaignId===scope.campaignId);
@@ -39,6 +49,7 @@ export async function previewStartPlan({api,profiles,identity,scope,profile,curr
  if(!current()||!bound(x,identity,scope)||x.campaignId!==scope.campaignId||!object(x.preview))throw Error(startPreparationError(x));
  const v=x.preview;
  if(!Number.isSafeInteger(v.expiresAtMs)||Number(v.expiresAtMs)<=Date.now()||!Array.isArray(v.groups)||!v.groups.length||v.groups.length>70||v.groups.some(g=>!object(g)||typeof g.groupId!=='string'||typeof g.productId!=='string'||typeof g.groupEnabled!=='boolean'||typeof g.profileId!=='string'||!Number.isSafeInteger(g.profileRevision)||['add','remove','preserve'].some(k=>!Array.isArray(g[k])))||!v.groups.some(g=>g.groupId===scope.groupId&&g.productId===scope.productId&&g.profileId===profile.id&&g.profileRevision===profile.revision))throw Error('시작 준비 결과를 확인하지 못했습니다. 광고 상태를 다시 조회해 주세요.');
+ previewOverviews.set(v,{overview:structuredClone(overview),profiles,identity:{...identity},scope:{...scope},at:overviewStartedAt});
  return v as StartPreview;
 }
 function startPreparationError(x:unknown){
@@ -69,7 +80,7 @@ export async function executeReviewedPreparation({api,profiles,groupApi,identity
  if(!currentProfiles||preview.groups.some(g=>!currentProfiles.some((p:unknown)=>object(p)&&p.selected===true&&p.campaignId===scope.campaignId&&p.groupId===g.groupId&&p.productId===g.productId&&p.id===g.profileId&&p.revision===g.profileRevision)))throw Error('저장 설정이 변경되었습니다. 운영 시작에서 다시 확인해 주세요.');
  // Validate every peer before the first write so a running peer does not
  // cause an avoidable partial pause. Each mutation still takes a fresh proof.
- for(const g of preview.groups){live();const x=await groupApi.request({action:'read',...scope,groupId:g.groupId,productId:g.productId});live();if(!bound(x,identity,scope)||x.campaignId!==scope.campaignId||x.groupId!==g.groupId||x.productId!==g.productId||typeof x.groupEnabled!=='boolean'||x.groupEnabled!==g.groupEnabled||x.automationRunning!==false||x.inFlight!==false||x.groupEnabled&&x.writeEnabled!==true)throw Error('준비할 그룹의 상태나 변경 권한을 확인하지 못했습니다. 운영 중인 그룹이 있는지 확인해 주세요.');}
+ await preparationReads(preview.groups,async g=>{live();const x=await groupApi.request({action:'read',...scope,groupId:g.groupId,productId:g.productId});live();if(!bound(x,identity,scope)||x.campaignId!==scope.campaignId||x.groupId!==g.groupId||x.productId!==g.productId||typeof x.groupEnabled!=='boolean'||x.groupEnabled!==g.groupEnabled||x.automationRunning!==false||x.inFlight!==false||x.groupEnabled&&x.writeEnabled!==true)throw Error('준비할 그룹의 상태나 변경 권한을 확인하지 못했습니다. 운영 중인 그룹이 있는지 확인해 주세요.');});
  const campaignGate=campaignApi&&profile.schedule.endAction==='stop_ad';
  if(campaignGate){
   progress('광고 시작 준비 중…');const target={connectionId:scope.connectionId,campaignId:scope.campaignId};

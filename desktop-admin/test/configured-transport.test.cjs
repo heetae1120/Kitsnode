@@ -2,6 +2,23 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createConfiguredTransport}=require('../configured-transport.cjs'),{generateLocalCertificate}=require('./local-certificate-fixture.cjs');
 const supabaseOrigin='https://example.supabase.co',externalOrigin='https://api.example.invalid';
+
+test('reservation preflight survives an eleven-second pinned TLS response without issuing a start',{skip:process.platform!=='win32',timeout:25000},async t=>{
+ const {installProfilePreflightBridge}=require('../profile-preflight-bridge.cjs'),{createAutobidNodeServer}=await import('../../keyword-api/src/autobid-node-server.mjs');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-slow-preflight-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const certificate=generateLocalCertificate(directory),now=Date.now(),actorId='11111111-1111-4111-8111-111111111111',sessionId='22222222-2222-4222-8222-222222222222';
+ const input={connectionId:'33333333-3333-4333-8333-333333333333',campaignId:'cmp-slow',groupId:'grp-slow',productId:'nad-slow',profileId:'44444444-4444-4444-8444-444444444444',expectedProfileRevision:2},calls=[];
+ const server=createAutobidNodeServer({publicOrigin:'https://localhost',tls:{cert:certificate.cert,key:certificate.key},handle:async request=>{
+  calls.push([request.method,new URL(request.url).pathname]);assert.deepEqual(await request.json(),input);
+  await new Promise(resolve=>setTimeout(resolve,11000));
+  return Response.json({ok:true,mode:'read_only',profileId:input.profileId,profileRevision:2,checkedAtMs:Date.now(),individualBidSetupRequired:false});
+ }}),port=await server.listen();t.after(()=>server.close());
+ const serverOrigin=`https://localhost:${port}`,transport=createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint,publicTransport:()=>{throw Error('must stay pinned');}});
+ const handlers=new Map(),mainFrame={url:'kitsadmin://ui/index.html'},webContents={mainFrame,isDestroyed:()=>false};
+ const dispose=installProfilePreflightBridge({enabled:true,ipcMain:{handle:(key,value)=>handlers.set(key,value),removeHandler:key=>handlers.delete(key)},webContents,getSession:()=>({actorId,sessionId,token:'SYNTHETIC',expiresAtMs:now+120000}),subscribeSession:()=>()=>{},transport,serverOrigin,requestOrigin:serverOrigin});t.after(dispose);
+ const result=await handlers.get('profile-execution:preflight')({sender:webContents,senderFrame:mainFrame},input);
+ assert.equal(result.status,'ready');assert.equal(result.mode,'read_only');assert.deepEqual(calls,[['POST','/api/autobid-profile-preflight']]);
+});
 test('only exact authenticated rank source POST permits a bounded native capture larger than 16KB',async()=>{
  let calls=0;const transport=createConfiguredTransport({serverOrigin:externalOrigin,supabaseOrigin,publicTransport:async()=>{calls++;return Response.json({ok:true});}}),body=JSON.stringify({capture:'x'.repeat(20000)});
  assert.equal((await transport(externalOrigin+'/api/autobid-rank-observations',{method:'POST',body})).status,200);
@@ -18,6 +35,17 @@ test('public HTTPS routes only exact trusted origins and forbids redirects and c
 test('local pin configuration requires both fields, loopback target and valid SHA256 certificate',()=>{
  const options={serverOrigin:externalOrigin,supabaseOrigin,publicTransport:async()=>null};
  for(const extra of [{serverCertificatePath:'relative.pem',serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem')},{serverCertificateSha256:'a'.repeat(64)},{serverCertificatePath:path.resolve('missing.pem'),serverCertificateSha256:'bad'}])assert.throws(()=>createConfiguredTransport({...options,...extra}),/invalid_transport_configuration/);
+});
+
+test('only the exact read-only preflight POST gets the sixty-second deadline',{skip:process.platform!=='win32'},async t=>{
+ const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream'),https=require('node:https');
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-preflight-deadline-'));t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const certificate=generateLocalCertificate(directory),deadlines=[],sockets=[];
+ t.mock.method(AbortSignal,'timeout',ms=>{deadlines.push(ms);return new AbortController().signal;});
+ t.mock.method(https,'request',(_url,_options,callback)=>{const request=new EventEmitter();request.setTimeout=ms=>sockets.push(ms);request.end=()=>{const response=new PassThrough();response.statusCode=200;response.headers={};callback(response);response.end('{}');};return request;});
+ const serverOrigin='https://localhost:48765',transport=createConfiguredTransport({serverOrigin,supabaseOrigin,serverCertificatePath:certificate.certificatePath,serverCertificateSha256:certificate.fingerprint,publicTransport:()=>{throw Error('must stay pinned');}});
+ for(const [suffix,method] of [['','POST'],['?alias=1','POST'],['/','POST'],['','GET']])await(await transport(serverOrigin+'/api/autobid-profile-preflight'+suffix,{method})).json();
+ assert.deepEqual(deadlines,[60000,10000,10000,10000]);assert.deepEqual(sockets,deadlines);
 });
 
 test('only exact catalog and report POST omit automatic deadlines while other route deadlines remain',{skip:process.platform!=='win32'},async t=>{
