@@ -38,12 +38,14 @@ export function createAutobidSavedSettingsStart({drafts,authorize,preparation,re
    context=await preparation.call({...target,action:'context',input:{preparationId}});observation=await readObservation({context,signal});if(!observation||!active())return null;
    state=await preparation.call({...target,action:'approve',observation,input:{preparationId,settingsFingerprint,operationId:operation(operationId,'apply'),ruleId:state.ruleId,ruleVersion:state.ruleVersion,controlVersion:state.controlVersion,evidenceRef:authorization.reference,termsVersion:authorization.termsVersion,expiresAtMs:Math.min(authorization.expiresAtMs,state.approvalExpiresAtMaxMs),confirmed:true}});
    if(!matches(state)||state.stage!=='approved')return null;
-   await refreshBudget({...target,token});if(!active())return null;
+   if(args.registerOnly!==true){await refreshBudget({...target,token});if(!active())return null;}
    const status=await control.control({...target,action:'status'});
    if(!validExecutionControlState(status,now())||!active()||status.ruleId!==state.ruleId||status.ruleVersion!==state.ruleVersion||status.settingsFingerprint!==state.settingsFingerprint)return null;
-   if(!status.startAllowed)return status;
+   if(args.registerOnly!==true&&!status.startAllowed)return status;
+   if(args.registerOnly===true&&(status.running||status.inFlight||!['none','budget_unavailable','budget_reached'].includes(status.blockReason)))return null;
    if(await beforeStart({...args,state,status})!==true||!active())return null;
    const latest=await drafts.read(target);if(latest?.revision!==expectedRevision||!same(latest.settings,settings)||!active())return null;
+   if(args.registerOnly===true)return status;
    const review=Object.fromEntries(['ruleId','ruleVersion','controlVersion','settingsFingerprint','date','spendWon','observedAtMs'].map(k=>[k,status[k]]));
    return await control.control({...target,action:'start',operationId,review});
   }catch{return null;}finally{pending.delete(key);}

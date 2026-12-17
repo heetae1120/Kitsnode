@@ -9,6 +9,7 @@ const {installGroupAdvertisingBridge}=require('./group-advertising-bridge.cjs');
 const {createAdvertisingScheduleHost,validAdvertisingScheduleRecord,schedulePosition,validAdvertisingScheduleProfile}=require('./advertising-schedule-host.cjs');
 const {createAdvertisingScheduleJournal}=require('./advertising-schedule-journal.cjs');
 const {createScheduleOccurrenceJournal}=require('./schedule-occurrence-journal.cjs');
+const {installProfilePreflightBridge}=require('./profile-preflight-bridge.cjs');
 const {createAdvertisingScheduleResumeClient}=require('./advertising-schedule-resume-client.cjs');
 const keys=['connectionId','campaignId','groupId','productId'];
 const scope=x=>Object.fromEntries(keys.map(k=>[k,x[k]]));
@@ -23,6 +24,7 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
  const groupBridge=installGroupAdvertisingBridge({...bridgeOptions,ipcMain:registration(groups),now,onApplied});
  const campaignBridge=installCampaignAdvertisingBridge({...bridgeOptions,ipcMain:registration(campaigns),now});
  const campaign=(action,input)=>campaigns.get('campaign-advertising:request')(mainEvent(),{action,...input});
+ const preflight=installProfilePreflightBridge({...bridgeOptions,ipcMain:{handle(){},removeHandler(){}},now});
  const resumeClient=createAdvertisingScheduleResumeClient({...bridgeOptions,now});
  const campaignTimetable=p=>JSON.stringify({schedule:p.schedule,windows:p.settings?.windows?.map(w=>({day:w.day,startMinute:w.startMinute,endMinute:w.endMinute})).sort((a,b)=>a.day-b.day||a.startMinute-b.startMinute)});
  const coherentCampaign=async(scope,p)=>{if(!campaignOnly)return true;const x=await profileBridge.request(mainEvent(),{action:'overview',connectionId:scope.connectionId}),s=await bridgeOptions.getSession();return x?.status==='ready'&&x.actorId===s?.actorId&&x.sessionId===s?.sessionId&&Array.isArray(x.items)&&x.items.filter(q=>q.selected&&q.campaignId===scope.campaignId).every(q=>q.schedule?.endAction==='stop_ad'&&campaignTimetable(q)===campaignTimetable(p));};
@@ -31,6 +33,7 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
  const occurrence=createScheduleOccurrenceJournal({root:reportRoot,now,campaignOnly});
  const host=createAdvertisingScheduleHost({enabled:true,campaignOnly,getSession:bridgeOptions.getSession,subscribeSession:bridgeOptions.subscribeSession,now,readProfile,ensureTargetFresh:bridgeOptions.ensureTargetFresh,
   journal:{...createAdvertisingScheduleJournal({root:reportRoot,validate:validAdvertisingScheduleRecord}),...occurrence},
+  checkStartBudget:async input=>{const value=await preflight.check(mainEvent(),{...input.scope,profileId:input.profileId,expectedProfileRevision:input.profileRevision});return {ok:value?.status==='ready',reason:value?.reason};},
   readControl:input=>control('status',input),
   stopBid:input=>control('stop',{connectionId:input.scope.connectionId,productId:input.scope.productId,ruleId:input.ruleId,expectedRuleVersion:input.expectedRuleVersion,expectedControlVersion:input.expectedControlVersion,operationId:input.operationId}),
   readGroup:input=>groups.get('group-advertising:request')(mainEvent(),{action:'read',...input}),
@@ -109,7 +112,7 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
    }
    const p=await readProfile({scope:scope(value.input),profileId:value.input.profileId});if(p?.status!=='ready'||p.actorId!==value.session.actorId||p.sessionId!==value.session.sessionId||keys.some(k=>p[k]!==value.input[k]))return {ok:false,reason:'profile_unavailable'};const registered=await host.armAfterVerifiedUserStart({...value,input:{...scope(value.input),profileId:value.input.profileId,expectedProfileRevision:value.input.expectedProfileRevision,operationId:value.input.operationId},profile:p.item});if(!registered.ok)return registered;await host.runNow();const actual=host.status().records.find(r=>r.armId===registered.armId);return {ok:!!actual&&['running','off_confirmed'].includes(actual.phase),armId:registered.armId,phase:actual?.phase??null,reason:actual?.reason??null};},
   disarm:input=>{if(campaignOnly&&input.campaignId){const key=campaignKey(input);campaignVersions.set(key,(campaignVersions.get(key)??0)+1);}return host.disarm(input);},
-  dispose(){active=false;host.stop();profileBridge();controlBridge();groupBridge();campaignBridge();resumeClient.dispose();}
+  dispose(){active=false;host.stop();profileBridge();controlBridge();groupBridge();campaignBridge();resumeClient.dispose();preflight();}
  });
 }
 module.exports={createAdvertisingScheduleRuntime};

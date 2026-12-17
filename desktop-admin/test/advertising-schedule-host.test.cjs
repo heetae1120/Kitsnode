@@ -178,3 +178,23 @@ test('unknown campaign ON, a foreign response and parent lookup failure never st
 test('recovered campaign ON sending is held without replay',async()=>{
  const f=fixture();await f.arm();const base=[...f.saved.values()][0];const g=fixture({journal:{load:async()=>[{...base,phase:'campaign_on_sending',pendingOperationId:randomUUID()}],save:async r=>({ok:true})}});g.host.start();await g.host.runNow();assert.equal(g.host.status().records[0].reason,'write_result_unknown');assert.equal(g.calls.length,0);g.host.stop();
 });
+
+test('future stopped registration needs no budget or bootstrap START/STOP; due budget failure prevents every ON',async()=>{
+ for(const reason of ['budget_unavailable','budget_reached',null]){
+  let reads=0;const f=fixture({checkStartBudget:async()=>{reads++;return {ok:reason===null,reason};}});
+  f.clock(at('04T17:00:00'));f.manualStop();f.host.start();
+  assert.equal((await f.arm({response:{...f.ready(),automationState:'reserved'}})).ok,true);
+  await f.host.runNow();assert.equal(reads,0);assert.equal(f.calls.includes('STOP'),false);assert.equal(f.host.status().records[0].phase,'off_confirmed');
+  f.calls.length=0;f.clock(at('04T18:00:00'));await f.host.runNow();assert.equal(reads,1);
+  const row=f.host.status().records[0];
+  if(reason){assert.equal(row.phase,'hold');assert.equal(row.reason,reason);assert.equal(f.calls.some(x=>['ON','RESUME'].includes(x)),false);}
+  else{assert.equal(row.phase,'running');assert.equal(f.calls.filter(x=>x==='ON').length,1);assert.equal(f.calls.filter(x=>x==='RESUME').length,1);}
+  f.host.stop();
+ }
+});
+
+test('a dated reservation more than eight days away retains a real future boundary',()=>{
+ const {schedulePosition}=require('../advertising-schedule-host.cjs');
+ const r={windows:[{day:4,startMinute:1080,endMinute:1380}],schedule:{mode:'dated',startDate:'2026-12-18',endDate:'2026-12-18',endAction:'stop_ad'}};
+ assert.deepEqual(schedulePosition(r,at('04T17:00:00')),{inside:false,nextBoundaryAtMs:at('18T18:00:00')});
+});

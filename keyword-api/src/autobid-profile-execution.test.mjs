@@ -28,6 +28,19 @@ test('profile HTTP rejects unauthenticated and client-supplied settings before s
 });
 test('disabled profile start is inert',async()=>{assert.deepEqual(await createAutobidProfileStart()({}),{ok:false,reason:'disabled'});});
 
+test('future managed registration returns a stopped approved rule without starting it, including HTTP',async()=>{
+ const f=fixture();f.p.schedule.endAction='stop_ad';f.p.settings.windows[0].startMinute=660;
+ const stopped=await f.deps.control.control({action:'status'});
+ f.deps.startSaved=async input=>{assert.equal(input.registerOnly,true);return stopped;};
+ const result=await f.run();assert.equal(result.ok,true);assert.equal(result.automationState,'reserved');assert.equal(result.state.running,false);assert.equal(f.stops.length,0);
+ const origin='https://admin.example.invalid',handle=createAutobidProfileExecutionHttp({enabled:true,origin,verifySession:async()=>f.actor,verifyOperator:async()=>true,allowRequest:async()=>true,now:f.deps.now,start:x=>createAutobidProfileStart(f.deps)(x)});
+ const response=await handle(new Request(origin+'/api/autobid-profile-execution',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer synthetic'},body:JSON.stringify(f.input)}));
+ assert.equal(response.status,200);assert.equal((await response.json()).automationState,'reserved');
+ f.p.settings.windows[0].startMinute=540;
+ f.deps.startSaved=async input=>{assert.equal(input.registerOnly,false);return stopped;};
+ assert.equal((await f.run()).ok,false,'a due start cannot accept a stopped reservation response');
+});
+
 async function resumeFixture(){
  const f=fixture(),initial=await f.deps.control.control({action:'status'});let state=structuredClone(initial),starts=0,budget=0,mutateBudget=false,mutateCross=false;
  const originalCross=f.deps.verifyCrossProfile;

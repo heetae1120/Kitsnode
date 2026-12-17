@@ -14,6 +14,7 @@ import {createAutobidCampaignBudgetStore} from './autobid-campaign-budget-store.
 import {createNaverCampaignBudgetProvider} from './autobid-campaign-budget-provider.mjs';
 import {createAutobidCampaignBudgetHttp} from './autobid-campaign-budget-http.mjs';
 import {createAutobidIndividualBidSetup} from './autobid-individual-bid-setup.mjs';
+import {isFutureAdvertisingReservation} from './autobid-profile-start-timing.mjs';
 import {createAutobidSavedSettingsStart} from './autobid-saved-settings-start.mjs';
 import {createAutobidProfileStart} from './autobid-profile-execution.mjs';
 import {createRankCollectorSourceRegistry,isolatedRankCollectorId} from './autobid-rank-source-config.mjs';
@@ -148,6 +149,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const startProfileSaved=createAutobidSavedSettingsStart({...savedStartOptions,beforeStart:async input=>{
     const p=input.profileContext;if(!p||!observedRankExecutionEnabled||!await rankSourceReady())return false;
     const current=await profilesStore.call({actor:input.actor,input:{action:'read',connectionId:p.connectionId,campaignId:p.campaignId,groupId:p.groupId,productId:p.productId,profileId:p.profileId}});
+    if(input.registerOnly===true&&!isFutureAdvertisingReservation(current?.item,now()))return false;
     if(current?.ok!==true||current.item?.id!==p.profileId||current.item.revision!==p.profileRevision||current.item.selected!==true)return false;
     return (await crossStore.verifyAppliedProfile({actor:input.actor,...p}))?.ok===true;
   }});

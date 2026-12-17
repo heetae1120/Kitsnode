@@ -1,3 +1,4 @@
+import {isFutureAdvertisingReservation} from './autobid-profile-start-timing.mjs';
 import {createHash} from 'node:crypto';
 import {validAdvertisingProfileData,validAdvertisingProfileScope,profileUuid} from './autobid-advertising-profiles.mjs';
 import {validExecutionControlState} from './autobid-execution-control-store.mjs';
@@ -31,6 +32,7 @@ export function createAutobidProfileStart({enabled=false,profiles,drafts,prepare
    if(!await prepareTarget({...target,token})||!active())return {ok:false,reason:'target_unavailable'};
    const bound=await resolveTarget(target);if(!bound||scopeKeys.some(k=>bound[k]!==input[k]))return {ok:false,reason:'target_unavailable'};
    const initial=await readProfile(),p=initial?.item;if(initial?.ok!==true||!valid(p))return {ok:false,reason:'profile_changed'};
+   const reserved=input.action==='start'&&isFutureAdvertisingReservation(p,now());
    const draft=await drafts.read(target);if(draft?.ok!==true||!Number.isSafeInteger(draft.revision)||draft.revision<1||!same(draft.settings,p.settings))return {ok:false,reason:'profile_not_applied'};
    let current=await control.control({...target,action:'status'});if(!validExecutionControlState(current,now()))return {ok:false,reason:'control_unavailable'};if(current.running||current.inFlight)return {ok:false,reason:'group_busy'};
    if(input.action==='resume'){
@@ -43,12 +45,12 @@ export function createAutobidProfileStart({enabled=false,profiles,drafts,prepare
     if(!current.startAllowed||current.dailyBudgetWon!==p.settings.dailyBudget||!same(current.settings,{...pick(p.settings,['minBid','maxBid','maxChange','windows']),singleWriterAgreement:true}))return {ok:false,reason:'resume_not_ready'};
    }
    const cross=await verifyCrossProfile({actor,...pick(input,scopeKeys),profileId:p.id,profileRevision:p.revision});if(cross?.ok!==true||!active())return {ok:false,reason:'cross_exclusion_not_ready'};
-   const state=input.action==='resume'?await control.control({...target,action:'start',operationId:input.operationId,review:pick(current,['ruleId','ruleVersion','controlVersion','settingsFingerprint','date','spendWon','observedAtMs'])}):await startSaved({...target,token,operationId:input.operationId,expectedRevision:draft.revision,settings:p.settings,profileContext:{...pick(input,scopeKeys),profileId:p.id,profileRevision:p.revision}});
-   if(!validExecutionControlState(state,now())||state.running!==true)return {ok:false,reason:'start_unconfirmed'};started=state;
+   const state=input.action==='resume'?await control.control({...target,action:'start',operationId:input.operationId,review:pick(current,['ruleId','ruleVersion','controlVersion','settingsFingerprint','date','spendWon','observedAtMs'])}):await startSaved({...target,token,operationId:input.operationId,expectedRevision:draft.revision,settings:p.settings,registerOnly:reserved,profileContext:{...pick(input,scopeKeys),profileId:p.id,profileRevision:p.revision}});
+   if(!validExecutionControlState(state,now())||state.running!==!reserved||state.inFlight)return {ok:false,reason:'start_unconfirmed'};if(!reserved)started=state;
    if(input.action==='resume'&&(state.ruleId!==input.expectedRuleId||state.ruleVersion!==input.expectedRuleVersion||state.controlVersion!==input.expectedControlVersion+1)){await stop();return {ok:false,reason:'start_unconfirmed'};}
    const final=await readProfile(),latestDraft=await drafts.read(target),status=await control.control({...target,action:'status'}),latestTarget=await resolveTarget(target);
-   if(!active()||await rankSourceReady()!==true||final?.ok!==true||!valid(final.item)||!same(final.item,p)||latestDraft?.revision!==draft.revision||!same(latestDraft.settings,p.settings)||!validExecutionControlState(status,now())||!status.running||status.ruleId!==state.ruleId||status.ruleVersion!==state.ruleVersion||status.controlVersion!==state.controlVersion||status.settingsFingerprint!==state.settingsFingerprint||!latestTarget||scopeKeys.some(k=>latestTarget[k]!==input[k])){await stop();return {ok:false,reason:'start_unconfirmed'};}
-   return {ok:true,profileId:p.id,profileRevision:p.revision,state:status,automationState:'awaiting_observations',advertisingChanged:false};
+   if(!active()||await rankSourceReady()!==true||final?.ok!==true||!valid(final.item)||!same(final.item,p)||latestDraft?.revision!==draft.revision||!same(latestDraft.settings,p.settings)||!validExecutionControlState(status,now())||status.running!==!reserved||status.inFlight||reserved&&!isFutureAdvertisingReservation(p,now())||status.ruleId!==state.ruleId||status.ruleVersion!==state.ruleVersion||status.controlVersion!==state.controlVersion||status.settingsFingerprint!==state.settingsFingerprint||!latestTarget||scopeKeys.some(k=>latestTarget[k]!==input[k])){await stop();return {ok:false,reason:'start_unconfirmed'};}
+   return {ok:true,profileId:p.id,profileRevision:p.revision,state:status,automationState:reserved?'reserved':'awaiting_observations',advertisingChanged:false};
   }catch{await stop();return {ok:false,reason:'start_unconfirmed'};}finally{pending.delete(key);}
  };
 }

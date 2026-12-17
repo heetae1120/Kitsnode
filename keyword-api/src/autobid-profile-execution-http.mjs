@@ -15,7 +15,7 @@ export function createAutobidProfileExecutionHttp({enabled=false,origin,verifySe
   try{const actor=await verifySession(token);if(!uuid(actor?.id)||!uuid(actor.sessionId)||!Number.isSafeInteger(actor.expiresAtMs))return reply(401,{ok:false});if(await verifyOperator(actor.id)!==true)return reply(403,{ok:false});if(await allowRequest(actor.id)!==true)return reply(429,{ok:false});
    const value=await start({actor,input,token,signal:request.signal});const after=await verifySession(token);if(after?.id!==actor.id||after?.sessionId!==actor.sessionId||await verifyOperator(actor.id)!==true)return reply(401,{ok:false});
    if(value?.ok!==true)return reply(409,{ok:false,reason:['disabled','group_busy','rank_source_not_ready','target_unavailable','profile_changed','profile_not_applied','control_unavailable','control_changed','resume_not_ready','cross_exclusion_not_ready','start_unconfirmed'].includes(value?.reason)?value.reason:'start_unconfirmed'});
-   if(value.profileId!==input.profileId||value.profileRevision!==input.expectedProfileRevision||!validExecutionControlState(value.state,now())||value.state.running!==true||value.automationState!=='awaiting_observations'||value.advertisingChanged!==false)return reply(409,{ok:false,reason:'start_unconfirmed'});
+   if(value.profileId!==input.profileId||value.profileRevision!==input.expectedProfileRevision||!validExecutionControlState(value.state,now())||!(value.automationState==='awaiting_observations'&&value.state.running===true||input.action==='start'&&value.automationState==='reserved'&&value.state.running===false&&!value.state.inFlight)||value.advertisingChanged!==false)return reply(409,{ok:false,reason:'start_unconfirmed'});
    return reply(200,value);
   }catch{return reply(503,{ok:false});}
  };

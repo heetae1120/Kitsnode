@@ -33,3 +33,10 @@ test('an explicitly confirmed advertising preflight is distinguished from a reje
 });
 
 test('failed read-only preflight sends no advertising preparation or bid start',async()=>{let writes=0;const f=fixture(async()=>{writes++;return response();},{preflight:async()=>Response.json({ok:false,reason:'rank_source_not_ready'},{status:409}),prepareAdvertisingForStart:async()=>{writes++;return {ok:true};},armAdvertisingSchedule:async()=>{writes++;return {ok:true};}});assert.equal((await f.call({...input,manageAdvertising:true})).reason,'rank_source_not_ready');assert.equal(writes,0);f.dispose();});
+
+test('stopped reservation is armed without emitting an actual-start event and cannot pass as unmanaged start',async()=>{
+ let starts=0,arms=0;
+ const f=fixture(async()=>response({state:{...state,running:false,blockReason:'budget_unavailable'},automationState:'reserved'}),{onStarted:()=>starts++,armAdvertisingSchedule:async x=>{assert.equal(x.response.state.running,false);arms++;return {ok:true,phase:'off_confirmed'};}});
+ const value=await f.call({...input,manageAdvertising:true});assert.equal(value.status,'ready');assert.equal(value.advertisingScheduleArmed,true);assert.equal(value.automationState,'reserved');assert.equal(starts,0);assert.equal(arms,1);
+ assert.equal((await f.call()).status,'unavailable');f.dispose();
+});

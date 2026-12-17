@@ -27,3 +27,13 @@ test('confirmed creative ownership survives journal reload and restores only its
 test('a creative already OFF before the end is never claimed or automatically enabled next window',async()=>{const f=await fixture(1);try{f.adFlags.set('nad-1',false);f.clock('11T23:00:00');await f.host.runNow();assert.equal(f.host.status().records[0].phase,'off_confirmed');assert.equal(f.host.status().records[0].creativeOffOwned,undefined);assert.equal(f.calls.includes('AD_OFF:nad-1'),false);f.clock('12T18:00:00');await f.host.runNow();assert.equal(f.calls.includes('AD_ON:nad-1'),false);assert.equal(f.calls.includes('RESUME:nad-1'),false);assert.equal(f.host.status().records[0].phase,'hold');}finally{f.host.stop();}});
 
 test('legacy records without creative ownership remain valid while forged ownership is rejected',async()=>{const {validAdvertisingScheduleRecord}=require('../advertising-schedule-host.cjs'),f=await fixture(1);try{const r=f.host.status().records[0];assert.equal(validAdvertisingScheduleRecord(r),true);assert.equal(validAdvertisingScheduleRecord({...r,creativeOffOwned:true}),true);assert.equal(validAdvertisingScheduleRecord({...r,creativeOffOwned:false}),true);for(const value of ['true',null,1,{}])assert.equal(validAdvertisingScheduleRecord({...r,creativeOffOwned:value}),false);}finally{f.host.stop();}});
+
+test('a missing peer budget blocks shared campaign and every creative/group ON before the first write',async()=>{
+ const reads=[];const f=await fixture(2,{checkStartBudget:async x=>{reads.push(x.scope.productId);return {ok:x.scope.productId!=='nad-2',reason:'budget_unavailable'};}});
+ try{f.clock('11T23:00:00');await f.host.runNow();f.calls.length=0;f.clock('12T18:00:00');await f.host.runNow();assert.ok(reads.includes('nad-1'));assert.ok(reads.includes('nad-2'));assert.deepEqual(f.calls,[]);assert.ok(f.host.status().records.every(r=>r.phase==='hold'));}finally{f.host.stop();}
+});
+
+test('all peer budgets pass before parent ON and already resumed peers do not block the remaining starts',async()=>{
+ let f;const checks=[];f=await fixture(2,{checkStartBudget:async x=>{assert.equal(f.states.get(x.scope.productId).running,false);checks.push(x.scope.productId);return {ok:true};}});
+ try{f.clock('11T23:00:00');await f.host.runNow();f.calls.length=0;f.clock('12T18:00:00');await f.host.runNow();assert.ok(f.host.status().records.every(r=>r.phase==='running'));assert.deepEqual(checks.slice(0,2),['nad-1','nad-2']);assert.equal(f.calls.filter(x=>x==='CAMPAIGN_ON').length,1);}finally{f.host.stop();}
+});

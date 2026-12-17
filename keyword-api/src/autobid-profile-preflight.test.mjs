@@ -22,3 +22,23 @@ test('cancellation, expiration, backwards clock and malformed inputs fail closed
 test('slow final reads cannot outlive authority or observation and spending freshness',async()=>{
  for(const [mode,reason] of [['authority','authority_changed'],['observation','target_unavailable'],['budget','budget_unavailable']]){const f=fixture();let time=f.deps.now();const initial=time;f.deps.now=()=>time;if(mode==='authority')f.authority.expiresAtMs=initial+1;if(mode==='budget')f.budget.observedAtMs=initial-59999;const read=f.deps.profiles.call;let calls=0;f.deps.profiles.call=async x=>{if(++calls===2)time+=mode==='observation'?60001:2;return read(x);};assert.equal((await f.run()).reason,reason,mode);}
 });
+
+test('future registration skips unknown, stale or reached daily spend; due start still reads and enforces it',async()=>{
+ for(const reason of ['budget_unavailable','budget_reached']){
+  const f=fixture();f.p.settings.windows[0].startMinute=900;
+  Object.assign(f.state,{startAllowed:false,blockReason:reason,spendWon:null,observedAtMs:null});
+  let reads=0;f.deps.readBudget=async()=>{reads++;return null;};
+  assert.equal((await f.run()).ok,true);assert.equal(reads,0);
+  f.p.settings.windows[0].startMinute=840;
+  assert.equal((await f.run()).reason,'budget_unavailable');assert.equal(reads,1);
+ }
+});
+
+test('registration crossing into its start window must recheck rather than bypass spend',async()=>{
+ const f=fixture();f.p.settings.windows[0].startMinute=841;
+ let time=f.deps.now();f.deps.now=()=>time;
+ const read=f.deps.profiles.call;let calls=0;
+ f.deps.profiles.call=async x=>{const value=await read(x);if(++calls===2)time+=60000;return value;};
+ f.deps.readBudget=async()=>{throw Error('registration must not request spend');};
+ assert.equal((await f.run()).reason,'budget_unavailable');
+});

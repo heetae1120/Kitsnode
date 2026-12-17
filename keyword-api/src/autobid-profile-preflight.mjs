@@ -1,3 +1,4 @@
+import {isFutureAdvertisingReservation} from './autobid-profile-start-timing.mjs';
 import {validAdvertisingProfileData,validAdvertisingProfileScope,profileUuid} from './autobid-advertising-profiles.mjs';
 import {validExecutionControlState} from './autobid-execution-control-store.mjs';
 const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;
@@ -30,16 +31,18 @@ export function createAutobidProfilePreflight({enabled=false,profiles,drafts,res
    const first=await readProfile();active();const p=first?.item;if(first?.ok!==true||!profileValid(p))return fail('profile_changed');
    const draft=await drafts.read(target);active();if(draft?.ok!==true||!Number.isSafeInteger(draft.revision)||draft.revision<1||!same(draft.settings,p.settings))return fail('profile_not_applied');
    const state=await readControl(target);active();if(!validExecutionControlState(state,clock()))return fail('control_unavailable');if(state.running||state.inFlight)return fail('group_busy');
-   if(!['none','not_configured','approval_required','agreement_required'].includes(state.blockReason))return fail(state.blockReason);
+   if(!['none','not_configured','approval_required','agreement_required','budget_unavailable','budget_reached'].includes(state.blockReason))return fail(state.blockReason);
    const context=await readContext(target);active();if(!context||context.draftRevision!==draft.revision||context.draftGeneration!==draft.generation||!context.binding)return fail('target_unavailable');
+   const reserved=isFutureAdvertisingReservation(p,active());
    const observation=await readObservation({context,signal});active();if(!observation||!(observation.source==='naver_searchad'||observation.source==='naver_searchad_inspection'&&observation.inspectionOnly===true)||!same(observation.binding,context.binding)||!fresh(observation.observedAtMs)||!integer(observation.bid)||observation.bid<50||observation.bid>100000||observation.bid%10!==0||typeof observation.useGroupBid!=='boolean')return fail('target_unavailable');
    // Group-bid conversion is a write and remains a later explicit start step.
-   const budget=await readBudget({...target,binding});active();if(!budgetValid(budget,p))return fail(budget?.status==='reached'||integer(budget?.spendWon)&&budget.spendWon>=p.settings.dailyBudget?'budget_reached':'budget_unavailable');
+   const budget=reserved?null:await readBudget({...target,binding});active();if(!reserved&&!budgetValid(budget,p))return fail(budget?.status==='reached'||integer(budget?.spendWon)&&budget.spendWon>=p.settings.dailyBudget?'budget_reached':'budget_unavailable');
    const finalProfile=await readProfile(),finalDraft=await drafts.read(target),finalState=await readControl(target),finalAuthority=await authorize(target),finalBinding=await resolveTarget(target);active();
    if(finalProfile?.ok!==true||!profileValid(finalProfile.item)||!same(finalProfile.item,p)||!same(finalDraft,draft))return fail('profile_changed');
    if(!same(finalAuthority,authority)||finalAuthority.expiresAtMs<=active()||!same(finalBinding,binding)||await rankSourceReady()!==true)return fail('authority_changed');
    if(!validExecutionControlState(finalState,clock())||!same(finalState,state))return fail('control_changed');
-   if(!fresh(observation.observedAtMs))return fail('target_unavailable');if(!budgetValid(budget,p))return fail('budget_unavailable');
+   if(!fresh(observation.observedAtMs))return fail('target_unavailable');if(!reserved&&!budgetValid(budget,p))return fail('budget_unavailable');
+   if(reserved&&!isFutureAdvertisingReservation(p,active()))return fail('budget_unavailable');
    return {ok:true,mode:'read_only',profileId:p.id,profileRevision:p.revision,checkedAtMs:active(),individualBidSetupRequired:observation.useGroupBid};
   }catch(error){return fail(['cancelled','authority_changed','clock_unavailable'].includes(error?.message)?error.message:'preflight_unavailable');}
  };

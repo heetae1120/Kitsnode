@@ -15,6 +15,7 @@ for(const bootstrapInside of [false,true])test('private runtime '+(bootstrapInsi
  const session=()=>({actorId,sessionId,token:'SYNTHETIC_ONLY',expiresAtMs:at('08T00:00:00')});
  const frame={url:'kitsadmin://ui/index.html'},webContents={mainFrame:frame,isDestroyed:()=>false};
  let proofUntil=0;const transport=async(url,init)=>{assert.equal(init.method,'POST');const body=JSON.parse(init.body);calls.push({route:new URL(url).pathname,body});
+  if(url.endsWith('/autobid-profile-preflight'))return Response.json({ok:true,mode:'read_only',profileId,profileRevision:2,checkedAtMs:time,individualBidSetupRequired:false});
   if(url.endsWith('/autobid-target-refresh')){proofUntil=time+300000;return Response.json({ok:true,...scope});}
   if(url.endsWith('/autobid-advertising-profiles')&&time>=proofUntil)return new Response(null,{status:409});
   if(url.endsWith('/autobid-advertising-profiles'))return Response.json({ok:true,mode:'saved_profiles',execution:'disabled',generation,item:profile,revision:2});
