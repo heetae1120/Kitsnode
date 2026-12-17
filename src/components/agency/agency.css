@@ -1,28 +1,27 @@
+/* Keep all landing styles local. The global layout owns the font, account and legal footer. */
+html:has([data-kn-home]){scroll-padding-top:76px}
 .kn-home{
-  --kn-hero-bg:var(--light-sky);
-  --kn-hero-ink:var(--ink-blue);
-  --kn-services-bg:var(--light-sky);
-  --kn-hero-sub:var(--slate);
-  --kn-hero-line:var(--glass-line);
-  --kn-gutter:clamp(20px,4.6vw,76px);
-  --kn-masthead:76px;
-  background:var(--kn-hero-bg);
-  color:var(--kn-hero-ink);
+  --blue:#172b4d;--gutter:6.25vw;--ease:cubic-bezier(.21,.7,.24,1);
+  --kn-masthead:76px;--kn-gutter:clamp(20px,4.6vw,76px);
+  --kn-hero-ink:#172b4d;--kn-hero-bg:#bcd3ea;--kn-hero-line:rgb(255 255 255 / .76);
+  color:var(--blue);background:var(--kn-hero-bg);
   font-family:var(--font-pretendard),system-ui,sans-serif;
-  word-break:keep-all;
+  font-size:1rem;line-height:normal;letter-spacing:-.025em;word-break:keep-all;
 }
-html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
-
-.kn-skip{position:fixed;z-index:3000;top:-120px;left:16px;padding:12px 16px;border-radius:10px;background:var(--navy);color:#fff;font-size:15px;text-decoration:none}
-.kn-skip:focus{top:12px}
-.kn-home :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:6px}
-
-/* Masthead */
+.kn-home .kn-skip{position:fixed;z-index:3000;top:-120px;left:16px;padding:12px 16px;border-radius:10px;background:var(--blue);color:white}
+.kn-home .kn-skip:focus{top:12px}
+.kn-home :is(a,button):focus-visible{outline:3px solid currentColor;outline-offset:5px}
+.kn-home-main :is(a,button){touch-action:manipulation;scroll-margin-block:8px}
+:where(.kn-home-main) a{display:inline-flex;align-items:center}
+:where(.kn-home-main) button{letter-spacing:inherit}
+:where(.kn-home-main) sup{position:static;line-height:normal}
+html body .kn-home .kn-masthead.kn-masthead{--menu-ink:var(--kn-hero-ink);--menu-paper:var(--kn-hero-bg)}
+.kn-masthead a{outline-offset:4px}
 .kn-masthead{
   position:fixed;inset:0 0 auto;z-index:1000;height:var(--kn-masthead);
   display:flex;align-items:center;gap:clamp(20px,3vw,48px);padding:0 var(--kn-gutter);
   color:var(--kn-hero-ink);
-  background:color-mix(in srgb,var(--kn-hero-bg) 58%,transparent);
+  background:color-mix(in srgb,var(--kn-hero-bg) 72%,transparent);
   backdrop-filter:saturate(1.2) blur(14px);-webkit-backdrop-filter:saturate(1.2) blur(14px);
   border-bottom:1px solid color-mix(in srgb,var(--kn-hero-line) 70%,transparent);
 }
@@ -31,160 +30,306 @@ html:has(.kn-home){scroll-padding-top:var(--kn-masthead,76px)}
 .kn-masthead .public-categories{order:0;flex:0 1 auto;margin-left:auto;justify-content:flex-end;gap:clamp(18px,2.4vw,36px);background:none;color:inherit}
 .kn-masthead .public-categories a{position:relative;padding:10px 0;font-size:15px;font-weight:550;letter-spacing:-.01em;color:inherit;text-decoration:none;opacity:1}
 .kn-masthead .public-categories a:is(:hover,:focus-visible){opacity:1;color:inherit}
-.kn-masthead .public-categories a::after{content:"";position:absolute;left:0;right:0;bottom:4px;height:1.5px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .35s cubic-bezier(.2,.7,.1,1)}
-.kn-masthead .public-categories a:hover::after{transform:scaleX(1)}
+
 .kn-masthead-member{display:flex;align-items:center;gap:8px}
 .kn-masthead .as-header-login{
   display:inline-flex;align-items:center;gap:4px;min-height:40px;padding:0 18px;border-radius:999px;
   border:1px solid currentColor;background:rgb(255 255 255 / .11);color:inherit;font:inherit;font-size:14px;font-weight:600;
   white-space:nowrap;text-decoration:none;cursor:pointer;transition:background-color .25s,color .25s;
 }
-.kn-masthead .as-header-login:hover{background:var(--kn-hero-ink);color:var(--kn-hero-bg)}
-.kn-masthead .as-header-signup{font-weight:500;opacity:.75}
+
+.kn-masthead .as-header-signup{font-weight:500;opacity:.96}
 .kn-masthead [role=alert]{font-size:13px}
-
-
-/* Light and type use the same scene state. Interpolate the sky rather than cross-fading images. */
-.kn-home[data-masthead=hero]:has(.kn-hero-stage[data-scene=night]) .kn-masthead{
-  --kn-hero-ink:white;--kn-hero-bg:var(--ink-blue);--kn-hero-line:var(--ui-dark-line);
-}
-@property --hour-top{syntax:'<color>';inherits:false;initial-value:#8caed0}
-@property --hour-middle{syntax:'<color>';inherits:false;initial-value:#bcd3ea}
-@property --hour-base{syntax:'<color>';inherits:false;initial-value:#e76f3d}
-@property --kn-ambient-x{syntax:'<percentage>';inherits:false;initial-value:82%}
-@property --kn-ambient-y{syntax:'<percentage>';inherits:false;initial-value:18%}
-@property --kn-ambient-color{syntax:'<color>';inherits:false;initial-value:transparent}
-@property --kn-key-x{syntax:'<percentage>';inherits:true;initial-value:102%}
-@property --kn-key-y{syntax:'<percentage>';inherits:true;initial-value:86%}
-@property --kn-key-width{syntax:'<percentage>';inherits:true;initial-value:58%}
-@property --kn-key-height{syntax:'<percentage>';inherits:true;initial-value:64%}
-@property --kn-key-core{syntax:'<color>';inherits:true;initial-value:transparent}
-@property --kn-key-color{syntax:'<color>';inherits:true;initial-value:transparent}
-@property --kn-type-light{syntax:'<color>';inherits:true;initial-value:#fff}
-
-.kn-home-main{display:block;margin:0;padding:0;max-width:none;outline:none}
-.kn-hero{position:relative;height:300svh;margin:0}
-.kn-hero-stage{
-  --kn-light-duration:740ms;
-  --kn-light-ease:cubic-bezier(.44,0,.25,1);
-  --kn-handoff:0;
-  --kn-handoff-light:clamp(0,var(--kn-handoff) * 2.4,1);
-  --kn-handoff-copy:clamp(0,(var(--kn-handoff) - .10) * 2.2,1);
-  position:sticky;top:0;height:100svh;overflow:hidden;isolation:isolate;
-  background:linear-gradient(164deg,var(--hour-top),var(--hour-middle) 49%,var(--hour-base));
-  color:var(--kn-type-light);
-  transition:--hour-top var(--kn-light-duration) var(--kn-light-ease),
-    --hour-middle var(--kn-light-duration) var(--kn-light-ease),
-    --hour-base var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-x var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-y var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-width var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-height var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-core var(--kn-light-duration) var(--kn-light-ease),
-    --kn-key-color var(--kn-light-duration) var(--kn-light-ease),
-    --kn-type-light var(--kn-light-duration) var(--kn-light-ease);
-}
-
-/* The stage scene also controls the clock and copy. Both light layers use these hours. */
-.kn-hero-stage[data-scene=dusk]{
-  --hour-top:var(--deep-sky);--hour-middle:var(--light-sky);--hour-base:var(--apricot);
-  --kn-key-x:92%;--kn-key-y:101%;--kn-key-width:94%;--kn-key-height:79%;
-  --kn-key-core:var(--orange);--kn-key-color:var(--peach);--kn-type-light:var(--ink-blue);
-}
-.kn-hero-stage[data-scene=night]{
-  --hour-top:#10233e;--hour-middle:var(--ink-blue);--hour-base:#0d203e;
-  --kn-key-x:-6%;--kn-key-y:-18%;--kn-key-width:70%;--kn-key-height:72%;
-  --kn-key-core:var(--light-sky);--kn-key-color:rgb(140 174 208 / .62);--kn-type-light:white;
-}
-.kn-hero-stage[data-scene=morning]{
-  --hour-top:var(--sky);--hour-middle:#dceefd;--hour-base:var(--ivory);
-  --kn-key-x:83%;--kn-key-y:-4%;--kn-key-width:80%;--kn-key-height:110%;
-  --kn-key-core:#fffdf0;--kn-key-color:#ffdc8e;--kn-type-light:var(--navy);
-}
-
-.kn-light{position:absolute;inset:0;pointer-events:none;opacity:calc(1 - var(--kn-handoff-light))}
-.kn-light-ambient,.kn-light-key{position:absolute;inset:0}
-.kn-light-ambient{
-  background:radial-gradient(ellipse 64% 93% at var(--kn-ambient-x) var(--kn-ambient-y),
-    var(--kn-ambient-color),
-    color-mix(in srgb,var(--kn-ambient-color) 64%,transparent) 29%,
-    color-mix(in srgb,var(--kn-ambient-color) 22%,transparent) 55%,transparent 92%);
-  transition:--kn-ambient-x var(--kn-light-duration) var(--kn-light-ease),
-    --kn-ambient-y var(--kn-light-duration) var(--kn-light-ease),
-    --kn-ambient-color var(--kn-light-duration) var(--kn-light-ease);
-}
-.kn-hero-stage[data-scene=dusk] .kn-light-ambient{
-  --kn-ambient-x:76%;--kn-ambient-y:66%;--kn-ambient-color:var(--ivory);
-}
-.kn-hero-stage[data-scene=night] .kn-light-ambient{
-  --kn-ambient-x:20%;--kn-ambient-y:6%;--kn-ambient-color:rgb(50 95 157 / .47);
-}
-.kn-hero-stage[data-scene=morning] .kn-light-ambient{
-  --kn-ambient-x:60%;--kn-ambient-y:39%;--kn-ambient-color:rgb(255 247 221 / .88);
-}
-.kn-light-key{
-  /* Dim the key while it passes between the two edges of the room. */
-  opacity:clamp(36%,max(calc(100% - (var(--kn-key-x) + 2%) * 3),calc((var(--kn-key-x) - 64%) * 2.9)),100%);
-  background:radial-gradient(ellipse var(--kn-key-width) var(--kn-key-height) at var(--kn-key-x) var(--kn-key-y),
-    var(--kn-key-core),
-    color-mix(in srgb,var(--kn-key-color) 73%,transparent) 21%,
-    color-mix(in srgb,var(--kn-key-color) 28%,transparent) 43%,
-    color-mix(in srgb,var(--kn-key-color) 7%,transparent) 66%,transparent 94%);
-}
-/* The staged time: small, top left, far quieter than the sentence. */
-.kn-clock{position:absolute;z-index:1;left:var(--kn-gutter);top:calc(var(--kn-masthead) + clamp(28px,5.5vh,64px));display:grid;margin:0;pointer-events:none;overflow:hidden;
-  opacity:calc(1 - var(--kn-handoff-copy));font-size:clamp(15px,1.15vw,19px);font-weight:600;line-height:1.2;letter-spacing:.06em;color:inherit;font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
-.kn-clock::after{content:"";display:block;width:28px;height:1px;margin-top:12px;background:currentColor;opacity:.55}
-.kn-clock-time{grid-area:1/1;transform:translateY(105%);opacity:0;transition:transform 230ms cubic-bezier(.55,0,.75,.2),opacity 160ms ease}
-.kn-clock-time[data-pos=before]{transform:translateY(-105%)}
-.kn-clock-time[data-pos=active]{transform:none;opacity:1;transition:transform 270ms cubic-bezier(.2,.75,.12,1) 50ms,opacity 240ms ease 50ms}
-
-/* The sentence: one left edge and one vertical position for every hour. */
-.kn-hero-copy{position:absolute;z-index:1;left:var(--kn-gutter);right:var(--kn-gutter);top:50%;display:grid;transform:translateY(-46%);translate:0 calc(var(--kn-handoff-copy) * -24px);opacity:calc(1 - var(--kn-handoff-copy))}
-.kn-hero-scene{grid-area:1/1;max-width:min(1240px,100%);pointer-events:none}
-.kn-hero-scene[data-active=true]{pointer-events:auto}
-.kn-hero-title{margin:0;font-size:clamp(40px,6.9vw,118px);font-weight:780;line-height:1.13;letter-spacing:-.055em;color:inherit}
-.kn-hero-mask{display:block;overflow:hidden;padding-bottom:.1em;margin-bottom:-.1em}
-/* Clear the old lines before the new lines rise from their masks. */
-.kn-hero-line{display:inline-block;transform:translateY(105%);transition:transform 150ms cubic-bezier(.55,0,.75,.2)}
-.kn-hero-scene[data-pos=before] .kn-hero-line{transform:translateY(-105%)}
-.kn-hero-scene[data-pos=active] .kn-hero-line{transform:none;transition:transform 360ms cubic-bezier(.2,.75,.12,1);transition-delay:calc(110ms + var(--line) * 24ms)}
-/* Progress: three marks, bottom left on the same edge as the copy. */
-.kn-hero-progress{position:absolute;z-index:1;left:var(--kn-gutter);bottom:clamp(26px,5vh,52px);opacity:calc(1 - var(--kn-handoff-copy))}
-.kn-hero-progress ol{display:flex;gap:6px;margin:0;padding:0;list-style:none}
-.kn-hero-progress button{display:grid;align-items:center;width:44px;height:32px;padding:0;border:0;color:inherit;background:none;cursor:pointer}
-.kn-hero-progress button i{display:block;width:100%;height:2px;background:color-mix(in srgb,currentColor 32%,transparent);transform-origin:left;transition:background-color .4s ease}
-.kn-hero-progress button[aria-current=step] i{background:currentColor}
-.kn-hero-progress button:hover i{background:currentColor}
-.kn-hero-progress button[aria-current=step]:hover i{background:currentColor}
-
+.kn-masthead .public-categories{display:flex;align-items:center;white-space:nowrap}
+.kn-masthead .public-categories a{min-height:44px}
 @media (max-width:760px){
   .kn-home{--kn-masthead:64px}
+  html:has([data-kn-home]){scroll-padding-top:64px}
   .kn-masthead{gap:14px}
   .kn-masthead-mark{font-size:21px}
   .kn-masthead .public-categories{gap:14px;flex-basis:auto}
   .kn-masthead .public-categories a{font-size:14px}
   .kn-masthead .as-header-login{min-height:36px;padding:0 12px;font-size:13px}
   .kn-masthead .as-header-signup{display:none}
-  .kn-clock{top:calc(var(--kn-masthead) + 24px);font-size:14px}
-  .kn-hero-copy{transform:translateY(-42%)}
-  .kn-hero-title{font-size:clamp(30px,8.6vw,46px);line-height:1.2;letter-spacing:-.05em}
-  .kn-hero-stage[data-scene=dusk]{--kn-key-x:93%;--kn-key-width:126%;--kn-key-height:57%}
-  .kn-hero-stage[data-scene=night]{--kn-key-width:91%;--kn-key-height:63%}
-  .kn-hero-stage[data-scene=morning]{--kn-key-width:151%;--kn-key-height:93%}
 }
 @media (max-width:360px){.kn-masthead .public-categories a{font-size:13px}.kn-masthead-mark{font-size:19px}}
 
-/* Short landscape viewports need room between the clock and the progress marks. */
-@media (orientation:landscape) and (max-height:480px){
-  .kn-clock{top:calc(var(--kn-masthead) + 8px)}
-  .kn-hero-copy{top:55%}
-  .kn-hero-progress{bottom:16px}
+@media(max-width:350px){
+ .kn-masthead{--kn-gutter:12px;gap:10px}
+ .kn-masthead .public-categories{gap:10px}
+ .kn-masthead .as-header-login{padding:0 9px}
 }
 
-@media (prefers-reduced-motion:reduce){
-  .kn-hero-stage,.kn-light-ambient,.kn-clock-time,.kn-hero-line,.kn-masthead .public-categories a::after{transition:none!important;transition-delay:0s!important}
-  .kn-hero-copy{translate:none}
-  .kn-hero-line,.kn-clock-time[data-pos=active]{transform:none}
-  .kn-hero-scene:not([data-active=true]),.kn-clock-time:not([data-pos=active]){visibility:hidden}
+.kn-day-icon{width:1.4em;height:1.4em;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.kn-day-wrap{width:min(100% - 2 * var(--gutter),1720px);margin-inline:auto}
+/* First screen. The three light fields are static textures and the text stays in flow. */
+.kn-day-hero{
+  --period:30s;
+  --ink:#0c274e;
+  --vertical:clamp(22px,4.05svh,66px);
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:100vh;min-height:100svh;
+  display:grid;grid-template-rows:1fr auto;padding-top:var(--kn-masthead);
+  background:#bcd3ea;color:var(--ink);
+}
+.kn-day-skies,.kn-day-sky{position:absolute;inset:0;pointer-events:none}
+.kn-day-skies{z-index:-1;overflow:hidden;background-color:#bcd3ea}
+.kn-day-evening{
+  background:
+    radial-gradient(ellipse 88% 100% at 101% 112%,#ed632f 0%,#f6834f 17%,#ffb182c9 37%,#ffdbc167 59%,transparent 80%),
+    radial-gradient(ellipse 56% 64% at 56% 50%,#f1eff1 2%,#e4effb86 36%,transparent 81%),
+    radial-gradient(ellipse 82% 114% at -3% -1%,#648ab8 0%,#6d99d1 25%,#84afe3 54%,transparent 86%),
+    radial-gradient(ellipse 55% 77% at 5% 94%,#9bb9e6 0%,#b9c9e7b3 44%,transparent 88%),
+    linear-gradient(166deg,#8bb6e7 0%,#bcd3ea 33%,#fce2d0 65%,#f2a36b 95%);
+}
+.kn-day-midnight{
+  opacity:0;
+  background:
+    radial-gradient(ellipse 76% 108% at -5% -5%,#456381 0%,#284b78 28%,#123363 56%,transparent 89%),
+    radial-gradient(ellipse 54% 78% at 56% 45%,#092550 0%,transparent 85%),
+    linear-gradient(156deg,#122f57,#051d44 55%,#021339);
+}
+.kn-day-dawn{
+  opacity:0;
+  background:
+    radial-gradient(ellipse 32% 51% at 100% -1%,#fffdf0 0%,#fff7d999 46%,transparent 87%),
+    radial-gradient(ellipse 46% 82% at 94% 23%,#ffecaa 0%,#fff0bf 32%,#fff2cd99 61%,transparent 98%),
+    radial-gradient(ellipse 65% 95% at 0% -3%,#8caed0 0%,#9ec3e7 35%,#b4d9fb9c 70%,transparent 100%),
+    linear-gradient(162deg,#add2f2 0%,#e3f3ff 53%,#fff3e3 84%);
+}
+/* Dusk is the base. Bring dawn in behind opaque night, then reveal it.
+   Equal endpoints and zero end slopes prevent a visible loop boundary. */
+@keyframes kn-night-sky{
+  0%,66.6667%,100%{opacity:0}
+  33.3333%{opacity:1}
+}
+@keyframes kn-day-sky{
+  0%,27%,100%{opacity:0}
+  40%,66.6667%{opacity:1}
+}
+/* Frosted light is part of the night sky. Text, controls and wordmark never cross-fade. */
+.kn-day-midnight::after{
+  content:"";position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 64% 51% at 31% 48%,#eef6fff0 0%,#cadffbd9 36%,#97b8e659 72%,transparent 100%),
+    radial-gradient(ellipse 54% 49% at 71% 35%,#daeaffed 1%,#b7d2f5c9 34%,#6b95ca61 70%,transparent 100%),
+    linear-gradient(170deg,#7292be50,transparent 69%);
+}
+@media(prefers-reduced-motion:no-preference){
+  .kn-day-midnight{animation:kn-night-sky var(--period) ease-in-out infinite}
+  .kn-day-dawn{animation:kn-day-sky var(--period) ease-in-out infinite}
+}
+.kn-day-style-link:after{content:"";background:currentColor;position:absolute;left:0;right:0;bottom:4px;height:1px;transform-origin:left;transform:scaleX(0);transition:transform .4s var(--ease)}
+@media (hover:hover) and (pointer:fine){
+.kn-day-style-link:hover:after{transform:scaleX(1)}}
+.kn-day-route-name{display:flex;align-items:center;justify-content:space-between}
+.kn-day-opening{position:relative;display:grid;justify-items:center;align-content:center;width:100%;text-align:center;padding:clamp(38px,5.4svh,86px) 3.5vw clamp(38px,5.4svh,86px)}
+.kn-day-message{min-width:0;max-width:100%}
+.kn-home-main h1{font-size:clamp(3rem,min(6.38vw,10.7svh),9.25rem);line-height:1.095;letter-spacing:-.054em;font-weight:800}
+.kn-day-message p{font-size:clamp(1.1rem,min(1.74vw,3.04svh),2.85rem);font-weight:510;line-height:1.5;margin-top:clamp(20px,min(1.91vw,3.4svh),48px);letter-spacing:-.04em}
+.kn-day-cta{margin-top:clamp(30px,min(2.62vw,4.5svh),74px);border-radius:100px;background-color:var(--ink);color:white;font-weight:655;font-size:clamp(1.125rem,min(1.53vw,2.8svh),2.65rem);letter-spacing:-.03em;gap:.85em;min-height:2.95em;padding:.5em 1.93em;justify-content:center;transition:transform .4s var(--ease),box-shadow .4s}
+.kn-day-cta .kn-day-icon{width:1.25em}
+.kn-day-cta .kn-day-icon,.kn-day-route-action .kn-day-icon{transition:transform .4s var(--ease)}
+@media (hover:hover) and (pointer:fine){
+.kn-day-cta:hover{transform:translateY(-3px);box-shadow:0 11px 25px #182f5620}}
+@media (hover:hover) and (pointer:fine){
+.kn-day-cta:hover .kn-day-icon,.kn-day-path:hover .kn-day-route-action .kn-day-icon{transform:translateX(5px)}}
+/* Growth record. A single link, combining the brand case and the entry to the work section. */
+.kn-day-base{display:flex;justify-content:center;padding:0 var(--kn-gutter) max(var(--vertical),env(safe-area-inset-bottom))}
+.kn-day-record{
+  display:grid;grid-template-columns:1.74fr 1fr 1fr 1fr auto;
+  align-items:center;position:relative;gap:1vw;width:min(100%,1560px);
+  padding:clamp(22px,3.4svh,42px) clamp(26px,2.75vw,58px);
+  color:var(--ink);border-radius:clamp(23px,2.15vw,42px);border:1px solid #ffffffc2;
+  background:linear-gradient(113deg,rgba(250,253,255,.83),rgba(245,249,255,.68) 53%,rgba(255,249,241,.76));
+  box-shadow:inset 0 1px 1px #fff9,0 8px 36px #203e720e;
+  -webkit-backdrop-filter:saturate(1.22) blur(20px);backdrop-filter:saturate(1.22) blur(20px);
+}
+.kn-day-record-lead{display:flex;align-items:center;gap:clamp(16px,1.35vw,26px)}
+.kn-day-record-lead .kn-cs-drawing{width:clamp(90px,8.3vw,148px);height:auto}
+.kn-day-record-lead span,.kn-day-metric>span{display:block;color:#2c4569;font-size:clamp(.88rem,1.03vw,1.2rem);font-weight:530;letter-spacing:-.027em}
+.kn-day-record-lead strong{display:block;font-size:clamp(1.36rem,1.78vw,2.05rem);font-weight:710;letter-spacing:-.047em;margin-top:.22em}
+.kn-day-metric{padding-left:3.75vw;border-left:1px solid #1350882e;white-space:nowrap}
+.kn-day-metric strong{display:block;margin-top:7px;font-size:clamp(2.1rem,2.75vw,3.35rem);letter-spacing:-.046em;line-height:1;font-weight:735}
+.kn-day-metric small{font-size:.76em;font-weight:675;margin-left:.05em;letter-spacing:-.05em}
+.kn-day-metric sup{font-size:.56em;vertical-align:.55em;margin-left:.09em;font-weight:640}
+.kn-day-down,.kn-day-controls button{
+  border-radius:50%;width:clamp(44px,3.6vw,62px);aspect-ratio:1;
+  border:1px solid #1f436541;justify-content:center;display:inline-flex;align-items:center;
+  transition:background .25s,transform .3s var(--ease);
+}
+.kn-day-down .kn-day-icon{transform:rotate(90deg);width:clamp(20px,1.7vw,28px);height:auto;aspect-ratio:1}
+@media (hover:hover) and (pointer:fine){
+.kn-day-record:hover .kn-day-down{background:#fffd;transform:translateY(3px)}}
+
+/* Services and interactive gallery */
+.kn-day-about{background:linear-gradient(166deg,#f5f9ff,#fff 55%);padding-block:clamp(76px,7.35vw,148px)}
+.kn-day-intro,.kn-day-case{display:grid;grid-template-columns:1fr 1.1fr;gap:7%;align-items:end}
+.kn-day-kicker{color:#42628c;font-size:clamp(.94rem,1.13vw,1.3rem);letter-spacing:.008em;font-weight:620;margin-bottom:1.1em}
+.kn-home-main h2{font-size:clamp(2.12rem,3.39vw,4.25rem);line-height:1.19;letter-spacing:-.058em;font-weight:730}
+.kn-day-detail,.kn-day-path p,.kn-day-answer p{font-size:clamp(1.05rem,1.23vw,1.5rem);color:#435976;font-weight:455;line-height:1.65;letter-spacing:-.032em}
+.kn-day-detail{max-width:29em;margin-bottom:.12em}
+.kn-day-case{margin-top:clamp(36px,4.15vw,82px);align-items:start}
+.kn-day-services{border-top:1.5px solid #183966;--indent:clamp(36px,3.5vw,62px)}
+.kn-day-service{border-bottom:1px solid #172b4d2b}
+.kn-day-service h3{font-size:clamp(1.37rem,1.89vw,2.3rem);font-weight:675;line-height:1.1;letter-spacing:-.043em}
+.kn-day-service h3 button{display:flex;align-items:center;width:100%;min-height:clamp(64px,5.49vw,104px);text-align:left}
+@media (hover:hover) and (pointer:fine){
+.kn-day-service h3 button:hover .kn-day-cross{background:#e9f0fb}}
+.kn-day-number{min-width:var(--indent);font-size:clamp(.9rem,1.03vw,1.18rem);color:#506b8a;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.kn-day-active .kn-day-number{color:#ae4016}
+.kn-day-cross{margin-left:auto;display:grid;place-items:center;position:relative;width:34px;height:34px;border-radius:50%;transition:background .3s}
+.kn-day-cross:before,.kn-day-cross:after{content:"";background:var(--blue);height:1.8px;width:16px;position:absolute}
+.kn-day-cross:after{transform:rotate(90deg);transition:transform .3s var(--ease)}
+.kn-day-active .kn-day-cross:after{transform:rotate(0)}
+.kn-day-answer{padding:0 1em clamp(22px,2.1vw,46px) var(--indent)}
+.kn-day-answer strong{display:block;font-size:clamp(1.06rem,1.38vw,1.65rem);font-weight:655;letter-spacing:-.036em;line-height:1.42}
+.kn-day-answer p{margin-top:.48em;font-size:clamp(1rem,1.1vw,1.3rem)}
+.kn-day-answer a{font-weight:650;font-size:clamp(1rem,1.1vw,1.3rem);margin-top:.84em;gap:.3em}
+@media (hover:hover) and (pointer:fine){
+.kn-day-answer a:hover{text-decoration:underline;text-underline-offset:.32em}}
+.kn-day-answer a .kn-day-icon{width:1.02em}
+.kn-day-work{min-width:0}
+.kn-day-gallery{aspect-ratio:1.52;isolation:isolate;position:relative;overflow:hidden;border-radius:clamp(20px,1.8vw,36px);background:#f3f5f9;touch-action:pan-y pinch-zoom}
+.kn-day-slide{position:absolute;inset:0;object-fit:cover;width:100%;height:100%;opacity:0;transition:opacity .28s;pointer-events:none;user-select:none;-webkit-user-drag:none}
+.kn-day-slide.kn-day-current{opacity:1}
+.kn-day-ad-slide{display:grid;grid-template-rows:1fr 1fr 1fr;background:radial-gradient(ellipse at 96% 105%,#577da1,transparent 58%),linear-gradient(128deg,#1a3966,#0a244b);color:#f7faff;padding:5% 8%}
+.kn-day-ad-item{display:flex;align-items:center;gap:clamp(16px,1.65vw,30px)}
+.kn-day-ad-item+.kn-day-ad-item{border-top:1px solid #ffffff34}
+.kn-day-ad-item b{font-size:clamp(1.17rem,1.52vw,1.8rem);letter-spacing:-.04em;font-weight:675}
+.kn-day-ad-item p{font-size:clamp(.96rem,1.07vw,1.25rem);letter-spacing:-.032em;line-height:1.45;color:#e3efff;margin-top:.27em}
+.kn-day-ad-item .kn-day-icon{width:clamp(34px,3.1vw,60px);height:auto;color:#ffcfac;stroke-width:2.2}
+.kn-day-gallery-bar{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.kn-day-gallery-bar p{display:flex;align-items:center;font-size:clamp(.94rem,1.07vw,1.22rem);font-weight:520;font-variant-numeric:tabular-nums;color:#566a85}
+.kn-day-current-no,.kn-day-caption{color:var(--blue);font-weight:640}
+.kn-day-caption{margin-left:18px;letter-spacing:-.02em}
+.kn-day-slash{font-weight:350;margin-inline:.42em}
+.kn-day-controls{display:flex;gap:8px}
+.kn-day-controls button{width:44px}
+@media (hover:hover) and (pointer:fine){
+.kn-day-controls button:hover{background:#e9f0fb}}
+.kn-day-previous .kn-day-icon{transform:rotate(180deg)}
+
+/* Direct entry to the existing diagnostic tools */
+.kn-day-diagnosis .kn-day-wrap{position:relative}
+.kn-day-diagnosis{padding-bottom:clamp(54px,6.7vw,136px);padding-top:clamp(72px,7.1vw,146px);background:radial-gradient(ellipse 53% 69% at 99% 105%,#e87640b0,transparent),linear-gradient(162deg,#8caed0 0%,#bcd3ea 29%,#fff3e3 64%,#f5c99b 98%);text-align:center}
+.kn-day-diagnosis .kn-day-kicker{color:var(--blue);margin-bottom:.95em}.kn-day-paths{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,2vw,34px);max-width:1310px;width:min(85%,100%);margin:clamp(36px,3.8vw,68px) auto 0}
+.kn-day-path{position:relative;isolation:isolate;flex-direction:column;align-items:flex-start;text-align:left;padding:clamp(28px,3.18vw,58px);border-radius:clamp(24px,2.45vw,40px);background:linear-gradient(128deg,#ffffffa0,#ffffff45);border:1px solid #fff9;box-shadow:0 8px 42px #344e7610,inset 0 1px 3px white;transition:transform .45s var(--ease),box-shadow .45s}
+@media (hover:hover) and (pointer:fine){
+.kn-day-path:hover{transform:translateY(-7px);box-shadow:0 18px 44px #344e7622,inset 0 1px 4px white}}
+.kn-day-path.kn-day-player{background:linear-gradient(132deg,#2c5086ee,#152b50fa 90%);color:#fff;box-shadow:0 9px 45px #10274620,inset 0 1px 3px #ffffff62}
+.kn-day-player p{color:#e1ecff}.kn-day-route-name{width:100%;line-height:1;letter-spacing:.04em;font-size:clamp(1rem,1.17vw,1.45rem);font-weight:640}.kn-day-route-name .kn-day-icon{width:1.7em;height:1.7em}
+.kn-day-path h3{font-size:clamp(1.6rem,2.03vw,2.5rem);letter-spacing:-.055em;line-height:1.2;font-weight:695;margin:clamp(36px,4vw,82px) 0 .54em}.kn-day-path p{margin-bottom:2.2em}
+.kn-day-route-action,.kn-day-style-link{display:inline-flex;align-items:center;gap:.6em;font-size:clamp(1rem,1.24vw,1.48rem);font-weight:620;letter-spacing:-.03em;margin-top:auto}
+.kn-day-style-link{position:relative;margin-top:clamp(28px,3.5vw,64px);font-weight:545;min-height:44px}.kn-day-style-link .kn-day-icon{width:1.15em}
+.kn-day-top{position:absolute;right:0;bottom:0;min-width:44px;min-height:44px;justify-content:center;border-radius:50%;border:1px solid #172b4d44}.kn-day-top .kn-day-icon{transform:rotate(-90deg)}
+
+/* Compact layouts */
+@media(max-width:1100px){
+  :root{--gutter:5vw}.kn-day-paths{width:100%}
+  .kn-day-record{padding-inline:2.5vw}
+  .kn-day-record-lead{gap:12px}
+  .kn-day-record-lead .kn-cs-drawing{width:8vw}
+  .kn-day-record-lead strong{font-size:1.32rem}
+  .kn-day-metric{padding-left:2.8vw}
+  .kn-day-metric strong{font-size:2rem}
+  .kn-day-case{gap:4.5%}.kn-day-intro{gap:4.5%}
+  .kn-day-gallery{aspect-ratio:1.12}
+  .kn-day-ad-item{gap:.84em}
+  .kn-day-ad-slide{padding:5%}
+}
+@media(max-width:840px){
+ :root{--gutter:6.3vw}
+ .kn-day-hero{--vertical:clamp(17px,3.35svh,38px)}
+ .kn-day-midnight::after{background:radial-gradient(ellipse 110% 43% at 18% 45%,#e8f1ffef 0%,#d6e7ffb8 37%,#a2c1ed62 65%,transparent 100%),radial-gradient(ellipse 86% 41% at 90% 33%,#daeaffee,#c1dafab8 36%,#83a8d954 70%,transparent),linear-gradient(165deg,#7292be40,transparent 50%)}
+ .kn-day-opening{padding:clamp(36px,5.4svh,56px) 3.8vw clamp(26px,3.8svh,40px)}
+ .kn-home-main h1{font-size:clamp(1.55rem,8.87vw,4.4rem);line-height:1.2;letter-spacing:-.064em}
+ .kn-day-message p{font-size:clamp(.98rem,3.98vw,1.44rem);margin-top:clamp(20px,3.5svh,34px);line-height:1.55;letter-spacing:-.043em}
+ .kn-day-message p span{display:block}
+ .kn-day-cta{font-size:clamp(1.02rem,4vw,1.3rem);padding:0 1.75em;min-height:3.15em;margin-top:clamp(29px,4.55svh,44px)}
+ .kn-day-base{padding:0 5.2vw max(var(--vertical),env(safe-area-inset-bottom))}
+ .kn-day-record{position:relative;grid-template-columns:1fr 1fr 1.1fr;gap:0;padding:20px;border-radius:23px;max-width:580px}
+ .kn-day-record-lead{grid-column:1/-1;border-bottom:1px solid #16376526;padding:0 45px 16px 0;margin-bottom:16px;gap:14px}
+ .kn-day-record-lead .kn-cs-drawing{width:23%;max-width:96px}
+ .kn-day-record-lead span{font-size:clamp(.8rem,3.1vw,1rem)}
+ .kn-day-record-lead strong{font-size:clamp(1.15rem,4vw,1.6rem)}
+ .kn-day-record .kn-day-down{position:absolute;top:22px;right:18px;width:36px}
+ .kn-day-record .kn-day-down svg{width:19px}
+ .kn-day-metric{text-align:center;padding-inline:2px}
+
+ .kn-day-record-lead+.kn-day-metric{border:0}
+ .kn-day-metric strong{font-size:clamp(1.42rem,5.85vw,2.1rem)}
+ .kn-day-metric>span{font-size:clamp(.78rem,3vw,.94rem);letter-spacing:-.045em}
+ .kn-day-metric small{font-size:.67em}.kn-day-metric sup{font-size:.49em;margin-top:0}
+ .kn-day-intro,.kn-day-case{display:flex;flex-direction:column;align-items:stretch;gap:19px}
+ .kn-day-detail{max-width:36em}.kn-day-about{padding:58px 0 64px}
+ .kn-day-case{margin-top:30px;gap:10px}
+ .kn-day-services{order:2}.kn-day-work{order:1}
+ .kn-day-gallery{aspect-ratio:1.62;border-radius:18px}
+ .kn-day-gallery-bar{margin-top:7px}
+ .kn-day-caption{margin-left:12px}
+ .kn-day-gallery-bar p{font-size:.9rem}
+ .kn-day-service h3 button{min-height:62px}
+ .kn-day-service h3{font-size:1.35rem}
+ .kn-day-answer{padding:0 0 21px}.kn-day-answer strong{font-size:1.08rem}
+ .kn-day-number{min-width:36px}
+ .kn-day-ad-item b{font-size:clamp(.975rem,3.85vw,1.22rem)}
+ .kn-day-ad-item p{font-size:clamp(.825rem,3.5vw,1rem);margin-top:3px}
+ .kn-day-ad-item .kn-day-icon{width:clamp(28px,7.8vw,40px)}
+ .kn-day-ad-item{gap:11px}
+ .kn-day-ad-slide{padding:2% 5%}
+ .kn-day-paths{grid-template-columns:1fr;max-width:540px;margin-top:30px}.kn-day-path{padding:26px}.kn-day-path h3{font-size:clamp(1.35rem,5.72vw,1.82rem);margin-top:28px}.kn-day-path p,.kn-day-detail{font-size:1rem}.kn-day-path p{margin-bottom:1.67em}
+ .kn-home-main h2{font-size:clamp(1.72rem,7.25vw,2.6rem)}.kn-day-kicker{margin-bottom:14px}.kn-day-route-name{font-size:.94rem}.kn-day-route-name .kn-day-icon{width:24px;height:24px}.kn-day-wide{display:none}.kn-day-diagnosis{padding-top:58px}
+}
+@media(max-width:520px){
+ .kn-day-gallery{aspect-ratio:1.34}
+ .kn-day-record{padding:16px 10px}
+ .kn-day-record-lead{padding-left:8px;gap:10px}
+ .kn-day-record .kn-day-down{right:13px}
+ .kn-day-metric strong{margin-top:6px}
+}
+@media(max-width:380px){
+ .kn-day-path{padding:21px}
+ .kn-day-record-lead .kn-cs-drawing{width:20%}
+ .kn-day-record-lead span{font-size:.76rem;letter-spacing:-.045em}
+ .kn-day-metric>span{font-size:.75rem}
+ .kn-day-metric strong{font-size:1.28rem}
+ .kn-day-ad-item p{font-size:.8rem;line-height:1.3}
+ .kn-day-ad-item .kn-day-icon{width:24px}
+ .kn-day-gallery{aspect-ratio:1.13}
+ .kn-day-opening{padding-block:36px}
+}
+@media(max-height:660px){
+ .kn-day-opening{padding-block:28px}
+ .kn-day-hero{--vertical:14px}
+ .kn-day-record{padding-block:14px}
+ .kn-day-message p{margin-top:15px}
+ .kn-day-cta{margin-top:21px}
+ .kn-day-midnight::after{inset:-5% 0 -5%}
+}
+@media(max-height:510px) and (orientation:landscape){
+ .kn-day-hero{--vertical:10px}
+ .kn-day-opening{padding-block:24px}
+ .kn-home-main h1{font-size:min(6.65vw,11.9svh);line-height:1.1}
+ .kn-day-message p{font-size:clamp(.95rem,2.15vw,1.2rem);margin-top:12px}.kn-day-message p span{display:inline}
+ .kn-day-cta{font-size:1rem;min-height:44px;margin-top:18px}
+}
+/* Contour drawing of the two products from the existing brand case study. */
+.kn-day-record-lead .kn-cs-drawing{flex-shrink:0}
+.kn-day-record-lead .kn-cs-drawing g{fill:none;stroke:#163966;stroke-linejoin:round;stroke-linecap:round}
+.kn-day-record-lead :is(.kn-sk-outline,.kn-sk-accent){stroke-width:6}
+.kn-day-record-lead :is(.kn-sk-detail,.kn-sk-accent.is-soft){stroke-width:4}
+.kn-day-record-lead :is(.kn-sk-construct,.kn-sk-hatch,.kn-sk-soft,.kn-sk-hidden){stroke-width:2.5;opacity:.56}
+.kn-day-record-lead :is(.kn-sk-center,.kn-sk-hidden){stroke-dasharray:9 9}
+.kn-day-controls button:active,.kn-day-cta:active{transform:scale(.97)}
+@media(max-width:390px){
+  .kn-home .kn-masthead-member{gap:5px}
+  .kn-masthead-member:has(button) .as-header-login{padding-inline:6px;font-size:12px}
+  .kn-home .kn-masthead:has(.kn-masthead-member button){gap:8px;--kn-gutter:9px}
+  .kn-masthead:has(.kn-masthead-member button) .public-categories{gap:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  html:has([data-kn-home]){scroll-behavior:auto}
+  .kn-home *,.kn-home *::before,.kn-home *::after{transition:none!important}
+  .kn-home-main :is(.kn-day-path,.kn-day-cta):is(:hover,:active){transform:none}
 }

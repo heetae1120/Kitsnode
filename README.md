@@ -12,7 +12,7 @@
 
 | 경로 | 내용 | 주요 파일 |
 |---|---|---|
-| `/` | 크리에이티브 스튜디오 홈 (GSAP 스크롤 장면) | `src/components/agency/`, `src/data/agency-content.ts` |
+| `/` | 크리에이티브 스튜디오 홈 (배경 순환, 성장 기록, 업무 소개, 진단 선택) | `src/components/agency/agency-home.tsx`, `service-gallery.tsx`, `agency.css` |
 | `/tools/` | 상품 진단 (`?view=ad-check`로 광고 점검 화면) | `src/components/marketing-planner.tsx` |
 | `/tools/start/` | 첫 판매 진단 소개 → `/tools/starter/`로 이동 | `src/app/tools/start/page.tsx` |
 | `/tools/starter/` | STARTER 수익 구조 진단 | `marketing-planner.tsx` (`mode="starter"`) |
