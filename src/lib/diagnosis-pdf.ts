@@ -161,7 +161,7 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   text('한 개 판매 후 '+value(f.contribution)+' · 제작비와 인증비 배분 후 개당 '+value(f.unit));
   text('개당 변동비 '+amount(f.variable)+' · 원가 '+amount(p.cost)+' · 수수료 '+amount(f.fee)+' ('+num(p.feePercent)+'%)',10,muted);
   text('개당 배송·물류비 '+amount(p.logistics)+' · 포장비 '+amount(p.packaging)+' · 예상 반품비 '+amount(p.returns)+(p.returnRate!==undefined?' ('+num(p.returnRate)+'% × '+amount(p.returnHandling!)+')':''),10,muted);
-  text('광고비와 입력하지 않은 세금 등은 제외했습니다.',10,muted);
+  text('광고비와 입력하지 않은 세금 등은 제외했습니다.'+(r.examples?' 추가 비용에 참고값이 포함되어 있습니다.':''),10,muted);
   section('판매를 시작하고 얼마가 남을까요?');
   text('총예산 '+amount(p.available)+' · 초기 필수 지출 '+amount(f.initial)+' · '+(f.shortfall?'부족 자금 '+amount(f.shortfall):'잔여 운영자금 '+amount(f.remaining)),12);
   text('상품 매입비 '+amount(f.purchase)+' · 제작비 '+amount(p.fixed)+' · 인증비 '+amount(p.certification)+(f.shortfall?' · 최대 매입 '+num(f.capacity!)+'개':''),10);

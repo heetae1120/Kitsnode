@@ -374,6 +374,7 @@ export function FinanceView({record, onPriceChange, onEdit, back, children, deta
           {record.name}　·　판매가 {money(p.price)}　·　초도 수량 {pieces(p.quantity)}{' '}
           {!onEdit && '　·　' + day(record.createdAt) + ' 저장 기준'}
         </p>
+        {record.examples && <p>추가 비용에 참고값이 포함되어 있어요. 실제 견적에 맞춰 수정할 수 있어요.</p>}
       </header>
       <Verdict
         f={f}

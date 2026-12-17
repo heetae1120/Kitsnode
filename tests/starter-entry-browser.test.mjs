@@ -202,3 +202,83 @@ test(
     assert.deepEqual(attempts, []);
   },
 );
+
+test(
+  'STARTER fills only blank costs on request and retains editable examples through resume and report',
+  {skip: !pw || !base, timeout: 60000},
+  async (t) => {
+    assert.equal(new URL(base).hostname, '127.0.0.1');
+    const browser = await createRequire(import.meta.url)(pw).chromium.launch({
+      executablePath: process.env.KITS_CHROME_PATH,
+      headless: true,
+    });
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
+    page.setDefaultTimeout(9000);
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.route('**/*', (r) =>
+      new URL(r.request().url()).origin === new URL(base).origin ? r.continue() : r.abort(),
+    );
+    const field = (key) => page.locator('#mp-' + key);
+    const fill = async (key, value) => {
+      await field(key).focus();
+      await field(key).fill(value);
+    };
+    const button = (name) => page.getByRole('button', {name, exact: true});
+    const apply = button('참고값 넣기');
+    const checkValues = async (values) => {
+      for (const [key, value] of Object.entries(values))
+        assert.equal((await field(key).inputValue()).replaceAll(',', ''), value, key);
+    };
+    await page.goto(new URL('/tools/starter/', base).href, {waitUntil: 'networkidle'});
+    for (const [key, value] of Object.entries({
+      name: '가습기', available: '10000000', price: '50000', cost: '30000', quantity: '200',
+    })) await fill(key, value);
+    await button('다음: 추가 비용').click();
+    await apply.waitFor();
+    assert.equal(await field('packaging').inputValue(), '');
+    await apply.click();
+    const defaults = {
+      packaging: '1000', logistics: '3000', feePercent: '7', returnRate: '5',
+      returnHandling: '5000', creativeCost: '0', certification: '0',
+    };
+    await checkValues(defaults);
+    assert.equal(await page.locator('.sd-example-label').count(), 7);
+    assert.ok(await apply.isDisabled());
+    for (const width of [1280, 390, 360]) {
+      await page.setViewportSize({width, height: 900});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      if (out && width !== 360)
+        await page.screenshot({path: join(out, 'examples-' + width + '.png'), fullPage: true, animations: 'disabled'});
+    }
+    await button('예상 수익 확인').click();
+    assert.match(await page.locator('.op-overview').innerText(), /2,450,000원.*참고값/s);
+    await button('결과 보기').click();
+    assert.match(await page.locator('.sf-report header').innerText(), /참고값/);
+    await button('입력 조건 변경하기').click();
+    await fill('packaging', '0');
+    await fill('logistics', '4220');
+    await fill('feePercent', '');
+    await fill('returnRate', '0');
+    await apply.click();
+    const edited = {packaging: '0', logistics: '4220', feePercent: '7', returnRate: '0'};
+    await checkValues(edited);
+    assert.equal(await field('returnHandling').count(), 0);
+    assert.equal(await page.locator('.sd-example-label').count(), 3);
+    await button('중간 저장').click();
+    await page.reload();
+    await button('이어서 진단하기').click();
+    await checkValues(edited);
+    assert.equal(await page.locator('.sd-example-label').count(), 3);
+    await button('예상 수익 확인').click();
+    await button('결과 보기').click();
+    await page.getByRole('link', {name: '진단서 저장하기'}).click();
+    await page.waitForURL('**/store/login/**');
+    const {record} = await page.evaluate(() => JSON.parse(sessionStorage.getItem('starter-transfer')));
+    assert.equal(record.examples, true);
+    assert.deepEqual(record.starter.examples.sort(), ['certification','creativeCost','feePercent']);
+    assert.equal(record.starter.input.returnHandling, 0);
+    assert.deepEqual(errors, []);
+  },
+);

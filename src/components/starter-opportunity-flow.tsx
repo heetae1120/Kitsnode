@@ -37,7 +37,7 @@ export function StarterOpportunityFlow(props:Props) {
   return <FinanceFlow {...props}/>;
 }
 
-function FinanceFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsChange,platform,seed,initialReport,onEdit}:Props) {
+function FinanceFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsChange,platform,examples,seed,initialReport,onEdit}:Props) {
   const [full,setFull] = useState(!!initialReport||!!draft?.full);
   const [dates,setDates] = useState(draft?.dates??seed?.starter?.dates??{});
   const [scenario,setScenario] = useState(()=>draft?.scenario??scenarioFor(seed));
@@ -58,8 +58,8 @@ function FinanceFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsC
   const record = useMemo(()=>completeReport({
       name,months,contribution:finance.contribution,cashRoom:finance.remaining,price:input.price,
       productCost:input.cost,quantity:input.quantity,sales:finance.revenue,costs:totalCosts,profit:finance.profit,
-      margin:finance.unit,marketing:0,breakEven:finance.breakEven,priority:finance.message,action:finance.advice[0].title,examples:false,
-    },input,dates,platform,[],{finance,financeAd:scenario}),[dates,finance,scenario,input,months,name,platform,totalCosts]);
+      margin:finance.unit,marketing:0,breakEven:finance.breakEven,priority:finance.message,action:finance.advice[0].title,examples:examples.length>0,
+    },input,dates,platform,examples,{finance,financeAd:scenario}),[dates,finance,scenario,input,months,name,platform,examples,totalCosts]);
 
   return <div ref={root} className="op-root">
     {!full ? <>
@@ -84,7 +84,7 @@ function FinanceFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsC
             <i style={{width:100*(finance.selling+finance.fixed)/Math.max(finance.revenue,totalCosts)+'%'}}/>
           </div>
           <p className="op-key"><span>상품 원가</span><span>추가 비용</span>{finance.profit>0&&<span>이익</span>}</p>
-          <p>광고비와 입력하지 않은 세금은 제외했어요.</p>
+          <p>광고비와 입력하지 않은 세금은 제외했어요.{record.examples&&' 추가 비용에 참고값이 포함되어 있어요.'}</p>
           <CostDetails input={input}/>
         </div>
       </div>

@@ -149,6 +149,13 @@ html body .profit-tool .selling-diagnosis .mp-hint-button {
   flex-shrink:0;
   white-space:nowrap;
 }
+.selling-diagnosis .sd-apply-examples:disabled { opacity:.55; cursor:default; }
+.selling-diagnosis .sd-example-label {
+  font-size:12px;
+  font-weight:650;
+  white-space:nowrap;
+  color:var(--ui-accent-text);
+}
 .selling-diagnosis .sd-return-handling {
   margin-top:18px;
 }
