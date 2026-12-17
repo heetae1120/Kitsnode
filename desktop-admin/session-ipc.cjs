@@ -13,6 +13,7 @@ function installSessionIpc({enabled=false,ipcMain,webContents,lifecycle,loginWit
    ipcMain.handle(channel,async(event,...args)=>{
     if(!active||((action==='login'&&loginWithCredentials)?args.length!==1:args.length!==0)||event?.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
     try{
+     if(action==='recovery'&&typeof lifecycle.reconcileRecovery==='function')await lifecycle.reconcileRecovery();
      const result=await (action==='login'&&loginWithCredentials?loginWithCredentials(args[0]):action==='recovery'?lifecycle.recoveryStatus():lifecycle[action]());
      if(!active||event.sender!==webContents||event.senderFrame!==webContents.mainFrame||event.senderFrame?.url!==INDEX||webContents.isDestroyed())return {status:'unavailable'};
      // Do not forward arbitrary properties from the provider or lifecycle.

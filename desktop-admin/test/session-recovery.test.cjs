@@ -46,3 +46,14 @@ test('session recovery IPC is sender-bound and reports uncertainty without clear
  const dispose=installSessionIpc({enabled:true,ipcMain:{handle:(name,fn)=>handlers.set(name,fn),removeHandler:name=>handlers.delete(name)},webContents,lifecycle});const read=handlers.get('session:recovery');
  assert.deepEqual(await read({...event,sender:{}}),{status:'unavailable'});assert.deepEqual(await read(event,{clear:true}),{status:'unavailable'});assert.deepEqual(await read(event),{status:'recovery_required',reason:'session_confirmation_required'});assert.equal(f.clears,0);assert.equal(signins,0);assert.equal(handlers.has('session:resolveRevocation'),false);dispose();assert.equal(handlers.size,0);
 });
+
+test('recovery polling reconciles only an independently absent unchanged known journal without issuing credentials',async()=>{
+ for(const mode of ['absent','live','unknown','changed','error']){
+  const f=fixture();if(mode==='unknown')f.replace({...f.pending,actorId:null,sessionId:null});let checks=0,signins=0;
+  const lifecycle=createSessionLifecycle({enabled:true,journal:{...f.journal,begin(){throw Error()},identify(){throw Error()}},confirmJournalRevoked:async input=>{checks++;assert.equal(input.sessionId,sessionId);if(mode==='error')throw Error('PRIVATE');if(mode==='changed')f.replace({...f.pending,operationId:sessionId});return mode!=='live';},provider:{signIn:async()=>signins++,renew:async()=>null,revoke:async()=>false},now:()=>100});
+  const handlers=new Map(),frame={url:'kitsadmin://ui/index.html'},webContents={mainFrame:frame,isDestroyed:()=>false};
+  const dispose=installSessionIpc({enabled:true,ipcMain:{handle:(n,fn)=>handlers.set(n,fn),removeHandler:n=>handlers.delete(n)},webContents,lifecycle});
+  const read=handlers.get('session:recovery');assert.equal((await read({sender:webContents,senderFrame:frame})).status,mode==='absent'?'not_required':'recovery_required');
+  assert.equal(f.clears,mode==='absent'?1:0);assert.equal(checks,mode==='unknown'?0:1);assert.equal(signins,0);dispose();
+ }
+});

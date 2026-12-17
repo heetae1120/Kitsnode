@@ -11,7 +11,7 @@ async function boundedJson(response){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768)throw Error('auth_unavailable');chunks.push(value)}}finally{try{await reader.cancel()}catch{}}
  const data=new Uint8Array(size);let n=0;for(const c of chunks){data.set(c,n);n+=c.byteLength}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
 }
-function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trustedAdminActorId,verifyAdminSession,publishableKey,getCredentials,transport,confirmSessionRevoked,now=Date.now}={}){
+function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trustedAdminActorId,verifyAdminSession,publishableKey,getCredentials,transport,confirmSessionRevoked,confirmKnownSessionRevoked,now=Date.now}={}){
  if(enabled!==true)return Object.freeze({signIn:async()=>{throw Error('disabled')},renew:async()=>{throw Error('disabled')},revoke:async()=>false});
  let u;try{u=new URL(origin)}catch{throw Error('invalid_configuration')}
  if(typeof trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedProjectRef)||origin!==`https://${trustedProjectRef}.supabase.co`||u.protocol!=='https:'||u.origin!==origin||u.username||u.password||typeof publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(publishableKey)||typeof getCredentials!=='function'||typeof transport!=='function'||(confirmSessionRevoked!==undefined&&typeof confirmSessionRevoked!=='function')||typeof now!=='function')throw Error('invalid_configuration');
@@ -19,7 +19,7 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
  // an editable username, email, renderer flag or user_metadata claim. This
  // check is separate from Naver operator credentials and advertiser delegation.
  if(!uuid(trustedAdminActorId)||typeof verifyAdminSession!=='function')throw Error('invalid_configuration');
- let state=null,busy=false,epoch=0,unknown=false,confirming=false,failedRenewal=null,revokedRenewal=null;
+ let state=null,busy=false,epoch=0,unknown=false,confirming=false,failedRenewal=null,revokedRenewal=null,unconfirmedRenewal=null;
  const quarantine=new Set();
  async function call(path,{method='POST',body,token,timeoutMs=10000}={}){
   const headers={apikey:publishableKey,accept:'application/json'};if(body!==undefined)headers['content-type']='application/json';if(token)headers.authorization=`Bearer ${token}`;
@@ -83,17 +83,27 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
      throw Error('auth_unavailable');}const next=await validate(response,old.actorId);
     if(ticket!==epoch||next.sessionId!==old.sessionId){quarantine.add(next.token);await revokeToken(next.token);throw Error('auth_unavailable')}
     state=next;return {actorId:next.actorId,sessionId:next.sessionId,token:next.token,expiresAtMs:next.expiresAtMs};
-   }catch{quarantine.add(old.token);if(ticket===epoch)state=null;throw Error('auth_unavailable')}finally{busy=false}
+   }catch{quarantine.add(old.token);if(ticket===epoch){state=null;unconfirmedRenewal={actorId:old.actorId,sessionId:old.sessionId,token:old.token,epoch:ticket};}throw Error('auth_unavailable')}finally{busy=false}
   },
   async revoke(session){
    if(!opaque(session?.token))return false;
    const receipt=failedRenewal,exact=receipt&&receipt.epoch===epoch&&['actorId','sessionId','token'].every(k=>receipt[k]===session[k]);
    const ticket=++epoch;failedRenewal=null;revokedRenewal=null;if(state&&session.actorId===state.actorId&&session.sessionId===state.sessionId)state=null;
+   if(unconfirmedRenewal&&['actorId','sessionId','token'].every(k=>unconfirmedRenewal[k]===session[k]))unconfirmedRenewal={...unconfirmedRenewal,epoch:ticket};else unconfirmedRenewal=null;
    const revoked=await revokeToken(session.token);
    if(revoked&&exact&&ticket===epoch&&!busy&&quarantine.size===0){unknown=false;revokedRenewal={actorId:session.actorId,sessionId:session.sessionId,token:session.token,epoch:ticket};}
    return revoked;
   },
-  confirmRenewalRevoked(session){return !!revokedRenewal&&revokedRenewal.epoch===epoch&&!state&&!unknown&&!busy&&quarantine.size===0&&['actorId','sessionId','token'].every(k=>revokedRenewal[k]===session?.[k]);},
+  confirmRenewalRevoked(session){
+   if(revokedRenewal&&revokedRenewal.epoch===epoch&&!state&&!unknown&&!busy&&quarantine.size===0&&['actorId','sessionId','token'].every(k=>revokedRenewal[k]===session?.[k]))return true;
+   const receipt=unconfirmedRenewal,ticket=epoch;
+   if(!receipt||receipt.epoch!==ticket||state||busy||confirming||typeof confirmKnownSessionRevoked!=='function'||!['actorId','sessionId','token'].every(k=>receipt[k]===session?.[k])||[...quarantine].some(token=>token!==session.token))return false;
+   confirming=true;
+   return (async()=>{try{
+    if(await confirmKnownSessionRevoked({actorId:receipt.actorId,sessionId:receipt.sessionId})!==true||ticket!==epoch||state||busy||[...quarantine].some(token=>token!==receipt.token))return false;
+    quarantine.delete(receipt.token);unknown=false;unconfirmedRenewal=null;return true;
+   }catch{return false}finally{confirming=false}})();
+  },
   async confirmRevocation(session){
    if(busy||confirming||unknown||typeof confirmSessionRevoked!=='function')return false;
    const tokens=session===null?[...quarantine]:opaque(session?.token)&&quarantine.has(session.token)?[session.token]:[];

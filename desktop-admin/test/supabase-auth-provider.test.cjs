@@ -103,3 +103,28 @@ test('logout attempt deadlines leave room for both attempts inside the normal qu
  const original=AbortSignal.timeout,deadlines=[];AbortSignal.timeout=ms=>{deadlines.push(ms);return original(ms)};t.after(()=>{AbortSignal.timeout=original});let revocations=0;
  const f=fixture({transport:async url=>{if(url.endsWith('grant_type=password'))return Response.json({access_token:jwt(),refresh_token:'refresh.one'});if(url.endsWith('/user'))return Response.json({id:actor,email:'test@example.com',email_confirmed_at:'yes'});return new Response(null,{status:++revocations===1?503:204})}});const s=await f.provider.signIn();assert.equal(await f.provider.revoke(s),true);assert.deepEqual(deadlines,[10000,10000,4000,4000]);assert.ok(deadlines.slice(2).reduce((a,b)=>a+b,250)<10000);
 });
+
+test('independent absence proof clears failed refresh even when expired local logout is rejected',async()=>{
+ const {createSessionLifecycle}=require('../session-lifecycle.cjs');
+ for(const mode of ['absent','live','proof_error','foreign','concurrent']){
+  let pending=null,checks=0,logins=0,release,entered;
+  const began=new Promise(r=>entered=r),hold=new Promise(r=>release=r),op='33333333-3333-4333-8333-333333333333';
+  const f=fixture({confirmKnownSessionRevoked:async input=>{checks++;assert.deepEqual(input,{actorId:actor,sessionId:session});if(mode==='proof_error')throw Error('PRIVATE');if(mode==='concurrent'){entered();await hold;}return mode!=='live';},transport:async url=>{if(url.endsWith('grant_type=password')){logins++;return Response.json({access_token:jwt(),refresh_token:'refresh.one'});}if(url.endsWith('/user'))return Response.json({id:actor,email:'test@example.com',email_confirmed_at:'yes'});if(url.endsWith('grant_type=refresh_token'))throw Error('lost renewal response');return new Response(null,{status:403});}});
+  const provider=mode==='foreign'?{...f.provider,revoke:s=>f.provider.revoke({...s,sessionId:op})}:f.provider;
+  const lifecycle=createSessionLifecycle({enabled:true,provider,now:()=>1000,journal:{read:()=>pending,begin:v=>(pending={...v,operationId:op},op),identify:(_,v)=>pending={...pending,...v,kind:'active'},clear:()=>pending=null}});
+  assert.equal((await lifecycle.login()).status,'authenticated');const refreshing=lifecycle.refresh();
+  if(mode==='concurrent'){await began;await lifecycle.logout();release();}
+  await refreshing;
+  assert.equal(pending===null,mode==='absent');assert.equal(lifecycle.recoveryStatus().status,mode==='absent'?'not_required':'recovery_required');
+  if(mode==='absent')assert.equal((await lifecycle.login()).status,'authenticated');else assert.equal((await lifecycle.login()).status,'unavailable');
+  assert.equal(checks,mode==='foreign'?0:1);assert.equal(logins,mode==='absent'?2:1);
+ }
+});
+
+test('a failed absence lookup remains blocked and later recovery polling can retry the same failed renewal',async()=>{
+ const {createSessionLifecycle}=require('../session-lifecycle.cjs');let absent=false,pending=null,checks=0,issues=0;
+ const f=fixture({confirmKnownSessionRevoked:async()=>{checks++;return absent;},transport:async url=>{if(url.endsWith('grant_type=password')){issues++;return Response.json({access_token:jwt(),refresh_token:'refresh.one'});}if(url.endsWith('/user'))return Response.json({id:actor,email:'test@example.com',email_confirmed_at:'yes'});if(url.endsWith('grant_type=refresh_token'))throw Error('network');return new Response(null,{status:403});}});
+ const lifecycle=createSessionLifecycle({enabled:true,provider:f.provider,now:()=>1000,journal:{read:()=>pending,begin:v=>(pending={...v,operationId:actor},actor),identify:(_,v)=>pending={...pending,...v,kind:'active'},clear:()=>pending=null}});
+ await lifecycle.login();await lifecycle.refresh();assert.equal(lifecycle.recoveryStatus().status,'recovery_required');assert.equal(checks,1);
+ absent=true;await lifecycle.reconcileRecovery();assert.equal(lifecycle.recoveryStatus().status,'not_required');assert.equal(pending,null);assert.equal(checks,2);assert.equal(issues,1);
+});

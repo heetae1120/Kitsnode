@@ -114,3 +114,17 @@ test('recovery bootstrap requires ordinary identity/lease but no rank publishing
  assert.throws(()=>createConfiguredRecoverySession(f),/administrator_instance_locked/);configured.journal.close();assert.equal(f.releases,1);
  fs.writeFileSync(f.configPath,JSON.stringify({...config,password:'forbidden'}));assert.throws(()=>createConfiguredRecoverySession(f),/invalid_administrator_configuration/);assert.equal(f.requests,2,'invalid configuration cannot acquire the lease');
 });
+
+test('absence child is read-only, identity bound, deduplicated and does not inherit credentials',async()=>{
+ const {EventEmitter}=require('node:events'),{createSessionAbsenceProof}=require('../configured-main.cjs');
+ for(const mode of ['absent','foreign','extra','failed','malformed']){
+  let calls=0,captured;const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.kill=()=>{};
+  const actor='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-8222-222222222222';
+  const proof=createSessionAbsenceProof({configPath:path.resolve('client.json'),trustedAdminActorId:actor,executable:path.resolve('release/desktop/KitsnodeAdmin.exe'),spawnChild:(...args)=>{calls++;captured=args;return child;}});
+  assert.equal(await proof({actorId:session,sessionId:session}),false);
+  const pending=proof({actorId:actor,sessionId:session}),same=proof({actorId:actor,sessionId:session});assert.equal(pending,same);
+  assert.equal(captured[2].windowsHide,true);assert.equal(Object.keys(captured[2].env).some(k=>k.startsWith('KITS_')),false);assert.ok(captured[1].includes('-NonInteractive'));assert.ok(captured[1].some(x=>x.endsWith('confirm-journal-session-windows.ps1')));
+  child.stdout.emit('data',Buffer.from(mode==='malformed'?'PRIVATE':JSON.stringify({absent:true,actorId:actor,sessionId:mode==='foreign'?actor:session,...(mode==='extra'?{token:'PRIVATE'}:{})})));child.emit('close',mode==='failed'?1:0);
+  assert.equal(await pending,mode==='absent');assert.equal(await proof({actorId:actor,sessionId:session}),false);assert.equal(calls,1);
+ }
+});

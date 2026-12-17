@@ -6,6 +6,34 @@ const {createSupabaseAuthProvider}=require('./supabase-auth-provider.cjs');
 const {createConfiguredTransport}=require('./configured-transport.cjs');
 const fields=['serverOrigin','requestOrigin','supabaseOrigin','trustedProjectRef','publishableKey','trustedAdminActorId'];
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
+// Independent read-only proof. Credentials are loaded only in a short-lived
+// PowerShell/Node child, never in the renderer or the Electron Auth provider.
+function createSessionAbsenceProof({configPath,trustedAdminActorId,executable=process.execPath,spawnChild=require('node:child_process').spawn}={}){
+ const release=path.resolve(path.dirname(executable),'..');
+ const installed=path.basename(executable).toLowerCase()==='kitsnodeadmin.exe';
+ const script=installed?path.join(release,'app/scripts/confirm-journal-session-windows.ps1'):path.join(__dirname,'../scripts/confirm-journal-session-windows.ps1');
+ const node=installed?path.join(release,'runtime/node/node.exe'):process.env.KITS_ADMIN_RECOVERY_NODE??path.join(process.env.USERPROFILE??'','node24-kits/node-v24.14.1-win-x64/node.exe');
+ const powershell=installed?path.join(release,'runtime/powershell/pwsh.exe'):'pwsh.exe';
+ let running=null,last=null,lastAt=0;
+ return input=>{
+  if(!uuid(input?.actorId)||input.actorId!==trustedAdminActorId||!uuid(input.sessionId))return Promise.resolve(false);
+  const expected={actorId:input.actorId,sessionId:input.sessionId},key=expected.actorId+':'+expected.sessionId;
+  if(running)return running.key===key?running.promise:Promise.resolve(false);
+  if(last===key&&Date.now()-lastAt<30000)return Promise.resolve(false);
+  const promise=new Promise(resolve=>{
+   let child,timer,output='',settled=false;
+   const done=ok=>{if(settled)return;settled=true;clearTimeout(timer);resolve(ok===true)};
+   try{
+    const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>!name.startsWith('KITS_')&&!['NODE_OPTIONS','NODE_EXTRA_CA_CERTS','NODE_TLS_REJECT_UNAUTHORIZED','DATABASE_URL','PGPASSWORD','PGOPTIONS','ELECTRON_RUN_AS_NODE'].includes(name)));
+    child=spawnChild(powershell,['-NoProfile','-NonInteractive','-File',script,'-ConfigPath',configPath,'-ActorId',expected.actorId,'-SessionId',expected.sessionId,'-NodeExecutable',node],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});
+    timer=setTimeout(()=>{child.kill();done(false)},20000);
+    child.stdout.on('data',chunk=>{if(Buffer.byteLength(output)+chunk.length>1024){child.kill();done(false)}else output+=chunk.toString('utf8')});
+    child.stderr.on('data',()=>{});child.on('error',()=>done(false));child.on('close',code=>{try{const result=JSON.parse(output);done(code===0&&Object.keys(result).length===3&&result.absent===true&&result.actorId===expected.actorId&&result.sessionId===expected.sessionId)}catch{done(false)}});
+   }catch{done(false)}
+  });
+  running={key,promise};void promise.then(()=>{running=null;last=key;lastAt=Date.now()});return promise;
+ };
+}
 // Bounded local evidence contains no identities, credentials or server details.
 function recordSessionDiagnostic(directory,event){
  try{
@@ -69,9 +97,11 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
   recordSessionDiagnostic(path.join(userData,'auth-state'),{event:'startup',recovery:journal.read()!==null});
+  const confirmKnownSessionRevoked=createSessionAbsenceProof({configPath,trustedAdminActorId:config.trustedAdminActorId});
   return Object.freeze({recordShutdown:event=>recordSessionDiagnostic(path.join(userData,'auth-state'),event),backgroundControlEnabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
-   providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession}),
+   confirmJournalRevoked:confirmKnownSessionRevoked,
+   providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession,confirmKnownSessionRevoked}),
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}
 }
-module.exports={createConfiguredDesktopSession,createConfiguredRecoverySession,validateConfig};
+module.exports={createConfiguredDesktopSession,createConfiguredRecoverySession,validateConfig,createSessionAbsenceProof};
