@@ -115,9 +115,23 @@ function makeSign(host: HTMLElement, source: (index: number) => string) {
   }};
 }
 
+/** Project the tilted orbit into the same camera as the glass k. The padded
+ * sphere sprite spans one scene unit (1 / 4.48 of the frame width). */
+function orbitSatellite(ball: HTMLElement, elapsed: number) {
+  const angle = .94 + elapsed * tau / 8;
+  const side = Math.cos(angle), depth = Math.sin(angle);
+  const perspective = 14 / (14 + 2.2 * depth);
+  const x = 1.95 * side * perspective;
+  const height = (.84 * side + 1.52 * depth) * perspective;
+  ball.style.transform = `translate3d(${x * 100 - 50}%,${-height * 100 - 50}%,0) scale(${perspective})`;
+  // Cross the glass plane at the two outermost points of the orbit.
+  ball.style.zIndex = depth < 0 ? '2' : '0';
+}
+
 export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => string) {
   const select = (selector: string) => root.querySelector<HTMLElement>(selector)!;
   const hero = select('#home'), glass = select('.kn-glass-sign');
+  const satellite = select('.kn-satellite');
   const record = select('#growth'), work = select('#what-we-do'), ad = select('#technology');
   const orbit = select('.kn-orbit');
   const sections = [...root.querySelectorAll<HTMLElement>('.kn-scene')];
@@ -129,6 +143,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   const lite = (navigator as Navigator & {connection?: {saveData?: boolean}}).connection?.saveData;
   let sign: ReturnType<typeof makeSign>, ring: ReturnType<typeof makeOrbit>;
   let active = false, elapsed = 0, time = 0, raf = 0, lastOrbit = -1;
+  let satelliteTime = 0;
   let dirty = true, heroOn = false, adOn = false, exit = 0, adPosition = 0;
   let mouse = 0, mouseY = 0, px = 0, py = 0, pose = 20;
   function updatePosition(now: number) {
@@ -169,6 +184,8 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   function tick(now: number) {
     raf = 0;
     if (document.hidden) return;
+    // Use the visible time for the eight-second orbit, even on slower displays.
+    if (time && heroOn && active) satelliteTime += (now-time) / 1000;
     const dt = time ? clamp((now-time)/1000,0,.065) : .016;
     time = now;
     elapsed += dt;
@@ -181,10 +198,11 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       const target = 30 + 20*Math.sin(elapsed*.83 - .52) + 12*px + 48*exit;
       pose += (clamp(target,0,79)-pose)*ease;
       sign?.paint(pose);
+      orbitSatellite(satellite, satelliteTime);
       const bob = Math.sin(elapsed*1.56);
       glass.style.setProperty('--float',
-        `translate3d(${px*2.6}%,${bob*1.9 + exit*20 + py*1.74}%,0) rotate(${px*4+3.8*Math.sin(elapsed*.82)+exit*18}deg)`);
-      glass.style.setProperty('--shade',(bob*3+exit*150)+'px');
+        `translate3d(${px*1.2}%,${bob*1.4 + exit*3 + py*1.2}%,0) rotate(${px*3+3.8*Math.sin(elapsed*.82)+exit*11}deg)`);
+      glass.style.setProperty('--shade',(bob*3+exit*12)+'px');
       glass.style.setProperty('--strength',String(.63+bob*.21));
     }
     // Use real time for figures so dropped frames never prolong an interim result.
@@ -231,6 +249,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       const canvas = orbit.querySelector('canvas')!;
       canvas.getContext('2d')?.clearRect(-2000,-2000,4000,4000);
       glass.removeAttribute('style');
+      satellite.removeAttribute('style');
     }
     scroll();
   }
@@ -249,5 +268,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     document.removeEventListener('visibilitychange',visibility);
     reduced.removeEventListener('change',configure);
     root.removeAttribute('data-motion');
+    satellite.removeAttribute('style');
+    glass.removeAttribute('style');
   };
 }

@@ -24,8 +24,9 @@ function Opening() {
           <p>키츠노드는 제품을 기획할 때부터<br />광고비를 쓰고도 이익이 남는지 따집니다.</p>
         </div>
         <div className="kn-glass-sign" aria-hidden="true">
-          <img src={media + 'sign.webp'} alt="" fetchPriority="high" width={960} height={1200} />
+          <img className="kn-k-poster" src={media + 'sign.webp?v=k1'} alt="" fetchPriority="high" width={960} height={1200} />
           <canvas width={688} height={860} />
+          <img className="kn-satellite" src={media + 'satellite.webp'} alt="" width={320} height={320} />
         </div>
       </div>
       <a href="#growth" className="kn-scroll" aria-label="브랜드 성장 기록으로 내려가기">

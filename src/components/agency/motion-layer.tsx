@@ -9,7 +9,7 @@ export function MotionLayer() {
     const root = marker.current?.closest<HTMLElement>('[data-kn-home]');
     if (!root) return;
     const media = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/kn-motion/';
-    return mountHomeMotion(root, i => media + 'glass-' + i + '.webp');
+    return mountHomeMotion(root, i => media + 'glass-' + i + '.webp?v=k1');
   }, []);
   return <span hidden ref={marker} />;
 }
