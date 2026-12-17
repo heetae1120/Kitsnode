@@ -78,6 +78,21 @@ test('observed bid proposal changes only for settled, fresh consistent observati
  assert.equal(calculateObservedRankBid({...rankInput,eligible:false}).reason,'not_eligible');
  assert.equal(calculateObservedRankBid(rankInput).execution,'disabled');
 });
+
+test('two fresh contiguous-prefix absences permit bounded increase without inventing a rank',()=>{
+ const absence=(at,prefix=3)=>{const {rank,...o}=obs(6,at);return {...o,status:'not_found',coverage:'rendered_dom_only',complete:false,searchedThroughRank:prefix};};
+ const observations=[absence(180000),absence(240000)];
+ const result=calculateObservedRankBid({...rankInput,observations});
+ assert.equal(result.reason,'consistent_bounded_absence');assert.equal(result.proposedBid,250);assert.equal(result.rankGuaranteed,false);
+ assert.equal(Object.hasOwn(validateRankObservation({observation:observations[0],expected,nowMs:240000,allowBoundedAbsence:true}),'rank'),false);
+ for(const changed of [o=>({...o,searchedThroughRank:0}),o=>({...o,searchedThroughRank:1.5}),o=>({...o,rank:4}),o=>({...o,complete:true}),o=>({...o,coverage:'unknown'}),o=>({...o,groupId:'grp-other'}),o=>({...o,observedAtMs:1}),o=>({...o,status:'unavailable'})]){
+  assert.equal(calculateObservedRankBid({...rankInput,observations:observations.map(changed)}).proposedBid,200);
+ }
+ assert.equal(calculateObservedRankBid({...rankInput,targetRank:4,observations}).proposedBid,200);
+ assert.equal(calculateObservedRankBid({...rankInput,observations:[observations[1],observations[1]]}).proposedBid,200);
+ assert.equal(calculateObservedRankBid({...rankInput,currentBid:500,observations}).proposedBid,500);
+ assert.equal(calculateObservedRankBid({...rankInput,observations:[observations[0],obs(6,240000)]}).proposedBid,200);
+});
 const advertising={campaign:{enabled:true,withinPeriod:true,budgetState:'available'},group:{enabled:true,budgetState:'not_used'},ad:{enabled:true,eligible:true},observedAtMs:240000,nowMs:240000};
 test('ON AIR composes campaign period and budget rather than group switch alone',()=>{
  assert.equal(deriveAdvertisingStatus(advertising).status,'ON_AIR');

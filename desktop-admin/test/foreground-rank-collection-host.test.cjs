@@ -17,6 +17,23 @@ test('native collector public failure reasons survive without publishing or crea
  for(const capture of [{ok:false,status:'unavailable',reason:'secret_token'},{ok:true,status:'unavailable',reason:'access_restricted'},{ok:false,status:'unavailable',reason:'timeout',cookie:'PRIVATE'}]){const f=fixture({collector:{observe:async()=>capture,ownsSnapshot:()=>false}});f.host.start();const result=await f.host.runNow();assert.equal(result.gaps[0].reason,'capture_unavailable');assert.doesNotMatch(JSON.stringify(result),/secret_token|PRIVATE/);f.host.stop();}
 });
 
+test('transient pre-boundary failure recollects fresh signed pairs before the same slot',async()=>{
+ let available=false,f,captureAt=NOW+512000;const times=[];f=fixture({intervalMs:600000,beforeBoundaryMs:90000,samplesPerTarget:2,collector:{observe:async()=>{if(!available)return {ok:false,status:'unavailable',reason:'collector_unavailable'};f.clock(++captureAt);times.push(captureAt);const capture={observedAtMs:captureAt,ads:[{adId:'nad-1'}]};f.owned.add(capture);return capture;},ownsSnapshot:x=>f.owned.has(x)}});
+ try{f.clock(NOW+510000);f.host.start();assert.equal((await f.host.runNow()).publishedCount,0);assert.equal([...f.timers.values()][0].delay,2000);
+  available=true;f.clock(NOW+512000);assert.equal((await f.host.runNow()).publishedCount,2);assert.equal(f.calls.filter(x=>x.action==='issue').length,3);assert.equal(f.calls.filter(x=>x.action==='ingest').length,2);assert.equal(times[1]>times[0],true);assert.equal([...f.timers.values()][0].delay,597998);
+ }finally{f.host.stop();}
+});
+
+test('pre-boundary transport retry has a two-cycle cap and never retries restrictions or too near a slot',async()=>{
+ for(const why of ['collector_unavailable','busy','access_restricted']){
+  const f=fixture({intervalMs:600000,beforeBoundaryMs:90000,collector:{observe:async()=>({ok:false,status:'unavailable',reason:why}),ownsSnapshot:()=>false}});
+  try{f.clock(NOW+510000);f.host.start();await f.host.runNow();if(why==='access_restricted'){assert.equal([...f.timers.values()][0].delay,600000);continue;}
+   assert.equal([...f.timers.values()][0].delay,2000);f.clock(NOW+512000);await f.host.runNow();assert.equal([...f.timers.values()][0].delay,4000);f.clock(NOW+516000);await f.host.runNow();assert.equal([...f.timers.values()][0].delay,594000);
+   f.clock(NOW+570000);await f.host.runNow();assert.equal([...f.timers.values()][0].delay,540000);
+  }finally{f.host.stop();assert.equal(f.timers.size,0);}
+ }
+});
+
 test('arbitrary exception and publisher strings cannot become diagnostic codes',async()=>{
  for(const publisher of [{issue:async()=>{throw Error('private_token');},ingest:async()=>{}},{issue:async()=>({ok:false,reason:'private_token'}),ingest:async()=>{}}]){const f=fixture({publisher});f.host.start();const result=await f.host.runNow();assert.equal(result.gaps[0].reason,'source_unavailable');assert.doesNotMatch(JSON.stringify(result),/private_token/);f.host.stop();}
 });

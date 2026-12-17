@@ -26,6 +26,15 @@ function fixture(){
 test('two trusted exact-group observations drive one bounded synthetic bid through durable intent and adapter',async()=>{
  const f=fixture(),r=await f.run();assert.equal(r.status,'applied');assert.equal(f.puts,1);assert.equal(f.bid,250);assert.deepEqual(f.events,['intent','put','finish']);assert.equal(r.providerAtomicity,'unverified');
 });
+
+test('trusted missing-ad samples from a verified target prefix drive bounded bootstrap through final source checks',async()=>{
+ const f=fixture();f.setSamples(f.samples().map(({rank,...o})=>({...o,status:'not_found',coverage:'rendered_dom_only',complete:false,searchedThroughRank:3})));
+ assert.equal((await f.run()).status,'applied');assert.equal(f.bid,250);assert.equal(f.puts,1);
+ for(const mutate of [o=>({...o,searchedThroughRank:0}),o=>({...o,coverage:'unknown'}),o=>({...o,complete:true})]){
+  const g=fixture();g.setSamples(g.samples().map(({rank,...o})=>mutate({...o,status:'not_found',coverage:'rendered_dom_only',complete:false,searchedThroughRank:3})));assert.equal((await g.run()).status,'blocked');assert.equal(g.puts,0);
+ }
+ const g=fixture();g.setSamples(g.samples().map(({rank,...o})=>({...o,status:'not_found',coverage:'rendered_dom_only',complete:false,searchedThroughRank:3})));g.fakeReceipt();assert.equal((await g.run()).status,'blocked');assert.equal(g.puts,0);
+});
 test('unsupported device/surface and invalid or expired profile bindings never send',async()=>{
  const changes=[f=>{f.profile.device='both';},f=>{f.profile.device='mobile';},f=>{f.profile.searchSurface='integrated';},f=>{f.binding.profileRevision=2;},f=>{f.binding.ruleVersion=2;},f=>{f.binding.groupId='grp-other';},f=>{f.profile.selected=false;},f=>{f.profile.schedule={mode:'dated',startDate:'2026-12-01',endDate:'2026-12-03',endAction:'bid_only'};},f=>{f.profile.settings={...f.profile.settings,maxChange:100};}];
  for(const change of changes){const f=fixture();change(f);const result=await f.run();assert.equal(result.status,'blocked');assert.equal(f.puts,0);}

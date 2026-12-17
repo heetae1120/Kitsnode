@@ -31,6 +31,7 @@ test('worker reader requires its private receipt and rechecks exact source rows'
  const input={claim,snapshot:{bid:200},profile,observations:evidence.observations,lastChangedAtMs:evidence.lastChangedAtMs,receipt:evidence.receipt};
  assert.equal(await reader.verifyRankObservations(input),true);assert.equal(await reader.verifyRankObservations({...input,receipt:{trusted:true}}),false);
  assert.equal(await reader.verifyRankObservations({...input,observations:evidence.observations.map(x=>({...x,rank:1}))}),false);
+ assert.equal(await reader.verifyRankObservations({...input,observations:evidence.observations.map(x=>({...x,coverage:'rendered_dom_only',complete:false}))}),false);
  current.evidence.observationIds[0]=randomUUID();assert.equal(await reader.verifyRankObservations(input),false);
 });
 test('selected Chrome worker source needs two Chrome samples; isolated or mixed source receipts cannot authorize a bid',async()=>{

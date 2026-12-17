@@ -11,7 +11,7 @@ const subset=(x,keys)=>Object.fromEntries(keys.map(k=>[k,x?.[k]]));
 const profileKeys=['name','settings','representativeKeyword','searchSurface','device','schedule'];
 const bindingKeys=['ruleId','ruleVersion','connectionId','connectionGeneration','delegationGeneration','campaignId','groupId','productId','profileId','profileRevision'];
 const claimKeys=['attemptId','slotId','slotMs','ruleId','ruleVersion','connectionId','connectionGeneration','delegationGeneration','customerId','campaignId','groupId','productId','confirmedBid','minBid','maxBid','maxChange','windowMaxBid','windows','windowStartsAtMs','windowEndsAtMs'];
-const observationKeys=['connectionId','campaignId','groupId','productId','keyword','device','surface','placement','groupAttribution','collectorId','observedAtMs','status','rank','searchedThroughRank'];
+const observationKeys=['connectionId','campaignId','groupId','productId','keyword','device','surface','placement','groupAttribution','collectorId','observedAtMs','status','rank','searchedThroughRank','coverage','complete'];
 const token=Symbol('observed_rank_proposal_receipt');
 const freeze=x=>{if(x&&typeof x==='object'){for(const value of Object.values(x))freeze(value);Object.freeze(x);}return x;};
 
@@ -45,9 +45,9 @@ export function createAutobidObservedRankAssembly({enabled=false,store,read,adap
   const time=clock();
   if(!stamp(lastChangedAtMs)||lastChangedAtMs>time||!Array.isArray(observations)||observations.length<2||observations.length>100)throw Error('rank_evidence_unavailable');
   const samples=observations.slice(-2),scope=expected(claim,resolved.profile);
-  if(samples.some(observation=>!validateRankObservation({observation,expected:scope,nowMs:time}).ok)||samples[0].observedAtMs>=samples[1].observedAtMs||samples[0].observedAtMs<lastChangedAtMs+cooldownMs)throw Error('rank_evidence_unsettled');
+  if(samples.some(observation=>!validateRankObservation({observation,expected:scope,nowMs:time,allowBoundedAbsence:true}).ok)||samples[0].observedAtMs>=samples[1].observedAtMs||samples[0].observedAtMs<lastChangedAtMs+cooldownMs)throw Error('rank_evidence_unsettled');
   const decision=calculateObservedRankBid({observations:samples,expected:scope,nowMs:time,currentBid:snapshot.bid,minBid:claim.minBid,maxBid:claim.windowMaxBid,maxChange:claim.maxChange,targetRank:resolved.targetRank,lastChangedAtMs,cooldownMs,eligible:true});
-  if(!['proposed','held'].includes(decision.status)||!['consistent_observed_rank','target_or_unstable','bid_limit'].includes(decision.reason)||decision.execution!=='disabled'||decision.rankGuaranteed!==false)throw Error('rank_decision_unavailable');
+  if(!['proposed','held'].includes(decision.status)||!['consistent_observed_rank','consistent_bounded_absence','target_or_unstable','bid_limit'].includes(decision.reason)||decision.execution!=='disabled'||decision.rankGuaranteed!==false)throw Error('rank_decision_unavailable');
   return freeze({...decision,basis:'observed_keyword_ad_rank',profileId:resolved.profile.id,profileRevision:resolved.profile.revision,targetRank:resolved.targetRank,device:'PC',surface:'SHOPPING_SEARCH'});
  }
  async function verify(context){

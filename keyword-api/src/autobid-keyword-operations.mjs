@@ -109,7 +109,7 @@ export function planCrossExclusions({groups,assignments}={}){
 
 /** This is structural validation, not a collector attestation. Only the trusted
  * collector may supply observations. Same product alone is not group identity. */
-export function validateRankObservation({observation:o,expected:e,nowMs,maxAgeMs=120000}={}){
+export function validateRankObservation({observation:o,expected:e,nowMs,maxAgeMs=120000,allowBoundedAbsence=false}={}){
  if(!scope(e)||!id(e.productId,'nad')||!text(e.keyword,100)||!['PC','MOBILE'].includes(e.device)||!['INTEGRATED_SEARCH','SHOPPING_SEARCH'].includes(e.surface)||!whole(nowMs)||!whole(maxAgeMs)||maxAgeMs===0||maxAgeMs>300000)return fail('invalid_input');
  if(!object(o)||!['observed','not_found','unavailable'].includes(o.status))return fail('unavailable');
  if(o.status==='unavailable')return fail('unavailable');
@@ -117,7 +117,11 @@ export function validateRankObservation({observation:o,expected:e,nowMs,maxAgeMs
  for(const field of ['connectionId','campaignId','groupId','productId','device','surface'])if(o[field]!==e[field])return fail('scope_mismatch');
  if(!text(o.keyword,100)||key(o.keyword)!==key(e.keyword))return fail('scope_mismatch');
  if(o.placement!=='AD'||o.groupAttribution!=='exact_ad_id'||!text(o.collectorId,100))return fail('ambiguous_group_attribution');
- if(o.status==='not_found')return fail('not_found');
+ if(o.status==='not_found'){
+  if(!allowBoundedAbsence)return fail('not_found');
+  if(o.rank!=null||o.coverage!=='rendered_dom_only'||o.complete!==false||e.device!=='PC'||e.surface!=='SHOPPING_SEARCH'||!Number.isSafeInteger(o.searchedThroughRank)||o.searchedThroughRank<1||o.searchedThroughRank>100)return fail('unverified_absence');
+  return {ok:true,status:'not_found',searchedThroughRank:o.searchedThroughRank,observedAtMs:o.observedAtMs};
+ }
  if(!Number.isSafeInteger(o.rank)||o.rank<1||o.rank>100||!Number.isSafeInteger(o.searchedThroughRank)||o.searchedThroughRank<o.rank||o.searchedThroughRank>100)return fail('invalid_rank');
  return {ok:true,status:'observed',rank:o.rank,observedAtMs:o.observedAtMs};
 }
@@ -131,12 +135,15 @@ export function calculateObservedRankBid({observations,expected,nowMs,currentBid
  if(eligible!==true)return unchanged('not_eligible');
  if(nowMs-lastChangedAtMs<cooldownMs)return unchanged('cooldown');
  if(!Array.isArray(observations)||observations.length<2)return unchanged('insufficient_observations');
- const samples=observations.slice(-2).map(observation=>validateRankObservation({observation,expected,nowMs}));
+ const samples=observations.slice(-2).map(observation=>validateRankObservation({observation,expected,nowMs,allowBoundedAbsence:true}));
  const invalid=samples.find(x=>!x.ok);if(invalid)return unchanged(invalid.reason);
  if(samples[0].observedAtMs>=samples[1].observedAtMs||samples[0].observedAtMs<lastChangedAtMs+cooldownMs)return unchanged('unsettled_observations');
- const direction=samples.every(x=>x.rank>targetRank)?1:samples.every(x=>x.rank<targetRank)?-1:0;
+ // Two independently timed scans of the verified contiguous prefix establish
+ // absence from the target range, not a synthetic position outside that range.
+ const boundedAbsence=samples.every(x=>x.status==='not_found'&&x.searchedThroughRank>=targetRank);
+ const direction=boundedAbsence||samples.every(x=>x.status==='observed'&&x.rank>targetRank)?1:samples.every(x=>x.status==='observed'&&x.rank<targetRank)?-1:0;
  const proposedBid=Math.max(minBid,Math.min(maxBid,currentBid+direction*maxChange));
- return {status:proposedBid===currentBid?'held':'proposed',reason:direction===0?'target_or_unstable':proposedBid===currentBid?'bid_limit':'consistent_observed_rank',proposedBid,execution:'disabled',rankGuaranteed:false};
+ return {status:proposedBid===currentBid?'held':'proposed',reason:direction===0?'target_or_unstable':proposedBid===currentBid?'bid_limit':boundedAbsence?'consistent_bounded_absence':'consistent_observed_rank',proposedBid,execution:'disabled',rankGuaranteed:false};
 }
 
 /** A switch alone cannot establish serving. ON_AIR means observed eligibility,

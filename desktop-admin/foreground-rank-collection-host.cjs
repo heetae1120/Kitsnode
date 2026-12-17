@@ -37,13 +37,31 @@ function createForegroundRankCollectionHost({enabled=false,getSession,subscribeS
  if(enabled!==true)return Object.freeze({start:()=>false,stop(){},runNow:async()=>disabled,status:()=>disabled});
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
  if(![getSession,subscribeSession,listAccounts,readProfiles,now,setTimer,clearTimer,publisher?.issue,publisher?.ingest,collector?.observe,collector?.ownsSnapshot].every(x=>typeof x==='function')||onObservation!==undefined&&typeof onObservation!=='function'||!whole(maxTargets,1,20)||!whole(intervalMs,15000,3600000)||!whole(timeoutMs,1,60000)||!whole(samplesPerTarget,1,2)||!whole(beforeBoundaryMs,0,119999)||beforeBoundaryMs>=intervalMs)throw TypeError('invalid_configuration');
- let active=false,busy=false,epoch=0,timer=null,unsubscribe=null,accountCursor=0,lastClock=-1,lastRunAtMs=null,state='stopped',cooldownOwner=null,sessionRefreshPending=false,report={...disabled,state:'stopped'};const targetCursors=new Map(),restrictedTargets=new Map();
+ let active=false,busy=false,epoch=0,timer=null,unsubscribe=null,accountCursor=0,lastClock=-1,lastRunAtMs=null,state='stopped',cooldownOwner=null,sessionRefreshPending=false,report={...disabled,state:'stopped'},retryBoundary=null,retryCount=0;const targetCursors=new Map(),restrictedTargets=new Map();
  const clock=()=>{const t=now();if(!whole(t,0,8640000000000000-32400000)||t<lastClock)throw Error('clock_unavailable');lastClock=t;return t;};
  const clear=()=>{if(timer!==null){clearTimer(timer);timer=null;}};
  const view=()=>Object.freeze({...report,state,busy,lastRunAtMs,maxTargets,intervalMs,sampleMode:samplesPerTarget===2?'paired_per_target_per_cycle':'one_per_target_per_cycle',gaps:Object.freeze(report.gaps.map(g=>Object.freeze({...g})))});
  const arm=delay=>{if(active&&!busy){const ticket=epoch;timer=setTimer(()=>{timer=null;if(active&&ticket===epoch)void runNow();},delay);timer?.unref?.();}};
  const nextDelay=()=>{if(!beforeBoundaryMs)return intervalMs;const t=clock();return (Math.floor((t+beforeBoundaryMs)/intervalMs)+1)*intervalMs-beforeBoundaryMs-t;};
- const changed=event=>{sessionRefreshPending=event?.kind==='refresh_started'&&uuid(event.actorId)&&uuid(event.sessionId)&&cooldownOwner===event.actorId+':'+event.sessionId;epoch++;accountCursor=0;targetCursors.clear();clear();state='waiting';report={...disabled,state:'waiting'};if(!busy)arm(beforeBoundaryMs?nextDelay():0);};
+ // A disconnected shared transport can recover within seconds. Permit at most
+ // two fresh collection cycles before the same worker boundary, never replaying
+ // ingest requests or changing a bidding slot. Restriction cooldowns stay intact.
+ const afterCycleDelay=(result,started)=>{
+  const normal=nextDelay();if(!beforeBoundaryMs||started===null||started%intervalMs<intervalMs-beforeBoundaryMs)return normal;
+  const boundary=(Math.floor(started/intervalMs)+1)*intervalMs;
+  if(retryBoundary!==boundary){retryBoundary=boundary;retryCount=0;}
+  const delay=2000*(retryCount+1),remaining=boundary-clock()-delay;
+  const transient=result.gaps.some(g=>['busy','collector_unavailable','timeout','collection_unavailable'].includes(g.reason));
+  if(!transient||retryCount>=2||remaining<60000)return normal;
+  retryCount++;return Math.min(normal,delay);
+ };
+ let clockRecoveryAttempts=0;
+ const scheduleNext=delay=>{
+  if(!active)return;
+  try{const ms=delay();clockRecoveryAttempts=0;arm(ms);}
+  catch{state='attention';report={...report,gaps:[...report.gaps.filter(g=>g.reason!=='clock_unavailable'),{connectionId:null,profileId:null,reason:'clock_unavailable'}]};if(clockRecoveryAttempts<12){clockRecoveryAttempts++;arm(5000);}}
+ };
+ const changed=event=>{sessionRefreshPending=event?.kind==='refresh_started'&&uuid(event.actorId)&&uuid(event.sessionId)&&cooldownOwner===event.actorId+':'+event.sessionId;epoch++;accountCursor=0;targetCursors.clear();clear();state='waiting';report={...disabled,state:'waiting'};if(!busy)scheduleNext(()=>beforeBoundaryMs?nextDelay():0);};
  async function runNow(){
   if(!active||busy)return view();clear();busy=true;state='collecting';const ticket=epoch;let identity=null;
   const result={accountCount:0,accountsDiscovered:0,eligibleCount:0,attemptedCount:0,publishedCount:0,observedCount:0,deferredCount:0,coverage:'unknown',cycleDurationMs:null,potentialRefreshIntervalMs:null,gaps:[]},published=[];let cycleStartedAtMs=null;
@@ -98,10 +116,10 @@ function createForegroundRankCollectionHost({enabled=false,getSession,subscribeS
    result.potentialRefreshIntervalMs=maxRevisit||cycleInterval;
    for(const item of published)if(lastRunAtMs-item.observedAtMs>120000)gap(item.connectionId,item.profileId,'observation_stale_at_cycle_end');result.coverage=result.accountCount===0?'none':result.gaps.length||result.accountsDiscovered<result.accountCount||result.publishedCount<result.eligibleCount?'partial':result.eligibleCount?'current_batch':'none';report=result;state=result.gaps.length?'attention':'ready';
   }catch(error){if(active&&ticket===epoch){gap(null,null,error?.message);report=result;report.coverage='partial';state='attention';}}
-  finally{busy=false;if(active)arm(ticket===epoch?nextDelay():beforeBoundaryMs?nextDelay():0);}
+  finally{busy=false;scheduleNext(()=>ticket===epoch?afterCycleDelay(result,cycleStartedAtMs):beforeBoundaryMs?nextDelay():0);}
   return view();
  }
- function start(){if(active)return true;active=true;state='waiting';try{unsubscribe=subscribeSession(changed);if(typeof unsubscribe!=='function')throw Error('subscription_unavailable');arm(beforeBoundaryMs?nextDelay():0);return true;}catch{active=false;state='attention';return false;}}
+ function start(){if(active)return true;active=true;clockRecoveryAttempts=0;state='waiting';try{unsubscribe=subscribeSession(changed);if(typeof unsubscribe!=='function')throw Error('subscription_unavailable');scheduleNext(()=>beforeBoundaryMs?nextDelay():0);return true;}catch{active=false;state='attention';return false;}}
  function stop(){active=false;epoch++;clear();try{unsubscribe?.();}catch{}unsubscribe=null;state='stopped';}
  return Object.freeze({start,stop,runNow,status:view});
 }

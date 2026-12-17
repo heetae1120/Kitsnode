@@ -73,7 +73,7 @@ export function createAutobidRankObservationReader({enabled=false,pool,trustedAd
    const saved=receipts.get(receipt);if(!saved||saved.claim!==digest(claim)||saved.profileId!==profile?.id||saved.profileRevision!==profile.revision)return false;
    const value=await rpc(claim),e=value?.evidence;if(value?.enabled!==true||!e||value.profile.id!==profile.id||value.profile.revision!==profile.revision||e.bid!==snapshot?.bid||!sourceMatches(e)||e.lastChangedAtMs!==lastChangedAtMs||json(e)!==saved.evidence)return false;
    // Assembly intentionally strips optional display fields from observations.
-   const keys=['connectionId','campaignId','groupId','productId','keyword','device','surface','placement','groupAttribution','collectorId','observedAtMs','status','rank','searchedThroughRank'];
+   const keys=['connectionId','campaignId','groupId','productId','keyword','device','surface','placement','groupAttribution','collectorId','observedAtMs','status','rank','searchedThroughRank','coverage','complete'];
    const comparable=x=>x.map(row=>Object.fromEntries(keys.filter(k=>row[k]!==undefined).map(k=>[k,row[k]])));
    return json(comparable(e.observations))===json(comparable(observations));
   }
