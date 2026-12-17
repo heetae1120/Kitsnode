@@ -61,7 +61,7 @@ test('exports scoped company settings/schedules/reports with no credentials and 
  const root=path.join(await temp(t),'운영자료'),f=fixture(root),host=createOperationsSupervisor(f.options);t.after(()=>host.stop());assert.equal(host.start(),true);
  assert.equal((await host.runNow()).state,'ready');const base=f.base(),report=JSON.parse(await fs.readFile(path.join(base,'보고서','2026-12-04.json'),'utf8'));
  assert.equal(report.mode,'rule_based_supervision');assert.equal(report.profiles.length,1);assert.equal(report.firstExposureObservedAtMs,null);assert.equal(report.coverage,'unverified');
- const exported=await files(root);assert.equal(exported.length,6);for(const filename of exported){assert.ok(filename.startsWith(base));const value=await fs.readFile(filename,'utf8');assert.equal(value.includes('DO_NOT_EXPORT'),false);assert.equal(value.includes(f.getSession().token),false);}
+ const exported=await files(root);assert.equal(exported.filter(name=>!name.includes('광고회차')).length,7);assert.ok(exported.some(name=>name.includes('광고회차')));for(const filename of exported){assert.ok(filename.startsWith(base));const value=await fs.readFile(filename,'utf8');assert.equal(value.includes('DO_NOT_EXPORT'),false);assert.equal(value.includes(f.getSession().token),false);}
  await host.runNow();let history=JSON.parse(await fs.readFile(path.join(base,'실행기록','2026-12-04.json'),'utf8'));assert.equal(history.events.length,1);
  f.setUnavailable(true);await host.runNow();await host.runNow();assert.equal(f.notifications.filter(x=>x.type==='alert').length,1);
  f.setUnavailable(false);await host.runNow();assert.equal(f.notifications.filter(x=>x.type==='resolved').length,1);
@@ -70,8 +70,8 @@ test('exports scoped company settings/schedules/reports with no credentials and 
 });
 test('changed identity and denied account responses never publish reports',async t=>{
  const root=path.join(await temp(t),'reports'),f=fixture(root);let host;
- f.options.readPortfolio=async()=>{f.setSession({...f.getSession(),sessionId:randomUUID()});return {status:'unavailable'};};host=createOperationsSupervisor(f.options);t.after(()=>host.stop());host.start();await host.runNow();await assert.rejects(fs.stat(root),{code:'ENOENT'});
- const other=fixture(root,{listAccounts:async()=>({status:'unavailable'})}),denied=createOperationsSupervisor(other.options);t.after(()=>denied.stop());denied.start();assert.equal((await denied.runNow()).state,'attention');await assert.rejects(fs.stat(root),{code:'ENOENT'});
+ f.options.readPortfolio=async()=>{f.setSession({...f.getSession(),sessionId:randomUUID()});return {status:'unavailable'};};host=createOperationsSupervisor(f.options);t.after(()=>host.stop());host.start();await host.runNow();await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});
+ const other=fixture(root,{listAccounts:async()=>({status:'unavailable'})}),denied=createOperationsSupervisor(other.options);t.after(()=>denied.stop());denied.start();assert.equal((await denied.runNow()).state,'attention');await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});
 });
 test('symlink/junction report roots are rejected without writing outside root',async t=>{
  const directory=await temp(t),outside=path.join(directory,'outside'),root=path.join(directory,'link');await fs.mkdir(outside);
@@ -81,17 +81,51 @@ test('symlink/junction report roots are rejected without writing outside root',a
 test('one observation at a time; stopping suppresses late results',async t=>{
  const root=path.join(await temp(t),'reports'),f=fixture(root);let release,entered;
  const enteredPromise=new Promise(resolve=>{entered=resolve;});f.options.readProfiles=async()=>{entered();return new Promise(resolve=>{release=()=>resolve({status:'ready',actorId:f.getSession().actorId,sessionId:f.getSession().sessionId,connectionId:f.connectionId,items:[f.item]});});};
- const host=createOperationsSupervisor(f.options);host.start();const pending=host.runNow();await enteredPromise;assert.equal((await host.runNow()).state,'busy');host.stop();release();await pending;await assert.rejects(fs.stat(root),{code:'ENOENT'});assert.equal(f.timers.size,0);
+ const host=createOperationsSupervisor(f.options);host.start();const pending=host.runNow();await enteredPromise;assert.equal((await host.runNow()).state,'busy');host.stop();release();await pending;await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});assert.equal(f.timers.size,0);
 });
 test('disabled mode creates no timers, files or session access',async()=>{
  const host=createOperationsSupervisor({getSession:()=>{throw Error('unexpected');}});assert.equal(host.start(),false);assert.equal((await host.runNow()).state,'disabled');
+});
+
+test('linked advertiser gets a folder even while product data is unavailable',async t=>{
+ const root=path.join(await temp(t),'reports'),f=fixture(root,{readProfiles:async()=>({status:'unavailable'})});
+ const host=createOperationsSupervisor(f.options);host.start();t.after(()=>host.stop());
+ assert.equal((await host.runNow()).state,'attention');
+ const info=JSON.parse(await fs.readFile(path.join(f.base(),'업체정보.json'),'utf8'));
+ assert.equal(info.connectionId,f.connectionId);assert.equal(info.name,'../../업체명');
+ await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});
+});
+
+test('dated end publishes an immutable original and hash only after verified OFF, surviving restart',async t=>{
+ const root=path.join(await temp(t),'reports'),f=fixture(root);let at=Date.UTC(2026,11,4,9),off=false;
+ f.item.schedule={mode:'dated',startDate:'2026-12-04',endDate:'2026-12-04',endAction:'stop_ad'};
+ f.item.settings.windows=[{...f.item.settings.windows[0],day:5}];
+ f.options.now=()=>at;f.setSession({...f.getSession(),expiresAtMs:at+86400000});
+ const portfolio=f.options.readPortfolio;f.options.readPortfolio=async()=>{const p=await portfolio();p.items[0].advertising={state:off?'OFF_AIR':'ON_AIR',reason:'ELIGIBLE',observedAtMs:at};return p;};
+ let host=createOperationsSupervisor(f.options);host.start();t.after(()=>host.stop());await host.runNow();
+ const indexPath=path.join(f.base(),'보고서','인계목록.json');assert.equal(JSON.parse(await fs.readFile(indexPath)).events.length,0);
+ off=true;await host.runNow();const entry=JSON.parse(await fs.readFile(indexPath)).events[0];assert.equal(entry.kind,'schedule_ended');
+ const file=path.join(f.base(),'보고서',entry.month,entry.id,'운영보고서.md'),original=await fs.readFile(file);
+ assert.equal(require('node:crypto').createHash('sha256').update(original).digest('hex'),entry.sha256);
+ at+=60000;host.stop();host=createOperationsSupervisor(f.options);host.start();await host.runNow();
+ assert.equal(JSON.parse(await fs.readFile(indexPath)).events.length,1);assert.deepEqual(await fs.readFile(file),original);
+ assert.match(original.toString(),/기간 전체 성과 확정 보고서가 아닙니다/);
+});
+
+test('manual running-to-stopped transition is archived once and never inferred from unavailable state',async t=>{
+ const root=path.join(await temp(t),'reports'),f=fixture(root),read=f.options.readPortfolio;let mode='running';
+ f.options.readPortfolio=async()=>{const p=await read();if(mode==='unknown')p.items[0].state=null;else p.items[0].state.running=mode==='running';return p;};
+ const host=createOperationsSupervisor(f.options);host.start();t.after(()=>host.stop());await host.runNow();
+ mode='unknown';await host.runNow();let index=JSON.parse(await fs.readFile(path.join(f.base(),'보고서','인계목록.json')));assert.equal(index.events.length,0);
+ mode='running';await host.runNow();mode='stopped';await host.runNow();await host.runNow();
+ index=JSON.parse(await fs.readFile(path.join(f.base(),'보고서','인계목록.json')));assert.equal(index.events.length,1);assert.equal(index.events[0].kind,'operation_stopped');
 });
 
 test('real portfolio timeout metadata is distinguished from unknown failures without exporting upstream secrets',async t=>{
  for(const mode of ['timeout','unknown','throw']){
   const root=path.join(await temp(t),'reports'),f=fixture(root);f.options.readPortfolio=async()=>{if(mode==='throw')throw Error('portfolio_timeout PRIVATE postgresql://password');return {status:'unavailable',reason:mode==='timeout'?'timeout':'PRIVATE postgresql://password',response:'DO_NOT_EXPORT'};};
   const host=createOperationsSupervisor(f.options);t.after(()=>host.stop());host.start();assert.equal((await host.runNow()).state,'attention');
-  const status=host.status();assert.deepEqual(status.diagnostics,[{stage:'portfolio',reason:mode==='timeout'?'portfolio_timeout':'portfolio_unavailable',connectionId:f.connectionId,observedAtMs:f.options.now()}]);assert.doesNotMatch(JSON.stringify(status),/PRIVATE|postgresql|password|DO_NOT_EXPORT/);await assert.rejects(fs.stat(root),{code:'ENOENT'});
+  const status=host.status();assert.deepEqual(status.diagnostics,[{stage:'portfolio',reason:mode==='timeout'?'portfolio_timeout':'portfolio_unavailable',connectionId:f.connectionId,observedAtMs:f.options.now()}]);assert.doesNotMatch(JSON.stringify(status),/PRIVATE|postgresql|password|DO_NOT_EXPORT/);await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});
  }
 });
 test('successful retry clears per-account diagnostics while unavailable product alerts are separate',async t=>{
@@ -104,7 +138,7 @@ test('profile response validation identifies its stage and changing identity cle
 test('supervisor deadline records the actual stalled stage and suppresses late results',async t=>{
  const root=path.join(await temp(t),'reports'),f=fixture(root);let release,entered;const ready=new Promise(resolve=>{entered=resolve;});f.options.readProfiles=()=>{entered();return new Promise(resolve=>{release=resolve;});};
  const host=createOperationsSupervisor(f.options);t.after(()=>host.stop());host.start();const pending=host.runNow();await ready;const timeout=[...f.timers.values()].find(x=>x.ms===45000);assert.ok(timeout);timeout.fn();assert.equal((await pending).state,'attention');assert.deepEqual(host.status().diagnostics,[{stage:'profiles',reason:'observation_timeout',connectionId:f.connectionId,observedAtMs:f.options.now()}]);
- release({status:'ready',actorId:f.getSession().actorId,sessionId:f.getSession().sessionId,connectionId:f.connectionId,items:[f.item]});await new Promise(resolve=>setImmediate(resolve));await assert.rejects(fs.stat(root),{code:'ENOENT'});assert.equal(f.timers.size,1);
+ release({status:'ready',actorId:f.getSession().actorId,sessionId:f.getSession().sessionId,connectionId:f.connectionId,items:[f.item]});await new Promise(resolve=>setImmediate(resolve));await assert.rejects(fs.stat(path.join(f.base(),'보고서','2026-12-04.json')),{code:'ENOENT'});assert.equal(f.timers.size,1);
 });
 test('a timeout followed by an identity change cannot expose the prior company diagnostic',async t=>{
  const root=path.join(await temp(t),'reports'),f=fixture(root);let entered;const ready=new Promise(resolve=>{entered=resolve;});f.options.readProfiles=()=>{entered();return new Promise(()=>{});};const host=createOperationsSupervisor(f.options);t.after(()=>host.stop());host.start();const pending=host.runNow();await ready;[...f.timers.values()].find(x=>x.ms===45000).fn();f.setSession({...f.getSession(),sessionId:randomUUID()});await pending;assert.deepEqual(host.status().diagnostics,[]);
