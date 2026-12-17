@@ -31,7 +31,7 @@ export function createAutobidDailyBudgetStore({enabled=false,pool,trustedAdminAc
    return t?.campaign_id===binding.campaignId&&t?.group_id===binding.groupId;
   };
   try{
-   db=await pool.connect();await db.query('BEGIN');begun=true;await db.query("SET LOCAL lock_timeout='2s'");await db.query("SET LOCAL statement_timeout='10s'");
+   db=await pool.connect();await db.query('BEGIN');begun=true;await db.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='10s'");
    if(input.signal?.aborted||!await current())throw Error('unavailable');
    const value=(await db.query('SELECT kitsnode_autobid_admin.reported_daily_budget($1,$2,$3,$4::jsonb,$5,$6::date,$7::bigint,$8::bigint) AS state',
     [actor.id,actor.sessionId,actor.expiresAtMs,JSON.stringify(binding),mode,result?.binding.date??null,result?.spendWon??null,result?.observedAtMs??null])).rows[0]?.state;

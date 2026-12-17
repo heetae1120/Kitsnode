@@ -60,3 +60,12 @@ test('resume rejects partial expected versions and retains authenticated HTTP co
  const f=await resumeFixture(),origin='https://admin.example.invalid',handle=createAutobidProfileExecutionHttp({enabled:true,origin,verifySession:async()=>f.actor,verifyOperator:async()=>true,allowRequest:async()=>true,now:f.deps.now,start:x=>createAutobidProfileStart(f.deps)(x)}),send=x=>handle(new Request(origin+'/api/autobid-profile-execution',{method:'POST',headers:{origin,'content-type':'application/json',authorization:'Bearer synthetic'},body:JSON.stringify(x)}));
  const incomplete={...f.input};delete incomplete.expectedRuleVersion;assert.equal((await send(incomplete)).status,400);assert.equal((await send(f.input)).status,200);
 });
+
+
+test('independent profile, draft and control reads overlap after target validation and drain before failure returns',async()=>{
+ const f=fixture();let release;const wait=new Promise(r=>release=r),entered=[];
+ for(const [owner,key] of [[f.deps.profiles,'call'],[f.deps.drafts,'read'],[f.deps.control,'control']]){const original=owner[key];owner[key]=async(...args)=>{entered.push(key);await wait;return original(...args);};}
+ const work=f.run();await new Promise(r=>setImmediate(r));assert.deepEqual(entered,['call','read','control']);assert.equal(f.starts,0);f.p.revision++;release();assert.equal((await work).reason,'profile_changed');assert.equal(f.starts,0);
+ const failed=fixture();let finish;const pending=new Promise(r=>finish=r);failed.deps.profiles.call=async()=>{throw Error('synthetic');};failed.deps.drafts.read=async()=>{await pending;return {ok:false};};let done=false;
+ const failure=failed.run().then(x=>{done=true;return x;});await new Promise(r=>setImmediate(r));assert.equal(done,false);assert.equal(failed.starts,0);finish();assert.equal((await failure).ok,false);
+});

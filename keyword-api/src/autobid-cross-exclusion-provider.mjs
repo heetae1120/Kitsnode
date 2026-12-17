@@ -1,3 +1,4 @@
+import {preparationReads} from './autobid-preparation-reads.mjs';
 import {createHash,createHmac} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {createAccountResolver} from './naver-account-map.mjs';
@@ -66,8 +67,7 @@ export function createNaverCrossExclusionProvider({enabled=false,writeEnabled=fa
   return {targetId:target.nccTargetId,editTm:typeof target.editTm==='string'?target.editTm:null,rows:rows.map(r=>({...r}))};
  }
  const snapshot=async(input,groupId,b,c,ctx)=>{
-  const campaign=await request(input,b,c,ctx,'GET','/ncc/campaigns/'+input.campaignId);
-  const group=await request(input,b,c,ctx,'GET','/ncc/adgroups/'+groupId);
+  const [campaign,group]=await preparationReads([()=>request(input,b,c,ctx,'GET','/ncc/campaigns/'+input.campaignId),()=>request(input,b,c,ctx,'GET','/ncc/adgroups/'+groupId)]);
   if(account(campaign?.customerId)!==b.customerId||campaign.nccCampaignId!==input.campaignId||campaign.campaignTp!=='SHOPPING'||campaign.delFlag===true||account(group?.customerId)!==b.customerId||group.nccCampaignId!==input.campaignId||group.nccAdgroupId!==groupId||group.adgroupType!=='SHOPPING'||typeof group.userLock!=='boolean'||group.delFlag===true)throw Error('scope_unverified');
   const list=await request(input,b,c,ctx,'GET','/ncc/targets',{query:{ownerId:groupId,types:'RESTRICT_KEYWORD_TARGET'}});
   if(!Array.isArray(list)||list.length!==1)throw Error('target_missing_or_ambiguous');

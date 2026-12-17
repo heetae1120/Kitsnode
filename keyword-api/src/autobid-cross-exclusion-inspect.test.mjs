@@ -6,10 +6,12 @@ test('store inspection reads running groups without creating plans or relaxing p
  const actor={id:uuid(1),sessionId:uuid(2),expiresAtMs:1000000},connectionId=uuid(3),queries=[],providerCalls=[];
  const connection={id:connectionId,owner_id:null,active:true,delegation_current:true,read_allowed:true,write_allowed:true,customer_id:'123',ad_account_id:'456',revision:1,connection_generation:uuid(4),delegation_generation:uuid(5)};
  const p={ok:true,automationRunning:true,groupId:'grp-one',productId:'nad-one',profileId:uuid(6),profileRevision:1,name:'기본',representativeKeyword:'메인'};
+ let sessionCurrent=true,connectionCurrent=true;
  const client={release(){},async query(sql,args=[]){queries.push(sql);
   if(sql.includes('lock_registry'))return {rows:[{ready:true,version:1,ids:[actor.id]}]};
   if(sql.includes('lock_subject'))return {rows:[{present:true,healthy:true}]};
-  if(sql.includes('lock_session')||sql.includes('session_active'))return {rows:[{active:true}]};
+  if(sql.includes('lock_session'))return {rows:[{active:true}]};
+  if(sql.includes('session_active'))return {rows:[{active:sessionCurrent,current:connectionCurrent}]};
   if(sql.includes('SELECT owner_id'))return {rows:[{owner_id:null}]};
   if(sql.includes('lock_connection'))return {rows:[connection]};
   if(sql.startsWith('SELECT id FROM kitsnode_autobid_admin.connections'))return {rows:[{id:connectionId}]};
@@ -22,6 +24,7 @@ test('store inspection reads running groups without creating plans or relaxing p
  const store=createAutobidCrossExclusionStore({enabled:true,pool:{connect:async()=>client},trustedAdminActorId:actor.id,now:()=>100000,resolveCohort:async()=>{throw Error('no cohort request needed for current inspection');},readGroup:async input=>{providerCalls.push(input);return {ok:true,connectionId,campaignId:'cmp-one',groupId:'grp-one',rows:[{keyword:'제외',matchType:'PHRASE'}]};}});
  const input={actor,connectionId,campaignId:'cmp-one',operationId:uuid(7),groups:[{groupId:'grp-one',productId:'nad-one'}]};
  const inspection=await store.inspect(input);assert.equal(inspection.status,'inspection');assert.equal(inspection.groups[0].rows[0].keyword,'제외');assert.equal(providerCalls[0].readOnlySnapshot,true);
+ for(const denied of ['session','connection']){sessionCurrent=denied!=='session';connectionCurrent=denied!=='connection';const result=await store.inspect(input);assert.equal(result.ok,false);assert.equal(providerCalls.length,1,'revoked authority cannot publish another provider read');}sessionCurrent=true;connectionCurrent=true;
  assert.equal(inspection.planId,undefined);assert.ok(!queries.some(sql=>/INSERT|UPDATE|DELETE/.test(sql)));
  const preparation=await store.prepare(input);assert.equal(preparation.ok,false);assert.equal(providerCalls.length,1);
 });

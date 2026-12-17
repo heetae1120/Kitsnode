@@ -1,3 +1,4 @@
+import {withStartTiming} from './autobid-start-timing.mjs';
 import {createAutobidProfilePreflight} from './autobid-profile-preflight.mjs';
 import {createAutobidProfilePreflightHttp} from './autobid-profile-preflight-http.mjs';
 import {preparationBindingKeys} from './autobid-rule-preparation-reader.mjs';
@@ -107,7 +108,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
   const cohort=createAutobidCrossExclusionCohortResolver({enabled:crossExclusionsEnabled,resolveBinding:(...args)=>crossStore.resolveBinding(...args),getOperatorCredentials,fetcher,now});
   crossStore=createAutobidCrossExclusionStore({enabled:crossExclusionsEnabled,pool,trustedAdminActorId,readGroup:(...args)=>crossProvider.readGroup(...args),resolveCohort:cohort,now});
   crossProvider=createNaverCrossExclusionProvider({enabled:crossExclusionsEnabled,writeEnabled:crossExclusionsWriteEnabled,resolveBinding:crossStore.resolveBinding,resolvePlan:crossStore.resolvePlan,journal:crossStore.journal,getOperatorCredentials,fetcher,now});
-  const crossHttp=createAutobidCrossExclusionHttp({...dependencies,enabled:crossExclusionsEnabled,store:crossStore,provider:crossProvider,now});
+  const crossHttp=withStartTiming(createAutobidCrossExclusionHttp({...dependencies,enabled:crossExclusionsEnabled,store:crossStore,provider:crossProvider,now}));
   const rankCollectorRegistry=createRankCollectorSourceRegistry({collectorId:rankCollectorId,getCollectorSecret:getRankCollectorSecret});
   const verifyCollectorEnvelope=createRankCollectorEnvelopeVerifier({getCollectorSecret:rankCollectorRegistry.getSecret,now});
   if(typeof observedRankExecutionEnabled!=='boolean'||observedRankExecutionEnabled&&!(advertisingProfilesEnabled&&rankObservationsEnabled&&crossExclusionsEnabled&&rulePreparationEnabled&&executionControlEnabled))throw TypeError('invalid_configuration');
@@ -161,7 +162,7 @@ export function createAutobidPersistentAdminService({enabled=false,pool,authClie
     readObservation:inspectionReader,readControl:input=>controlStore.control({...input,action:'status'}),rankSourceReady,now,
     readBudget:async input=>{const reader=await inspectionBudgetFactory(input.binding,{actor:input.actor,signal:input.signal});const result=await reader?.readToday({targetId:input.productId,signal:input.signal});if(result?.status!=='observed'||result.source!=='naver_searchad_daily_reported'||result.binding?.customerId!==input.binding.customerId||result.binding?.targetId!==input.productId||result.binding?.date!==new Date(now()+32400000).toISOString().slice(0,10)||result.currency!=='KRW'||result.vatIncluded!==true||result.basis!=='reported_cumulative'||result.coverage!=='unverified')return null;return {ok:true,date:result.binding.date,spendWon:result.spendWon,observedAtMs:result.observedAtMs,status:'under_budget'};}});
   const profilePreflightHttp=createAutobidProfilePreflightHttp({...dependencies,enabled:observedRankExecutionEnabled,preflight:profilePreflight,now});
-  const profileExecutionHttp=createAutobidProfileExecutionHttp({...dependencies,enabled:observedRankExecutionEnabled,start:profileStart,now});
+  const profileExecutionHttp=withStartTiming(createAutobidProfileExecutionHttp({...dependencies,enabled:observedRankExecutionEnabled,start:profileStart,now}));
   const guardedStart=async input=>{
     if(input.action==='start_saved'&&!rulePreparationEnabled)return null;
     if(advertisingProfilesEnabled){

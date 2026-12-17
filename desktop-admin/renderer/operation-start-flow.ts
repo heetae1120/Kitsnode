@@ -84,13 +84,14 @@ export async function executeReviewedPreparation({api,profiles,groupApi,identity
  progress('2/3 광고 준비 · 제외 검색어를 적용하고 있습니다…');live();
  const plan=await prepareStartPlan({api,profiles,identity,scope,profile,current});live();
  if(reviewedGroups(plan.groups)!==reviewedGroups(preview.groups))throw Error('설정이나 제외 검색어가 변경되어 시작을 보류했습니다. 준비한 그룹은 OFF 상태입니다. 운영 시작에서 변경 내용을 다시 확인해 주세요.');
- await applyStartPlan({api,identity,scope,plan,current});live();
+ await applyStartPlan({api,identity,scope,plan,current,progress});live();
  for(const g of preview.groups)if(campaignGate?(g.groupEnabled||managedStartGroups?.includes(g.groupId)||g.groupId===scope.groupId):g.groupEnabled&&(!managedStartGroups?.includes(g.groupId)&&(g.groupId!==scope.groupId||profile.schedule.endAction==='bid_only')))await switchGroup(g,true);
  progress('3/3 운영 시작 · 광고와 자동입찰 상태를 확인하고 있습니다…');
 }
-export async function applyStartPlan({api,identity,scope,plan,current}:{api:CrossExclusionApi;identity:Identity;scope:ProfileScope;plan:StartPlan;current:()=>boolean}){
+export async function applyStartPlan({api,identity,scope,plan,current,progress}:{progress?:(message:string)=>void;api:CrossExclusionApi;identity:Identity;scope:ProfileScope;plan:StartPlan;current:()=>boolean}){
  if(!current()||plan.expiresAtMs<=Date.now())throw Error('최종 확인 시간이 지났습니다. 운영 시작을 다시 눌러 주세요.');
  for(const action of ['confirm','apply']){
+  progress?.(action==='confirm'?'2/3 광고 준비 · 제외 검색어 변경 내용을 확정하고 있습니다…':'2/3 광고 준비 · 네이버 적용과 결과를 확인하고 있습니다…');
   const x=await api.request({action,connectionId:scope.connectionId,campaignId:scope.campaignId,planId:plan.id,planVersion:plan.version,operationId:crypto.randomUUID()});
   if(!current()||!bound(x,identity,scope)||x.campaignId!==scope.campaignId||(action==='apply'?x.applied!==true:!object(x.plan)||x.plan.id!==plan.id||x.plan.version!==plan.version||x.plan.status!=='confirmed'))throw Error('광고 준비 적용 결과를 확인하지 못했습니다. 실제 상태를 다시 확인해 주세요. 자동으로 재전송하지 않습니다.');
  }

@@ -1,3 +1,5 @@
+import {timeStartStep} from './autobid-start-timing.mjs';
+import {preparationReads} from './autobid-preparation-reads.mjs';
 import {createHash} from 'node:crypto';
 import {validProductDraft} from './autobid-product-draft-http.mjs';
 import {validRulePreparationState} from './autobid-rule-preparation-store.mjs';
@@ -18,27 +20,29 @@ export function createAutobidSavedSettingsStart({drafts,authorize,preparation,re
   try{
    const active=()=>!signal?.aborted&&now()<actor.expiresAtMs;
    const target={actor,connectionId,productId,signal};
+   const prepare=input=>timeStartStep('rule_'+input.action,()=>preparation.call(input));
+   const authorizationRead=input=>timeStartStep('authorization',()=>authorize(input));
    if(!active())return null;
-   const authorization=await authorize(target);if(!authorization||!active())return null;
-   if(!await prepareTarget({...target,token})||!active())return null;
-   const draft=await drafts.read(target);if(draft?.ok!==true||draft.revision!==expectedRevision||!same(draft.settings,settings)||!active())return null;
-   let context=await preparation.call({...target,action:'context'});
+   const authorization=await authorizationRead(target);if(!authorization||!active())return null;
+   if(!await timeStartStep('target_prepare',()=>prepareTarget({...target,token}))||!active())return null;
+   const [draft,initialContext]=await preparationReads([()=>drafts.read(target),()=>prepare({...target,action:'context'})]);if(draft?.ok!==true||draft.revision!==expectedRevision||!same(draft.settings,settings)||!active())return null;
+   let context=initialContext;
    if(context?.draftRevision!==expectedRevision||context.draftGeneration!==draft.generation||!active())return null;
    const setup=await ensureIndividual({...target,context,settings});if(!setup?.ok)return {error:setup?.error??'individual_bid_setup_unavailable'};if(!active())return null;
-   let observation=await readObservation({context,signal});if(!observation||!active())return null;
-   let state=await preparation.call({...target,action:'prepare',observation});
+   let observation=await timeStartStep('provider_observation',()=>readObservation({context,signal}));if(!observation||!active())return null;
+   let state=await prepare({...target,action:'prepare',observation});
    const expected={minBid:settings.minBid,maxBid:settings.maxBid,maxChange:settings.maxChange,dailyBudgetWon:settings.dailyBudget,windows:settings.windows,singleWriterAgreement:true};
    const matches=s=>validRulePreparationState(s,now())&&s.draftRevision===expectedRevision&&s.draftGeneration===draft.generation&&same(s.settings,expected)&&active();
    if(!matches(state)||state.stage!=='prepared')return null;
    const preparationId=state.preparationId,settingsFingerprint=state.settingsFingerprint;
-   context=await preparation.call({...target,action:'context',input:{preparationId}});observation=await readObservation({context,signal});if(!observation||!active())return null;
-   state=await preparation.call({...target,action:'save',observation,input:{preparationId,settingsFingerprint,singleWriterAgreement:true,operationId:operation(operationId,'save')}});
+   context=await prepare({...target,action:'context',input:{preparationId}});observation=await timeStartStep('provider_observation',()=>readObservation({context,signal}));if(!observation||!active())return null;
+   state=await prepare({...target,action:'save',observation,input:{preparationId,settingsFingerprint,singleWriterAgreement:true,operationId:operation(operationId,'save')}});
    if(!matches(state)||state.stage!=='saved')return null;
-   const current=await authorize(target);if(!same(current,authorization)||!active())return null;
-   context=await preparation.call({...target,action:'context',input:{preparationId}});observation=await readObservation({context,signal});if(!observation||!active())return null;
-   state=await preparation.call({...target,action:'approve',observation,input:{preparationId,settingsFingerprint,operationId:operation(operationId,'apply'),ruleId:state.ruleId,ruleVersion:state.ruleVersion,controlVersion:state.controlVersion,evidenceRef:authorization.reference,termsVersion:authorization.termsVersion,expiresAtMs:Math.min(authorization.expiresAtMs,state.approvalExpiresAtMaxMs),confirmed:true}});
+   const [current,approvalContext]=await preparationReads([()=>authorizationRead(target),()=>prepare({...target,action:'context',input:{preparationId}})]);if(!same(current,authorization)||!active())return null;
+   context=approvalContext;observation=await timeStartStep('provider_observation',()=>readObservation({context,signal}));if(!observation||!active())return null;
+   state=await prepare({...target,action:'approve',observation,input:{preparationId,settingsFingerprint,operationId:operation(operationId,'apply'),ruleId:state.ruleId,ruleVersion:state.ruleVersion,controlVersion:state.controlVersion,evidenceRef:authorization.reference,termsVersion:authorization.termsVersion,expiresAtMs:Math.min(authorization.expiresAtMs,state.approvalExpiresAtMaxMs),confirmed:true}});
    if(!matches(state)||state.stage!=='approved')return null;
-   if(args.registerOnly!==true){await refreshBudget({...target,token});if(!active())return null;}
+   if(args.registerOnly!==true){await timeStartStep('budget_refresh',()=>refreshBudget({...target,token}));if(!active())return null;}
    const status=await control.control({...target,action:'status'});
    if(!validExecutionControlState(status,now())||!active()||status.ruleId!==state.ruleId||status.ruleVersion!==state.ruleVersion||status.settingsFingerprint!==state.settingsFingerprint)return null;
    if(args.registerOnly!==true&&!status.startAllowed)return status;

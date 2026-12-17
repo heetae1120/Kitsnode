@@ -55,7 +55,7 @@ export async function startReviewedGroups({targets,api,profiles,identity,current
   const {scope,profile}=targets[i];
   if(startTiming(profile).startsAtMs===null){results[i]={...results[i],status:'attention',message:'다음 운영 시간이 없어 요청하지 않았습니다.'};emit();break;}
   try{
-   results[i]={...results[i],status:'attention',message:'요청 처리 중 · 화면 이동 후에는 상태를 확인하세요.'};emit();
+   results[i]={...results[i],status:'attention',message:`3/3 운영 시작 · ${i+1}/${targets.length} 그룹의 시작·예약 등록을 확인하고 있습니다…`};emit();
    const x=await api.start({...scope,profileId:profile.id,expectedProfileRevision:profile.revision,operationId:crypto.randomUUID(),...(profile.schedule.endAction==='stop_ad'?{manageAdvertising:true as const}:{})});
    const verified=current()&&bound(x,identity,scope)&&x.productId===scope.productId&&(x.groupId===undefined||x.groupId===scope.groupId)&&(x.campaignId===undefined||x.campaignId===scope.campaignId)&&x.profileId===profile.id&&x.profileRevision===profile.revision;
    const phase=verified?x.advertisingSchedulePhase:null;

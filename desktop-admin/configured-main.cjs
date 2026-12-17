@@ -1,5 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
+const {createStartTimingTransport,createStartTimingRecorder}=require('./start-timing.cjs');
 const {createFileSessionJournal}=require('./session-journal.cjs');
 const {createAdminSessionClient}=require('./admin-session-client.cjs');
 const {createSupabaseAuthProvider}=require('./supabase-auth-provider.cjs');
@@ -91,10 +92,11 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   let rankCollectorSecret=collectorId==='chrome-existing-pc-v1'?process.env.KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET:process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET;delete process.env.KITS_ADMIN_RANK_COLLECTOR_SECRET;delete process.env.KITS_ADMIN_CHROME_RANK_COLLECTOR_SECRET;
   if(config.rankObservationPublishingEnabled===true&&(typeof rankCollectorSecret!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(rankCollectorSecret)))throw Error('invalid_administrator_configuration');
   if(config.rankObservationPublishingEnabled!==true)rankCollectorSecret=undefined;
-  const routedTransport=createConfiguredTransport({...config,publicTransport:transport});
+  const baseTransport=createConfiguredTransport({...config,publicTransport:transport});
   if(app.requestSingleInstanceLock()!==true)throw Error('administrator_instance_locked');held=true;
   const userData=app.getPath('userData');if(typeof userData!=='string'||!path.isAbsolute(userData))throw Error('invalid_administrator_configuration');
   journal=createFileSessionJournal({directory:path.join(userData,'auth-state'),acquireLease:()=>()=>{if(held){held=false;app.releaseSingleInstanceLock()}}});
+  const routedTransport=createStartTimingTransport({transport:baseTransport,record:createStartTimingRecorder(path.join(userData,'auth-state'))});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
   recordSessionDiagnostic(path.join(userData,'auth-state'),{event:'startup',recovery:journal.read()!==null});
   const confirmKnownSessionRevoked=createSessionAbsenceProof({configPath,trustedAdminActorId:config.trustedAdminActorId});

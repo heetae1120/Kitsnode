@@ -53,9 +53,11 @@ export async function authorizePersistentConnection(client,{actor,connectionId,c
   const ref=(await client.query('SELECT owner_id FROM kitsnode_autobid_admin.connections WHERE id=$1',[connectionId])).rows[0];
   if(!ref||ref.owner_id!==null&&!await lockPersistentOwnerLifecycle(client,ref.owner_id,{allowBlocked:capability==='stop'}))return null;
   const row=(await client.query('SELECT *, delegation_expires_at>clock_timestamp() AS delegation_current FROM kitsnode_autobid_admin.lock_connection($1)',[connectionId])).rows[0];
-  if(!row||row.owner_id!==ref.owner_id||!await activeSession(client,actor))return null;
-  if(capability!=='stop'&&(!row.active||!row.delegation_current||row[`${capability}_allowed`]!==true))return null;
-  if(capability!=='stop'&&(await client.query('SELECT id FROM kitsnode_autobid_admin.connections WHERE id=$1 AND delegation_expires_at>clock_timestamp()',[connectionId])).rows.length!==1)return null;
+  if(!row||row.owner_id!==ref.owner_id)return null;
+  // Keep the original locks and both freshness checks, in one DB round trip.
+  const fresh=(await client.query('SELECT kitsnode_autobid_admin.session_active($1,$2,$3) AS active, ($4::boolean OR EXISTS(SELECT 1 FROM kitsnode_autobid_admin.connections WHERE id=$5 AND delegation_expires_at>clock_timestamp())) AS current',[actor.id,actor.sessionId,actor.expiresAtMs??null,capability==='stop',connectionId])).rows[0];
+  if(fresh?.active!==true)return null;
+  if(capability!=='stop'&&(!row.active||!row.delegation_current||row[`${capability}_allowed`]!==true||fresh.current!==true))return null;
   return {...row,authority_generation:authorityGeneration(registry)};
 }
 
@@ -71,7 +73,7 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
     if(!validActor(actor))return null;
     const client=await pool.connect();let begun=false;
     try{
-      await client.query('BEGIN');begun=true;await client.query("SET LOCAL lock_timeout='2s'");await client.query("SET LOCAL statement_timeout='5s'");
+      await client.query('BEGIN');begun=true;await client.query("SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='5s'");
       const result=await work(client,actor);
       // Denied operations never publish a result or retain incidental writes.
       if(result===null||result===undefined){await client.query('ROLLBACK');begun=false;return null;}
