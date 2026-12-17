@@ -2,155 +2,203 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
-import {fixture, now, source} from './market-fixture.mjs';
-import {createMarketHandler} from '../keyword-api/api/starter-market.js';
-import {approveCatalog, previewCatalog} from '../keyword-api/src/reviewed-catalog.mjs';
 
-// Run against the local export with the same optional Playwright setup as the other browser tests.
-const {KITS_PLAYWRIGHT_PATH: pw, KITS_STARTER_TEST_URL: base, KITS_STARTER_ARTIFACTS: artifacts} = process.env;
+const {KITS_PLAYWRIGHT_PATH: pw, KITS_STARTER_TEST_URL: base, KITS_STARTER_ARTIFACTS: out} = process.env;
 test(
-  'STARTER export keeps the example separate and persists only the seller snapshot',
+  'STARTER 3 local export: offline inputs, financial scenarios, PDF and snapshot handoff',
   {skip: !pw || !base, timeout: 120000},
   async (t) => {
     assert.equal(new URL(base).hostname, '127.0.0.1');
-    const {chromium} = createRequire(import.meta.url)(pw);
-    const browser = await chromium.launch({executablePath: process.env.KITS_CHROME_PATH, headless: true});
-    t.after(() => browser.close());
-    const page = await browser.newPage({viewport: {width: 1280, height: 900}, reducedMotion: 'reduce'});
-    page.setDefaultTimeout(12000);
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    const records = [fixture()];
-    const {confirmation} = previewCatalog(records, [source], now);
-    const env = {
-      ALLOWED_ORIGINS: new URL(base).origin,
-      STARTER_MARKET_SOURCES: JSON.stringify([source]),
-      STARTER_MARKET_CATALOG: approveCatalog(records, [source], now, confirmation),
-    };
-    const handler = createMarketHandler({clock: () => now});
-    let connected = false;
-    let queries = 0;
-    await page.route('**/*', async (route) => {
-      const req = route.request(),
-        url = new URL(req.url());
-      if (url.pathname === '/api/starter-market') {
-        queries++;
-        const response = await handler(
-          new Request(url, {headers: {origin: new URL(base).origin}}),
-          connected ? env : {ALLOWED_ORIGINS: env.ALLOWED_ORIGINS},
-        );
-        return route.fulfill({
-          status: response.status,
-          headers: Object.fromEntries(response.headers),
-          body: await response.text(),
-        });
-      }
-      if (url.origin === new URL(base).origin) return route.continue();
-      return route.abort();
+    const browser = await createRequire(import.meta.url)(pw).chromium.launch({
+      executablePath: process.env.KITS_CHROME_PATH,
+      headless: true,
     });
-    const button = (name) => page.getByRole('button', {name, exact: true}).first();
-    const click = (name) => button(name).click();
-    const amount = () => page.locator('.me-pricing input').inputValue();
-    const checkSizes = async (name) => {
+    t.after(() => browser.close());
+    const ctx = await browser.newContext({viewport: {width: 1280, height: 920}, reducedMotion: 'reduce'});
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(9000);
+    const errors = [],
+      marketRequests = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('request', (req) => {
+      if (/\/api\/(starter-market|keywords)|search\.shopping\.naver|openapi\.naver/.test(req.url()))
+        marketRequests.push(req.url());
+    });
+    await page.route('**/*', (r) =>
+      new URL(r.request().url()).origin === new URL(base).origin ? r.continue() : r.abort(),
+    );
+    const url = new URL('/tools/starter/', base).href;
+    const click = (name) => page.getByRole('button', {name, exact: true}).first().click();
+    const input = async (fields) => {
+      for (const [field, v] of Object.entries(fields)) {
+        const el = page.locator('#mp-' + field);
+        await el.focus();
+        await el.fill(String(v));
+      }
+    };
+    const score = () => page.locator('.sf-ring b').innerText();
+    const grade = () => page.locator('.sf-ring strong').innerText();
+    const text = (selector) => page.locator(selector).first().innerText();
+    const capture = async (name) => {
+      await page.evaluate(() => document.fonts.ready);
       for (const width of [360, 390, 768, 1280]) {
-        await page.setViewportSize({width, height: 900});
-        await page.evaluate(() => document.fonts.ready);
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-        assert.ok(overflow <= 1, name + ' ' + width + 'px overflow ' + overflow);
-        if (artifacts && [390, 1280].includes(width)) {
+        await page.setViewportSize({width, height: 920});
+        const excess = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        assert.ok(excess < 2, name + ' overflow ' + width + ': ' + excess);
+        if (out && [390, 1280].includes(width)) {
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({
-            path: join(artifacts, name + '-' + width + '.png'),
+            path: join(out, name + '-' + width + '.png'),
             fullPage: true,
             animations: 'disabled',
           });
         }
       }
     };
-    const pdf = async (name) => {
-      const waiting = page.waitForEvent('download', {timeout: 30000});
-      await click('PDF 다운로드');
-      const download = await waiting;
-      assert.equal(await download.failure(), null);
-      if (artifacts) await download.saveAs(join(artifacts, name + '.pdf'));
-    };
-    await page.goto(new URL('/tools/starter/', base).href);
-    await page.locator('#mp-name').waitFor();
+    await page.goto(url);
     await page.waitForLoadState('networkidle');
-    for (const [id, value] of Object.entries({
-      name: '가습기',
-      available: '10000000',
-      price: '10000',
-      cost: '2000',
-      quantity: '200',
-    })) {
-      await page.locator('#mp-' + id).fill(value);
+    await ctx.setOffline(true);
+    await input({name: '가습기', available: 10000000, price: 50000, cost: 30000, quantity: 200});
+    await click('다음: 추가 비용');
+    await page.locator('#mp-packaging').waitFor();
+    await click('예상 수익 확인');
+    assert.match(await text('#mp-form-error'), /입력/);
+    assert.equal(await page.locator('#mp-feePercent').inputValue(), '');
+    await input({
+      packaging: 1000,
+      logistics: 3000,
+      feePercent: 7,
+      returnRate: 5,
+      creativeCost: 400000,
+      certification: 100000,
+    });
+    await click('예상 수익 확인');
+    assert.match(await text('#mp-form-error'), /처리비/);
+    await input({returnHandling: 5000});
+    await click('예상 수익 확인');
+    assert.match(await text('.op-overview'), /1,950,000/);
+    await click('결과 보기');
+    await page.locator('.sf-ring').waitFor();
+    assert.doesNotMatch(await text('.sf-report'), /네이버|경쟁사|시장 자료|판단 보류|가상 데이터|시장 수요 점수/);
+    assert.equal(await grade(), 'A');
+    assert.equal(await score(), '78');
+    assert.match(await text('.sf-break-title'), /41개/);
+    assert.match(await text('.sf-funds'), /3,500,000/);
+    await capture('finance');
+    for (const frac of [25, 50, 75, 100]) {
+      await click(frac + '%');
+      assert.match(
+        await text('.sf-scenario'),
+        new RegExp((((200 * frac) / 100) * 12250 - 500000).toLocaleString('ko-KR') + '원'),
+      );
     }
-    for (const name of ['다음: 추가 비용', '참고값 적용', '진단 결과 보기', '결과 보기']) await click(name);
-    await page
-      .locator('.me-summary')
-      .getByText(/승인된 시장 자료/)
-      .waitFor();
-    assert.match(await page.locator('.me-unit').innerText(), /3,050원/);
-    assert.match(await page.locator('.me-floor').innerText(), /6,721원/);
-    assert.equal(await page.locator('.me-grade').count(), 0);
-    assert.equal(
-      new URL(await page.locator('.me-shopping').getAttribute('href')).searchParams.get('query'),
-      '가습기',
-    );
-    await checkSizes('seller');
-    await pdf('seller');
-    await click('예시 보기 · 가상 데이터');
-    assert.equal(await page.locator('.me-grade b').innerText(), '76');
-    assert.equal(await page.getByText('진단서 저장하기', {exact: true}).count(), 0);
-    assert.equal(await button('PDF 다운로드').count(), 0);
-    assert.equal(await button('중간 저장').isVisible(), false);
-    await click('누적 리뷰 많은 순');
-    assert.match(await page.locator('.me-table tbody tr').first().innerText(), /109건/);
-    await click('브랜드 5개 더 보기');
-    assert.equal(await page.locator('.me-table tbody tr').count(), 10);
-    await click('접기');
-    await checkSizes('example');
-    await page.locator('.me-pricing input').fill('47900');
-    await click('판매가 적용');
-    assert.equal(await page.locator('.me-grade b').innerText(), '78');
-    await click('내 진단으로 돌아가기');
-    assert.equal(await amount(), '10,000');
-    assert.equal(queries, 1);
-    await page.locator('button.me-case-row').first().click();
-    assert.equal(await amount(), '9,000');
-    assert.match(await page.locator('.me-unit').innerText(), /2,120원/);
+    const price = page.locator('.sf-price input');
+    await price.fill('30000');
+    assert.equal(await price.inputValue(), '30000');
+    assert.equal(await grade(), 'D');
+    assert.match(await text('.sf-hero-amount'), /-/);
+    await price.fill('50000');
+    assert.equal(await score(), '78');
+    await page.locator('#op-scenario summary').click();
+    await page.locator('#op-scenario select').selectOption('budget');
+    await page.locator('#op-scenario [name=value]').fill('500000');
+    await click('가정 적용');
+    assert.match(await text('#op-scenario'), /1,450,000/);
+    assert.equal(await score(), '78');
+    await page.locator('#op-scenario summary').click();
     await click('예상 수익으로 돌아가기');
     await click('결과 보기');
-    assert.equal(await amount(), '9,000');
-    connected = true;
-    await click('재조회');
-    await page.locator('.me-grade').waitFor();
-    await click('30일');
-    assert.match(await page.locator('.me-table tbody tr').first().innerText(), /\+90건/);
-    await click('누적 리뷰 많은 순');
-    assert.match(await page.locator('.me-table tbody tr').first().innerText(), /139건/);
-    await pdf('fixture');
-    await page.locator('.me-search input').fill('선풍기');
-    await click('재조회');
-    await page
-      .locator('.me-summary')
-      .getByText(/동급 상품 자료가 부족/)
-      .waitFor();
-    assert.equal(await page.locator('.me-table,.me-grade').count(), 0);
+    assert.equal(await score(), '78');
+    assert.deepEqual(marketRequests, []);
+    await ctx.setOffline(false);
+    const waiting = page.waitForEvent('download', {timeout: 30000});
+    await click('PDF 다운로드');
+    const dl = await waiting;
+    assert.equal(await dl.failure(), null);
+    if (out) await dl.saveAs(join(out, 'finance.pdf'));
+    await click('키츠노드와 상담하기');
+    await click('상담 양식 닫기');
     await page.getByRole('link', {name: '진단서 저장하기'}).click();
     await page.waitForURL('**/store/login/**');
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('starter-transfer')));
-    assert.equal(saved.record.starter.entry.price, 9000);
-    assert.equal(saved.record.starter.entry.term, '선풍기');
-    assert.equal(saved.record.starter.entry.pricing.minimum, 6721);
-    assert.doesNotMatch(JSON.stringify(saved.record), /가상 데이터|가상 미니/);
-    const before = queries;
-    await page.goto(new URL('/tools/starter/', base).href);
-    await page.locator('.me-summary').waitFor();
-    assert.equal(await amount(), '9,000');
-    assert.equal(await page.locator('.me-search input').inputValue(), '선풍기');
-    assert.equal(queries, before);
+    assert.equal(saved.record.starter.finance.version, 'KITS-STARTER-3.0');
+    assert.equal(saved.record.starter.finance.score, 78);
+    assert.equal(saved.record.breakEven, 41);
+    assert.equal(saved.record.marketing, 0);
+    assert.equal(saved.record.starter.entry, undefined);
+    assert.doesNotMatch(JSON.stringify(saved.record), /시장 수요|네이버|자료 미연결/);
+    await page.goto(url);
+    assert.equal(await score(), '78');
+    await click('입력 조건 변경하기');
+    await click('이전 단계');
+    await input({available: 0});
+    await click('다음: 추가 비용');
+    await input({returnRate: 0, certification: 0, creativeCost: 0, packaging: 0, logistics: 0, feePercent: 0});
+    await click('예상 수익 확인');
+    await click('결과 보기');
+    assert.equal(await grade(), 'C');
+    assert.match(await text('.sf-funds'), /6,000,000원/);
+    assert.match(await text('.sf-break-title'), /0개/);
+    await price.fill('20000');
+    assert.equal(await grade(), 'D');
+    assert.match(await text('.sf-break-title'), /도달 불가/);
+    await capture('loss');
+    assert.deepEqual(marketRequests, []);
     assert.deepEqual(errors, []);
+  },
+);
+test(
+  'mobile touch flow: 0 won profit, loss cap, inventory and price change',
+  {skip: !pw || !base, timeout: 45000},
+  async (t) => {
+    assert.equal(new URL(base).hostname, '127.0.0.1');
+    const browser = await createRequire(import.meta.url)(pw).chromium.launch({
+      executablePath: process.env.KITS_CHROME_PATH,
+      headless: true,
+    });
+    t.after(() => browser.close());
+    const ctx = await browser.newContext({
+      viewport: {width: 375, height: 812},
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: 'reduce',
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(9000);
+    const attempts = [];
+    page.on('pageerror', (err) => attempts.push(err.message));
+    await page.route('**/*', (r) => {
+      const url = new URL(r.request().url());
+      if (url.pathname.includes('/api/') || url.hostname.includes('naver')) attempts.push(url.pathname);
+      return url.origin === new URL(base).origin ? r.continue() : r.abort();
+    });
+    await page.goto(new URL('/tools/starter/', base).href, {waitUntil: 'networkidle'});
+    await ctx.setOffline(true);
+    const fill = async (fields) => {
+      for (const [id, n] of Object.entries(fields)) await page.locator('#mp-' + id).fill(String(n));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    };
+    const tap = (name) => page.getByRole('button', {name, exact: true}).first().tap();
+    await fill({name: '휴대용 가습기', available: 10000000, price: 10000, cost: 5000, quantity: 100});
+    await tap('다음: 추가 비용');
+    await fill({packaging: 0, logistics: 0, feePercent: 0, returnRate: 0, creativeCost: 500000, certification: 0});
+    assert.equal(await page.locator('#mp-returnHandling').count(), 0);
+    await tap('예상 수익 확인');
+    await tap('결과 보기');
+    assert.equal(await page.locator('.sf-ring strong').innerText(), 'D');
+    assert.equal(await page.locator('.sf-hero-amount').innerText(), '0원');
+    assert.match(await page.locator('.sf-limit').innerText(), /계산점수 66점 \(B\).*D/);
+    assert.match(await page.locator('.sf-break-title').innerText(), /100개.*이익 없음/s);
+    await tap('50%');
+    assert.match(await page.locator('.sf-scenario').innerText(), /-250,000원.*50개.*250,000원/s);
+    await page.locator('.sf-price input').fill('15000');
+    assert.match(await page.locator('.sf-break-title').innerText(), /50개.*51개/s);
+    assert.equal(await page.locator('.sf-hero-amount').innerText(), '500,000원');
+    assert.equal(await page.locator('.sf-scenario b').innerText(), '0원');
+    await tap('개선안 보기');
+    await page.locator('.sf-actions button').first().tap();
+    assert.equal(await page.locator('.sf-hero-amount').innerText(), '666,700원');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    assert.deepEqual(attempts, []);
   },
 );

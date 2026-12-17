@@ -1,4 +1,5 @@
 import {keys as entryKeys,labels as entryLabels,indicators,observation,reviewLabel,change,notices,type Rival} from './starter-entry';
+import {metricText,saleScenario} from './starter-finance';
 import {day,num,won as amount} from './starter-document';
 import {scoreKeys,scoreLabels} from './starter-opportunity';
 import {formatRange,type CountRange} from './naver-keywords';
@@ -129,6 +130,63 @@ export async function createDiagnosisPdf(r:DiagnosisDocument,fontBytes:Uint8Arra
   }
   y-=8;if(y<120)newPage('ANALYSIS / CONTINUED');text(`계산 로직 버전 ${s.logic} · ${hasDiscovery(s)?`사업 이해 설문 버전 ${s.discovery!.version}`:`설문 버전 ${s.surveyVersion}`}${s.rules?` · 분석 규칙 ${s.rules}`:''}. 입력값을 바탕으로 한 계산이며 매출, 이익, 광고 성과를 보장하지 않습니다.`,8,muted);
   const pages=doc.getPages();pages.forEach((pg,i)=>pg.drawText(`KITSNODE PLAYER · ${i+1} / ${pages.length}`,{x:margin,y:30,size:8,font,color:muted}));
+  return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
+ }
+ if(r.starter?.finance){
+  const {finance:f,input:p,chapters}=r.starter;
+  const value=(v:number)=>v<0?amount(-v)+' 손실':amount(v);
+  doc.setTitle(r.name+' · 수익 구조 진단서');
+  newPage('STARTER / PROFITABILITY');
+  text('지금 조건으로 판매를 시작해도 될까요?',20);
+  text(r.name+' · '+day(r.createdAt)+' · '+f.version+' · 판매가 '+amount(p.price)+' × '+num(p.quantity)+'개',10,muted);
+  section('종합 진단 결과');
+  text(f.grade+'등급    '+f.score+' / 100점',23,positive);
+  text(f.message,13);
+  for(const risk of f.risks.slice(1))text(risk,11,red);
+  if(f.explanation)text('계산점수 기준 '+f.original+'등급 · '+f.explanation,10,red);
+  text('먼저 할 일 · '+f.advice[0].title,11,positive);
+  y-=8;
+  for(const [i,m] of f.metrics.entries()){
+   const {points,ratio}=metricText(m);
+   const basis=['개당 이익률','손익분기 판매 비율','잔여 자금 비율'][i];
+   text(m.label+'   '+m.grade+'    '+num(m.earned)+' / '+m.weight+'점    ·    '+points+' / 100    ·    '+basis+' '+ratio,11);
+   page.drawRectangle({x:margin,y:y+6,width:width-2*margin,height:4,color:line});
+   page.drawRectangle({x:margin,y:y+6,width:(width-2*margin)*m.score/100,height:4,color:positive});
+   y-=12;
+  }
+  text('키츠노드 자체 기준입니다. 점수는 성공 확률이나 수요 예측을 의미하지 않습니다.',9,muted);
+  section('그래서, 얼마를 벌 수 있을까요?');
+  text('전량 판매 예상 이익 '+value(f.profit)+' · 최종 이익률 '+num(f.netRate)+'%',16,f.profit<0?red:positive);
+  text('총매출 '+amount(f.revenue)+' · 매입비 '+amount(f.purchase)+' · 판매 관련 비용 '+amount(f.selling)+' · 고정비 '+amount(f.fixed));
+  text('한 개 판매 후 '+value(f.contribution)+' · 제작비와 인증비 배분 후 개당 '+value(f.unit));
+  text('개당 변동비 '+amount(f.variable)+' · 원가 '+amount(p.cost)+' · 수수료 '+amount(f.fee)+' ('+num(p.feePercent)+'%)',10,muted);
+  text('개당 배송·물류비 '+amount(p.logistics)+' · 포장비 '+amount(p.packaging)+' · 예상 반품비 '+amount(p.returns)+(p.returnRate!==undefined?' ('+num(p.returnRate)+'% × '+amount(p.returnHandling!)+')':''),10,muted);
+  text('광고비와 입력하지 않은 세금 등은 제외했습니다.',10,muted);
+  section('판매를 시작하고 얼마가 남을까요?');
+  text('총예산 '+amount(p.available)+' · 초기 필수 지출 '+amount(f.initial)+' · '+(f.shortfall?'부족 자금 '+amount(f.shortfall):'잔여 운영자금 '+amount(f.remaining)),12);
+  text('상품 매입비 '+amount(f.purchase)+' · 제작비 '+amount(p.fixed)+' · 인증비 '+amount(p.certification)+(f.shortfall?' · 최대 매입 '+num(f.capacity!)+'개':''),10);
+  text('반품, 정산 지연과 재발주에 대비한 운영자금을 남겨 두세요.',10,muted);
+  newPage('STARTER / BREAK-EVEN');
+  text('몇 개부터 이익이 생길까요?',19);
+  text('손익분기 '+(f.breakEven===null?'도달 불가':num(f.breakEven)+'개')+' · '+(f.firstProfit===null?'보유 재고 내 이익 없음':num(f.firstProfit)+'개부터 이익 발생'),13,positive);
+  text('고정비를 회수하는 수량입니다. 미판매 재고와 정산 시차에 따라 현금 회수 시점은 달라집니다.',10,muted);
+  section('판매 비율별 비교 가정 · 실제 판매량 예측과 구분');
+  for(const portion of [25,50,75,100]){
+   const row=saleScenario(f,p,portion);
+   text(portion+'% · 판매 '+num(row.sold)+'개 · 누적 손익 '+value(row.result)+' · 남은 재고 '+num(row.left)+'개 ('+amount(row.stock)+')',11);
+  }
+  section('지금 가장 먼저 바꿔야 할 것은?');
+  for(const [i,a] of f.advice.entries()){
+   text((i+1)+'. '+a.title,13,positive);
+   text(a.detail,10,muted);
+   if(a.after!==null)text('전량 판매 이익 '+value(f.profit)+' → '+value(a.after)+' · '+(a.delta!>=0?'증가 ':'감소 ')+amount(Math.abs(a.delta!)),11);
+   y-=10;
+  }
+  text('각 개선안은 한 가지 조건만 변경한 가정이며 실제 판매 가능 가격은 별도로 확인하세요.',10,muted);
+  section('재고 및 재발주 일정');
+  text([chapters[1].headline,...chapters[1].items.map(([k,v])=>k+' '+v)].join(' / '),10);
+  const pages=doc.getPages();
+  pages.forEach((pg,i)=>pg.drawText('KITSNODE STARTER · '+(i+1)+' / '+pages.length,{x:margin,y:30,size:8,font,color:muted}));
   return new Blob([new Uint8Array(await doc.save())],{type:'application/pdf'});
  }
  if(r.starter?.entry){

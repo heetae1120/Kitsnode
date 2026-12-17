@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
 import {day,num,won} from '@/lib/starter-document';
 import {ConsultationForm} from './consultation-form';
+import {FinanceView} from './starter-finance-view';
 import {EntryView} from './starter-entry-view';
 import {OpportunityView} from './starter-opportunity-view';
 import './starter-report.css';
@@ -24,6 +25,7 @@ export function StarterReport({record:r,children,back,market}:{record:DiagnosisD
  const heading=useRef<HTMLHeadingElement>(null);
  const data=r.starter;
  if(!data)return <section><h2>{r.name}</h2><p>이전 형식의 진단서 · 상품 기회 점수 미분석 · 예상 이익 {won(r.profit)}</p><p>{r.priority} · {r.action}</p>{children}</section>;
+ if(data.finance)return <FinanceView record={r}>{children}<Rediagnose record={r} label="입력 조건 변경하기"/></FinanceView>;
  if(data.entry)return <EntryView record={r}>{children}<Rediagnose record={r}/></EntryView>;
  if(data.opportunity)return <OpportunityView record={r}>{children}<Rediagnose record={r}/></OpportunityView>;
  const {chapters,input}=data;

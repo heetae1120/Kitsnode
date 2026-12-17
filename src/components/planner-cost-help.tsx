@@ -16,9 +16,15 @@ const hints:Record<string,{text:string;links?:[string,string][]}>={
  certification:{text:'이번 상품의 인증·시험에 드는 총비용을 입력하세요. 인증비가 없으면 0원을 입력하세요.'},
  returnHandling:{text:'회수, 재포장, 재판매 불가로 생기는 비용을 반품 1건 기준으로 더하세요. 참고값은 5,000원이에요.'},
 };
-export function PlannerCostHelp({field,label}:{field:string;label:string}){
- const [open,setOpen]=useState(false);const id=useId();const hint=hints[field];if(!hint)return null;
- const feeDetails=field==='feePercent'?plannerMarketFees.map(({name,rate,basis})=>`${name} ${rate}%. ${basis}`):[];
+const actualCosts: typeof hints={
+ feePercent:{text:'판매 채널에서 실제로 차감하는 판매가 대비 수수료율을 입력하세요. 수수료가 없다면 0을 입력하세요.'},
+ logistics:{text:'입고·보관·배송 중 직접 부담할 금액을 상품 한 개 기준으로 입력하세요.'},
+ packaging:{text:'상품 한 개에 쓰는 박스, 완충재, 사은품 비용 등을 더하세요.'},
+ returnHandling:{text:'반품 한 건의 회수, 재포장, 재판매 불가로 생기는 비용을 더하세요.'},
+};
+export function PlannerCostHelp({field,label,manual=false}:{field:string;label:string;manual?:boolean}){
+ const [open,setOpen]=useState(false);const id=useId();const hint=(manual&&actualCosts[field])||hints[field];if(!hint)return null;
+ const feeDetails=!manual&&field==='feePercent'?plannerMarketFees.map(({name,rate,basis})=>`${name} ${rate}%. ${basis}`):[];
  return <span className="mp-field-help" onMouseEnter={()=>setOpen(true)} onMouseLeave={()=>setOpen(false)} onFocus={()=>setOpen(true)} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setOpen(false);}} onKeyDown={e=>{if(e.key==='Escape')setOpen(false);}}>
    <span id={`mp-help-${field}`} className="ds-sr-only">{[...feeDetails,hint.text].join(' ')}</span>
    <button type="button" tabIndex={-1} className="mp-hint-button" aria-label={`${label} 입력 안내`} aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>setOpen(true)}><CircleAlert size={16}/></button>

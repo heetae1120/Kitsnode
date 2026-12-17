@@ -6,6 +6,8 @@ import {dateAfter} from './reorder-calendar';
 
 export type Dates={start?:string;lead?:string;reorder?:string};
 export type Evidence={
+ finance?:import('./starter-finance').Finance;
+ financeAd?:import('./starter-opportunity').Scenario;
  entry?:import('./starter-entry').Entry;
  opportunity?:import('./starter-opportunity').Opportunity;
  market?:{term:string;volume:string|null;date:string};
@@ -26,9 +28,10 @@ export function completeReport(base:Omit<DiagnosisDocument,'version'|'id'|'creat
  const schedule=plan?reorderSchedule(plan,start,order,+lead):null;
  const daily=m>0?num(q/(30*m)):'미설정',unit=won(margin);
  const status=profit<0?'비용 구조 점검 필요':profit>0?'이익 발생':'손익분기';
+ const legacy=!evidence.finance&&!evidence.entry;
  const adLoss=ad&&ad.result.spend>0&&ad.result.paidProfit<0;
  const free=input.available-input.cost*q-input.fixed-input.certification;
- const priorities=[
+ const priorities=legacy?[
   profit<=0&&'판매가와 비용 구조 재검토',
   (ad?.remaining??free)<0&&'준비 자금 부족액 확인',
   adLoss&&'광고 판매 손실 및 주문당 비용 점검',
@@ -36,7 +39,7 @@ export function completeReport(base:Omit<DiagnosisDocument,'version'|'id'|'creat
   examples.length>0&&'참고값을 실제 견적으로 확인',
   !market?.volume&&'대표 검색어 수요 확인',
   '목표 판매 속도와 실제 주문 비교','별도 운영자금 확보 여부 확인'
- ].filter(Boolean).slice(0,3);
+ ].filter(Boolean).slice(0,3):[];
  const chapters:Chapter[]=[
  {title:'상품을 판매하면, 얼마가 남을까요?',headline:'전량 판매 시 예상 이익 · '+won(profit),
  items:[['총매출',won(sales)],['총비용',won(costs)],['예상 이익률',num(profit/sales*100)+'%'],['개당 판매가',won(input.price)],['개당 총비용',won(costs/q)],['개당 이익',unit]],
@@ -47,6 +50,8 @@ export function completeReport(base:Omit<DiagnosisDocument,'version'|'id'|'creat
  items:[['하루 평균',daily+'개'],['월평균',num(q/m)+'개'],['판매 시작',start||'미확인'],['재고 소진',schedule?.depletion??'미확인'],['재발주 예정',schedule?.arrival?order:'미확인'],['입고 소요',plan?lead+'일':'미확인']],
  bars:[1,2,3,4].map(i=>{const d=Math.round(m*30*i/4);return [d+'일',Math.round(q*d/(m*30))]}),
  note:'하루 평균 '+daily+'개를 판매해야 합니다. 1개월을 30일로 균등 배분한 누적 목표입니다.'},
+ ];
+ if(legacy)chapters.push(
  {title:'내 상품을 찾는 검색 수요는 얼마나 될까요?',headline:market?.volume?market.volume+'회':market?'검색량 미확인':'시장 수요 분석 미진행',
  items:market?[['상품명',base.name],['선택 검색어',market.term],['네이버 검색광고 조회일',market.date||'미확인']]:[],
  note:market?.volume?'최근 30일 검색 횟수입니다. 시장 관심도를 보여주며 실제 구매 수요와 다를 수 있습니다.':'검색량으로 시장 관심도를 확인하지 못했습니다.'},
@@ -56,6 +61,6 @@ export function completeReport(base:Omit<DiagnosisDocument,'version'|'id'|'creat
  note:ad?'클릭당 '+won(ad.cpc)+' · 전환율 '+num(ad.rate)+'% · 주문당 '+num(ad.units)+'개 가정. 동일 판매량 기준이며 운영자금은 별도입니다.'+(ad.result.excess?' 광고 매출은 재고 한도까지 반영했습니다.':''):'광고비를 차감하지 않았습니다.'},
  {title:'판매 전 확인해야 할 사항.',headline:status,items:[['상품 수익성','개당 '+unit+' · 고정비 포함'],['판매 목표',m>0?'하루 평균 '+daily+'개':'기간 미설정'],['시장 수요',market?.volume?'검색량 확인 · 구매 가능성 별도 점검':'추가 정보 필요'],['광고비 및 예산',ad?'주문당 광고비 '+(ad.result.cpa===null?'미확인':won(ad.result.cpa))+' / 주문당 공헌이익 '+won((base.contribution??margin)*ad.units)+' · 잔여 '+won(ad.remaining):'분석 미진행 · 추정 가용 '+won(free)]],
  note:'우선 점검 · '+priorities.join(' / ')}
- ];
- return {...base,version:1,id:crypto.randomUUID(),createdAt,starter:{logic:1,input,dates:m>0?{...dates,start,lead}:dates,platform,examples,...evidence,chapters:evidence.entry?chapters.slice(0,2):chapters}};
+ );
+ return {...base,version:1,id:crypto.randomUUID(),createdAt,starter:{logic:1,input,dates:m>0?{...dates,start,lead}:dates,platform,examples,...evidence,chapters}};
 }

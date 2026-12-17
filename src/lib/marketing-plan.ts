@@ -20,7 +20,7 @@ export function budgetPurchaseCapacity(available:number,cost:number):number|null
 }
 
 /** Use one integer scale for exact break-even quantities and prices. */
-function scaledMarketingCosts(p: MarketingPlanInput, marketing: number) {
+function scaledMarketingCosts(p: MarketingPlanInput, marketing: number, budget = 0) {
   const parts = (value: number) => {
     if (!Number.isFinite(value) || value < 0) throw new Error('입력 금액이 올바르지 않습니다.');
     const [coefficient, exponent = '0'] = value.toString().toLowerCase().split('e');
@@ -35,18 +35,35 @@ function scaledMarketingCosts(p: MarketingPlanInput, marketing: number) {
   };
   const hasReturnSource = p.returnRate !== undefined || p.returnHandling !== undefined;
   if (hasReturnSource && (p.returnRate === undefined || p.returnHandling === undefined || !Number.isFinite(p.returnRate) || p.returnRate < 0 || p.returnRate > 100 || !Number.isFinite(p.returnHandling) || p.returnHandling < 0)) throw new Error('반품률과 반품 처리비를 함께 확인해 주세요.');
-  const price = parts(p.price), fee = percentOf(p.price, p.feePercent);
+  const price = parts(p.price), fee = percentOf(p.price, p.feePercent), available = parts(budget);
   // Legacy direct per-unit returns remain supported. The UI provides the original factors.
   const returns = hasReturnSource ? percentOf(p.returnHandling!, p.returnRate!) : parts(p.returns);
   const costs = [parts(p.cost), parts(p.logistics), parts(p.packaging), returns];
   const fixed = [p.certification, p.fixed, marketing].map(parts);
   const feeRate = percentOf(1, p.feePercent);
-  const scale = Math.max(price.scale, fee.scale, feeRate.scale, ...costs.map(v => v.scale), ...fixed.map(v => v.scale));
+  const scale = Math.max(available.scale, price.scale, fee.scale, feeRate.scale, ...costs.map(v => v.scale), ...fixed.map(v => v.scale));
   const scaled = (value: {units: bigint; scale: number}) => value.units * 10n ** BigInt(scale - value.scale);
   const expenses = costs.reduce((sum, v) => sum + scaled(v), 0n);
   const required = fixed.reduce((sum, v) => sum + scaled(v), 0n);
   const margin = scaled(price) - scaled(fee) - expenses;
-  return {margin, required, expenses, netRate: 10n ** BigInt(scale) - scaled(feeRate)};
+  return {scale, margin, required, expenses, available: scaled(available), cost: scaled(costs[0]), price: scaled(price), netRate: 10n ** BigInt(scale) - scaled(feeRate)};
+}
+
+/** Preserve exact signs at the zero-profit boundary even when fees are fractional. */
+export function starterAmounts(p: MarketingPlanInput) {
+  const {scale, margin, required, available, cost, price} = scaledMarketingCosts(p, 0, p.available);
+  const quantity = BigInt(p.quantity);
+  const decimal = (n: bigint) => Number(n.toString() + 'e-' + scale);
+  const profit = decimal(margin * quantity - required);
+  const first = margin > 0n ? required / margin + 1n : null;
+  return {
+    contribution: decimal(margin), profit,
+    fixed: decimal(required), selling: decimal((price - margin - cost) * quantity),
+    revenue: decimal(price * quantity), purchase: decimal(cost * quantity),
+    initial: decimal(cost * quantity + required), remaining: decimal(available - required - cost * quantity),
+    capacity: available < required ? 0 : cost === 0n ? null : Number((available - required) / cost),
+    firstProfit: first !== null && first <= quantity ? Number(first) : null,
+  };
 }
 
 /** Smallest whole-won price that recovers all costs at full sell-through, before ads. */

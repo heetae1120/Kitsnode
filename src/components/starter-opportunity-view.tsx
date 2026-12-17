@@ -20,9 +20,9 @@ const ratio = (r:Opportunity['density']) => {
 function DataLine({label,value}:{label:ReactNode;value:ReactNode}) {
   return <div className="op-line"><span>{label}</span><b>{value}</b></div>;
 }
-export function CostDetails({input}:{input:MarketingPlanInput}) {
+export function CostDetails({input,title="추가 비용 상세 내역"}:{input:MarketingPlanInput;title?:string}) {
   const r=salesFundedMarketingPlan(input);
-  return <details className="op-costs"><summary>추가 비용 상세 내역 <ChevronDown/></summary>
+  return <details className="op-costs"><summary>{title} <ChevronDown/></summary>
     <DataLine label="개당 상품 원가" value={won(input.cost)}/>
     <DataLine label={'판매 수수료 ('+num(input.feePercent)+'%)'} value={won(r.fee)}/>
     <DataLine label="개당 배송·물류비" value={won(input.logistics)}/>

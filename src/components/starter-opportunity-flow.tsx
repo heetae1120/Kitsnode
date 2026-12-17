@@ -2,11 +2,12 @@
 import {useEffect, useMemo, useRef, useState, type FormEvent} from 'react';
 import {ArrowLeft, ArrowRight, ChevronDown} from 'lucide-react';
 import type {DiagnosisDocument} from '@/lib/diagnosis-document';
-import {salesFundedMarketingPlan, type MarketingPlanInput} from '@/lib/marketing-plan';
+import type {MarketingPlanInput} from '@/lib/marketing-plan';
 import {completeReport, num, won} from '@/lib/starter-document';
 import {adEconomics, initialScenario, type OpportunityDraft, type Scenario} from '@/lib/starter-opportunity';
-import {analyzeEntry,lookupSample,type Lookup} from '@/lib/starter-entry';
-import {EntryView} from './starter-entry-view';
+import {analyzeFinance} from '@/lib/starter-finance';
+import {FinanceView} from './starter-finance-view';
+import {StarterReport} from './starter-report';
 import {ReorderTimeline} from './reorder-timeline';
 import {StarterSalesGraph} from './starter-sales-plan';
 import {DiagnosisDownload} from './diagnosis-download';
@@ -20,6 +21,7 @@ type Props = {
   onEdit:(record?:DiagnosisDocument)=>void;
 };
 function scenarioFor(seed?:DiagnosisDocument):Scenario {
+  if(seed?.starter?.financeAd)return seed.starter.financeAd;
   const ad = seed?.starter?.opportunity?.ad;
   if (ad) return {cpc:ad.cpc,rate:ad.rate,units:ad.units,mode:ad.mode,value:ad.value};
   const legacy = seed?.starter?.ad;
@@ -28,47 +30,24 @@ function scenarioFor(seed?:DiagnosisDocument):Scenario {
     value:legacy.share??legacy.result.spend};
 }
 
-export function StarterOpportunityFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsChange,platform,examples,seed,initialReport,onEdit}:Props) {
-  const [full,setFull] = useState(draft?.full??!!initialReport);
+export function StarterOpportunityFlow(props:Props) {
+  const {initialReport,seed}=props;
+  if(initialReport&&seed&&(seed.starter?.entry||seed.starter?.opportunity))
+    return <StarterReport record={seed}><DiagnosisDownload report={seed} snapshot={seed}/></StarterReport>;
+  return <FinanceFlow {...props}/>;
+}
+
+function FinanceFlow({onPriceChange,draft,onProgress,name,input,months,onMonthsChange,platform,seed,initialReport,onEdit}:Props) {
+  const [full,setFull] = useState(!!initialReport||!!draft?.full);
   const [dates,setDates] = useState(draft?.dates??seed?.starter?.dates??{});
   const [scenario,setScenario] = useState(()=>draft?.scenario??scenarioFor(seed));
-  const restored = initialReport ? seed?.starter?.entry : undefined;
-  const [term,setTerm] = useState(()=>draft?.term || restored?.term || name.trim().slice(0,100));
-  const [choice,setChoice]=useState('');
-  const [market,setMarket] = useState<Lookup>(()=>restored?
-    {status:restored.status,sample:restored.sample,previous:restored.previous}:{status:'loading'});
-  const [request,setRequest] = useState(0);
-  const latest=useRef(0);
-  const [started,setStarted] = useState(full);
   const root = useRef<HTMLDivElement>(null);
-  const r = useMemo(()=>salesFundedMarketingPlan(input),[input]);
-  const pending = market.status==='loading';
+  const finance=useMemo(()=>analyzeFinance(input),[input]);
+  const totalCosts=finance.purchase+finance.selling+finance.fixed;
+  useEffect(()=>{onProgress({full,term:'',scenario,dates});},[full,scenario,dates,onProgress]);
 
-  useEffect(()=>{
-    onProgress({full,term,scenario,dates});
-  },[full,term,scenario,dates,onProgress]);
-
-  useEffect(()=>{
-    if (!started || (restored && !request && restored.status!=='choose')) return;
-    const controller = new AbortController();
-    const timer = setTimeout(()=>controller.abort(),15000);
-    let current = true;
-    lookupSample(term,window.matchMedia('(max-width: 767px)').matches?'mobile':'pc',choice,controller.signal).then(next=>{
-      if (current && latest.current===request) setMarket(next);
-    }).catch(()=>{
-      if (current && latest.current===request) setMarket({status:'error'});
-    }).finally(()=>clearTimeout(timer));
-    return ()=>{current=false;clearTimeout(timer);controller.abort();};
-  },[started,term,request,restored,choice]);
-
-  function lookup(next:string,id='') {
-    setTerm(next);
-    setChoice(id);
-    setMarket({status:'loading'});
-    setRequest(++latest.current);
-  }
   function show(report:boolean) {
-    if (report) setStarted(true);
+
     setFull(report);
     requestAnimationFrame(()=>{
       const title=root.current?.querySelector('h1');
@@ -76,15 +55,11 @@ export function StarterOpportunityFlow({onPriceChange,draft,onProgress,name,inpu
       window.scrollTo({top:0,behavior:'instant'});
     });
   }
-  const entry=useMemo(()=>analyzeEntry(input,term,market),[input,term,market]);
-  const record = useMemo(()=>{
-    const base={
-      name,months,contribution:r.margin,cashRoom:input.available-r.reserved,price:input.price,
-      productCost:input.cost,quantity:input.quantity,sales:r.sales,costs:r.reserved,profit:r.profitRoom,
-      margin:entry.unit,marketing:r.marketing,breakEven:r.breakEvenUnits,priority:entry.verdict,action:entry.action,examples:examples.length>0,
-    };
-    return completeReport(base,input,dates,platform,examples,{entry});
-  },[dates,examples,input,entry,months,name,platform,r]);
+  const record = useMemo(()=>completeReport({
+      name,months,contribution:finance.contribution,cashRoom:finance.remaining,price:input.price,
+      productCost:input.cost,quantity:input.quantity,sales:finance.revenue,costs:totalCosts,profit:finance.profit,
+      margin:finance.unit,marketing:0,breakEven:finance.breakEven,priority:finance.message,action:finance.advice[0].title,examples:false,
+    },input,dates,platform,[],{finance,financeAd:scenario}),[dates,finance,scenario,input,months,name,platform,totalCosts]);
 
   return <div ref={root} className="op-root">
     {!full ? <>
@@ -93,50 +68,47 @@ export function StarterOpportunityFlow({onPriceChange,draft,onProgress,name,inpu
         <p>{name} · 판매가 {won(input.price)} × 재고 {num(input.quantity)}개</p>
       </div>
       <div className="op-glass op-overview">
-        <div><p>광고비 차감 전 예상 {r.profitRoom<0?'손실':'이익'}</p>
-          <strong className="op-amount" data-loss={r.profitRoom<0}>{won(r.profitRoom)}</strong>
-          <p>개당 {won(r.profitRoom/input.quantity)} · 이익률 {num(r.profitRoom/r.sales*100)}%</p>
+        <div><p>광고비 차감 전 예상 {finance.profit<0?'손실':'이익'}</p>
+          <strong className="op-amount" data-loss={finance.profit<0}>{won(finance.profit)}</strong>
+          <p>개당 {won(finance.unit)} · 이익률 {num(finance.netRate)}%</p>
         </div>
         <div className="op-ledger">
-          <p>총매출 <b>{won(r.sales)}</b></p>
+          <p>총매출 <b>{won(finance.revenue)}</b></p>
           <p>상품 매입비 <b>{won(input.cost*input.quantity)}</b></p>
-          <p>추가 비용 <b>{won(r.reserved-input.cost*input.quantity)}</b></p>
-          <p>총 판매 비용 <b>{won(r.reserved)}</b></p>
+          <p>추가 비용 <b>{won(finance.selling+finance.fixed)}</b></p>
+          <p>총 판매 비용 <b>{won(totalCosts)}</b></p>
         </div>
         <div className="op-wide">
           <div className="op-cost-bar" aria-hidden>
-            <i style={{width:100*input.cost*input.quantity/Math.max(r.sales,r.reserved)+'%'}}/>
-            <i style={{width:100*(r.reserved-input.cost*input.quantity)/Math.max(r.sales,r.reserved)+'%'}}/>
+            <i style={{width:100*input.cost*input.quantity/Math.max(finance.revenue,totalCosts)+'%'}}/>
+            <i style={{width:100*(finance.selling+finance.fixed)/Math.max(finance.revenue,totalCosts)+'%'}}/>
           </div>
-          <p className="op-key"><span>상품 원가</span><span>추가 비용</span>{r.profitRoom>0&&<span>이익</span>}</p>
-          <p>입력된 비용으로 계산했습니다.{examples.length>0&&' 비용에 참고값이 포함되어 있습니다.'}</p>
+          <p className="op-key"><span>상품 원가</span><span>추가 비용</span>{finance.profit>0&&<span>이익</span>}</p>
+          <p>광고비와 입력하지 않은 세금은 제외했어요.</p>
           <CostDetails input={input}/>
         </div>
       </div>
       <div className="op-next">
-        <div><h2>얼마가 남는지는 확인했습니다.<br/>그렇다면, 실제로 팔릴까요?</h2>
-          <p>시장 수요와 경쟁 상품, 판매 가격을 비교해<br/>내 상품이 시장에서 경쟁력을 가질 수 있는지 확인합니다.</p></div>
+        <div><h2>몇 개를 팔아야 비용을 회수할까요?</h2>
+          <p>내 상품의 수익성, 손익분기점과 초기 자금을 함께 점검해 보세요.</p></div>
         <div className="op-buttons">
           <button className="op-button" data-diagnosis-back onClick={()=>onEdit(record)}><ArrowLeft/> 비용 수정</button>
           <button className="op-button op-primary" onClick={()=>show(true)}>결과 보기 <ArrowRight/></button>
         </div>
       </div>
-    </> : <EntryView record={record} query={term} lookup={market} onPriceChange={onPriceChange} onSearch={lookup} back={()=>show(false)}
+    </> : <FinanceView record={record} onPriceChange={onPriceChange} onEdit={()=>onEdit(record)} back={()=>show(false)}
       details={<>
-        <details><summary>재고 일정 및 재발주 계획 <ChevronDown/></summary>
-          {months>0?<div className="mp-workspace-report">
-            <ReorderTimeline quantity={input.quantity} months={months} onMonthsChange={onMonthsChange} dates={dates} onDatesChange={setDates}/>
-          </div>:<Period onChange={onMonthsChange}/>}
-        </details>
-        <details><summary>목표 기간별 판매 계획 <ChevronDown/></summary>
+        <details><summary>재고 및 재발주 일정 확인하기 <ChevronDown/></summary>
           <Period months={months} onChange={onMonthsChange}/>
-          {months>0&&<div className="mp-workspace-report"><StarterSalesGraph months={months} quantity={input.quantity} profit={r.profitRoom}/></div>}
+          {months>0&&<div className="mp-workspace-report">
+            <ReorderTimeline quantity={input.quantity} months={months} onMonthsChange={onMonthsChange} dates={dates} onDatesChange={setDates}/>
+            <StarterSalesGraph months={months} quantity={input.quantity} profit={finance.profit}/>
+          </div>}
         </details>
         <ScenarioForm input={input} current={scenario} onApply={setScenario}/>
       </>}>
-      {pending?<p role="status">시장 조회가 끝나면 저장과 PDF 다운로드를 사용할 수 있습니다.</p>:
-        <DiagnosisDownload report={record} snapshot={record}/>}
-    </EntryView>}
+      <DiagnosisDownload report={record} snapshot={record}/>
+    </FinanceView>}
   </div>;
 }
 
@@ -161,12 +133,12 @@ function ScenarioForm({input,current,onApply}:{input:MarketingPlanInput;current:
     const next={mode,cpc:Number(fields.get('cpc')),rate:Number(fields.get('rate')),units:Number(fields.get('units')),value:Number(fields.get('value'))};
     if (!adEconomics(input,next)) return setMessage('광고비와 주문 조건을 확인하세요.');
     onApply(next);
-    setMessage('광고 시뮬레이션에 적용했습니다. 시장 등급은 그대로입니다.');
+    setMessage('광고 시뮬레이션에 적용했습니다. 진단 점수는 그대로입니다.');
   }
-  const {result,remaining,available}=adEconomics(input,current)!;
-  const limit=Math.max(0,Math.floor(available));
-  return <details id="op-scenario"><summary>광고를 한다면? <ChevronDown/></summary>
-    <p>비교용 가정입니다. 실제 광고 단가는 다를 수 있으며 시장 등급과 판매 판단에는 반영하지 않습니다.</p>
+  const {result,remaining}=adEconomics(input,current)!;
+  const limit=Math.max(100000,Math.ceil(input.price*input.quantity*0.1),Number(budget)||0);
+  return <details id="op-scenario"><summary>광고를 진행한다면? <ChevronDown/></summary>
+    <p>입력 예시로 계산한 가정입니다. 실제 단가나 업계 평균을 나타내지 않으며 진단 점수와 등급에 영향을 주지 않아요. 반품과 정산 지연에 대비할 예비비도 남겨 두세요.</p>
     <form className="op-form" onSubmit={apply} onChange={()=>setMessage('가정을 적용하면 아래 광고 결과가 바뀝니다.')}>
       <label>클릭당 광고비 (원)<input name="cpc" type="number" min="0.01" step="any" required defaultValue={current.cpc}/></label>
       <label>구매 전환율 (%)<input name="rate" type="number" min="0.001" max="100" step="any" required defaultValue={current.rate}/></label>
@@ -186,7 +158,8 @@ function ScenarioForm({input,current,onApply}:{input:MarketingPlanInput;current:
     </form>
     <p role="status">{message}</p>
     <p>적용한 광고비 {won(result.spend)} · 클릭 {num(result.clicks)}회 → 주문 {num(result.orders)}건 → 재고 내 판매 {num(result.fulfilled)}개</p>
-    <p>광고 매출 {won(result.revenue)} · ROAS {result.roas===null?'해당 없음':num(result.roas)+'%'} · 광고 판매 공헌이익 {won(result.paidProfit)} · 잔여 예산 {won(remaining)}</p>
+    <p>광고비 차감 후 전량 판매 이익 <b>{won(result.totalProfit)}</b></p>
+    <p>광고 매출 {won(result.revenue)} · ROAS {result.roas===null?'해당 없음':num(result.roas)+'%'} · 광고 판매로 남는 금액(고정비 제외) {won(result.paidProfit)} · 광고 차감 후 운영자금 {won(remaining)}</p>
     {result.excess>0&&<p>재고 초과분 {num(result.excess)}개는 광고 매출에서 제외했습니다.</p>}
     <p>광고 주문도 전량 판매 목표에 포함합니다. 주문 수는 가정에 따른 기대값입니다.</p>
   </details>;
