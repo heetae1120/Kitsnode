@@ -35,12 +35,12 @@ function schedulePosition(r,at){
 /** Main-only authenticated orchestration. This host owns no transport, API keys,
  * ad collector or raw file access. Durable journal writes precede every mutation.
  * All sending states recovered after a crash are held, never replayed. */
-function createAdvertisingScheduleHost({enabled=false,campaignOnly=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,checkStartBudget,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
+function createAdvertisingScheduleHost({enabled=false,campaignOnly=false,autoRecover=false,getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,checkStartBudget,ensureTargetFresh,journal,now=Date.now,timers={}}={}){
  const disabled={enabled:false,busy:false,state:'disabled',records:[]};
  if(enabled!==true)return Object.freeze({start:()=>false,stop(){},runNow:async()=>disabled,status:()=>disabled,armAfterVerifiedUserStart:async()=>({ok:false,reason:'disabled'}),disarm:async()=>({ok:false,reason:'disabled'})});
  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
  if(![getSession,subscribeSession,readProfile,readControl,stopBid,readGroup,updateGroup,readCampaign,updateCampaign,resumeProfile,journal?.load,journal?.save,now,setTimer,clearTimer].every(x=>typeof x==='function')||checkStartBudget!==undefined&&typeof checkStartBudget!=='function'||ensureTargetFresh!==undefined&&typeof ensureTargetFresh!=='function')throw TypeError('invalid_configuration');
- const records=new Map(),loaded=new Set(),cancelled=new Set(),providerChecked=new Map();let active=false,busy=false,epoch=0,credentialEpoch=0,refreshing=null,owner=null,timer=null,unsubscribe=null,lastTime=-1,queue=Promise.resolve(),hostState='stopped';
+ const records=new Map(),loaded=new Set(),cancelled=new Set(),providerChecked=new Map(),recoveryChecked=new Map();let active=false,busy=false,epoch=0,credentialEpoch=0,refreshing=null,owner=null,timer=null,unsubscribe=null,lastTime=-1,queue=Promise.resolve(),hostState='stopped';
  const clock=()=>{const t=now();if(!time(t)||t<lastTime)throw Error('clock_unavailable');lastTime=t;return t;};
  const sessionOK=s=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&time(s.expiresAtMs)&&s.expiresAtMs>clock();
  const groupKey=r=>[r.actorId,r.scope.connectionId,r.scope.groupId].join(':');
@@ -156,7 +156,7 @@ function createAdvertisingScheduleHost({enabled=false,campaignOnly=false,getSess
    const pos=schedulePosition(r,clock());let bootstrap=false;
    if(r.phase==='running'&&pos.inside){
     if(journal.provider&&clock()-(providerChecked.get(r.armId)??-Infinity)>=60000){
-     let observation=null;try{observation=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,observation)||observation.automationRunning!==true)observation=null;}catch(error){if(error?.message==='session_changed')throw error;}
+     let observation=null;try{observation=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));if(!groupObserved(r,observation)||observation.automationRunning!==true)observation=null;}catch(error){if(error?.readOnlyDefer||error?.message==='session_changed')throw error;}
      await journal.provider(r,observation);providerChecked.set(r.armId,clock());
     }return;
    }
@@ -213,7 +213,36 @@ function createAdvertisingScheduleHost({enabled=false,campaignOnly=false,getSess
   }catch(error){const latest=records.get(r.armId)??r;if(campaignOnly&&!error?.readOnlyDefer&&(transaction.writeIssued||latest.phase.endsWith('_sending'))){for(const peer of [...records.values()])if(peer.actorId===r.actorId&&peer.scope.connectionId===r.scope.connectionId&&peer.scope.campaignId===r.scope.campaignId&&peer.phase!=='disarmed')await hold(peer,'write_result_unknown');return;}if(error?.readOnlyDefer&&!transaction.writeIssued){if(transaction.before&&latest.phase.endsWith('_sending'))await phase(latest,transaction.before.phase,null,{pendingOperationId:null,lastBoundaryAtMs:transaction.before.lastBoundaryAtMs});hostState='waiting_auth';return;}if(!latest.phase.endsWith('_sending')&&['profile_changed','control_changed','group_changed'].includes(error?.message))await phase(latest,'disarmed',error.message);else await hold(latest,transaction.writeIssued||latest.phase.endsWith('_sending')?'write_result_unknown':error?.message);}
  }
  function armTimer(){if(!active||busy)return;clear();let wait=5000;const t=clock();for(const r of records.values())if(!['hold','disarmed'].includes(r.phase)){const next=schedulePosition(r,t).nextBoundaryAtMs;if(next!==null&&next>t)wait=Math.min(wait,next-t);}timer=setTimer(()=>{timer=null;void runNow();},wait);timer?.unref?.();}
- async function runNow(){return enqueue(async()=>{if(!active)return snapshot();clear();busy=true;const ticket=epoch;try{const s=await getSession();if(!sessionOK(s)){hostState='waiting_auth';return snapshot();}owner={actorId:s.actorId,sessionId:s.sessionId};await load(s.actorId);hostState='ready';for(const r of [...records.values()])if(r.actorId===s.actorId&&!['hold','disarmed'].includes(r.phase))await processRecord(records.get(r.armId)??r,ticket);}catch{hostState='attention';}finally{try{if(journal.observe)await journal.observe([...records.values()],clock());}catch{hostState='attention';}busy=false;try{armTimer();}catch{hostState='attention';}}return snapshot();});}
+ async function recoverRecord(original,s,ticket){
+  const retryable=['session_changed','profile_unavailable','control_unavailable','group_unavailable','campaign_unavailable','unavailable'];
+  if(!autoRecover||original.phase==='disarmed'||original.pendingOperationId||original.phase.endsWith('_sending')||original.phase==='hold'&&!retryable.includes(original.reason))return original;
+  if(original.sessionId===s.sessionId&&original.phase!=='hold')return original;
+  // A later user registration or cancellation owns this target. Never revive
+  // older held schedules, manual stops, edits or an unknown provider write.
+  if([...records.values()].some(peer=>peer.armId!==original.armId&&groupKey(peer)===groupKey(original)&&peer.armedAtMs>original.armedAtMs))return original;
+  const key=original.armId+':'+s.sessionId;if(clock()-(recoveryChecked.get(key)??-Infinity)<60000)return original;recoveryChecked.set(key,clock());
+  const r={...original,sessionId:s.sessionId},reason=original.reason??'session_changed';
+  try{
+   if(journal.recovery)await journal.recovery(r,'progress',reason);
+   await checkedProfile(r,ticket);
+   const state=await read(r,ticket,()=>readControl(pick(r.scope,['connectionId','productId'])));
+   if(!sameControl(r,state,state?.running,true))throw Error(validExecutionControlState(state,clock())?'control_changed':'control_unavailable');
+   if(state.inFlight)throw Error('control_unavailable');
+   const g=await read(r,ticket,()=>readGroup(structuredClone(r.scope)));
+   if(!groupObserved(r,g)||g.automationRunning!==state.running)throw Error('group_unavailable');
+   if(state.running&&(!g.groupEnabled||g.adEnabled===false||g.campaignEnabled===false))throw Error('group_changed');
+   await checkedProfile(r,ticket);await checkedControl(r,ticket,state.running);
+   if(!await current(r,ticket))throw Error('session_changed');
+   const pos=schedulePosition(r,clock()),next=state.running?'running':pos.inside?'off_confirmed':'stopped';
+   const recovered={...r,phase:next,reason:null,updatedAtMs:clock(),pendingOperationId:null};
+   if(!validAdvertisingScheduleRecord(recovered)||(await journal.save(recovered,{expectedPreviousSessionId:original.sessionId}))?.ok!==true)throw Error('journal_unavailable');
+   records.set(recovered.armId,recovered);
+   providerChecked.delete(r.armId);
+   if(journal.recovery)await journal.recovery(recovered,'resolved',reason);
+   return recovered;
+  }catch(error){if(['profile_changed','control_changed','group_changed'].includes(error?.message))return phase(original,'disarmed',error.message);return hold(original,error?.message);}
+ }
+ async function runNow(){return enqueue(async()=>{if(!active)return snapshot();clear();busy=true;const ticket=epoch;try{const s=await getSession();if(!sessionOK(s)){hostState='waiting_auth';return snapshot();}owner={actorId:s.actorId,sessionId:s.sessionId};await load(s.actorId);hostState='ready';for(const original of [...records.values()])if(original.actorId===s.actorId){const position=schedulePosition(original,clock());if(autoRecover&&original.phase==='off_confirmed'&&!position.inside&&position.nextBoundaryAtMs===null)continue;const r=await recoverRecord(records.get(original.armId)??original,s,ticket);if(!['hold','disarmed'].includes(r.phase))await processRecord(r,ticket);}}catch{hostState='attention';}finally{try{if(journal.observe)await journal.observe([...records.values()],clock());}catch{hostState='attention';}busy=false;try{armTimer();}catch{hostState='attention';}}return snapshot();});}
  function armAfterVerifiedUserStart({session,input,response,profile}={}){return enqueue(async()=>{try{const s=await getSession();if(!sessionOK(session)||!sessionOK(s)||!same(session,s))return {ok:false,reason:'session_changed'};owner={actorId:s.actorId,sessionId:s.sessionId};const scope=pick(input??{},scopeKeys),state=response?.state;if(!validScope(scope)||!uuid(input.profileId)||!uuid(input.operationId)||!validProfile(profile)||profile.id!==input.profileId||profile.revision!==input.expectedProfileRevision||response?.status!=='ready'||response.actorId!==s.actorId||response.sessionId!==s.sessionId||response.connectionId!==scope.connectionId||response.productId!==scope.productId||response.profileId!==profile.id||response.profileRevision!==profile.revision||!['awaiting_observations','reserved'].includes(response.automationState)||response.advertisingChanged!==false||!validExecutionControlState(state,clock())||!(response.automationState==='awaiting_observations'&&state.running||response.automationState==='reserved'&&!state.running&&!schedulePosition({windows:profile.settings.windows,schedule:profile.schedule},clock()).inside)||state.inFlight||!same(state.settings.windows,profile.settings.windows)||state.settings.minBid!==profile.settings.minBid||state.settings.maxBid!==profile.settings.maxBid||state.settings.maxChange!==profile.settings.maxChange||state.dailyBudgetWon!==profile.settings.dailyBudget)return {ok:false,reason:'invalid_record'};
     await load(s.actorId);const prior=records.get(input.operationId);if(prior)return ['initializing','bootstrap_stopped','running','stopped','off_confirmed'].includes(prior.phase)&&prior.actorId===s.actorId&&prior.sessionId===s.sessionId&&same(prior.scope,scope)&&prior.profileId===profile.id&&prior.profileRevision===profile.revision&&prior.profileFingerprint===advertisingScheduleProfileFingerprint(profile)&&prior.ruleId===state.ruleId&&prior.ruleVersion===state.ruleVersion&&prior.controlVersion===state.controlVersion+(prior.phase==='bootstrap_stopped'?1:0)&&prior.settingsFingerprint===state.settingsFingerprint?{ok:true,armId:prior.armId}:{ok:false,reason:'invalid_record'};if(records.size>=1000)return {ok:false,reason:'invalid_record'};const key=[s.actorId,scope.connectionId,scope.groupId].join(':');for(const old of records.values())if(groupKey(old)===key&&!['hold','disarmed'].includes(old.phase))await phase(old,'disarmed','superseded');const t=clock(),r={schemaVersion:1,armId:input.operationId,actorId:s.actorId,sessionId:s.sessionId,scope,profileId:profile.id,profileRevision:profile.revision,profileFingerprint:advertisingScheduleProfileFingerprint(profile),ruleId:state.ruleId,ruleVersion:state.ruleVersion,controlVersion:state.controlVersion,settingsFingerprint:state.settingsFingerprint,windows:profile.settings.windows.map(w=>pick(w,['day','startMinute','endMinute'])),schedule:structuredClone(profile.schedule),phase:response.automationState==='reserved'?'stopped':'initializing',reason:null,armedAtMs:t,updatedAtMs:t,lastBoundaryAtMs:null,pendingOperationId:null};if(records.has(r.armId))return {ok:false,reason:'invalid_record'};await persist(r);cancelled.delete(key);return {ok:true,armId:r.armId};
    }catch{return {ok:false,reason:'journal_unavailable'};}});}

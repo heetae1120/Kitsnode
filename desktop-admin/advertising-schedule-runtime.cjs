@@ -31,7 +31,7 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
  const readProfile=async input=>{const x=await profileBridge.request(mainEvent(),{action:'read',...input.scope,profileId:input.profileId});if(x?.status==='ready'&&!await coherentCampaign(input.scope,x.item))return {status:'unavailable',reason:'campaign_schedule_conflict'};return x;};
  async function control(action,input){const value=await controls.get('execution-control:'+action)(mainEvent(),input);const s=await bridgeOptions.getSession();if(value?.status!=='ready'||value.actorId!==s?.actorId||value.sessionId!==s?.sessionId||value.connectionId!==input.connectionId||value.productId!==input.productId)throw Error('control_unavailable');return value.state;}
  const occurrence=createScheduleOccurrenceJournal({root:reportRoot,now,campaignOnly});
- const host=createAdvertisingScheduleHost({enabled:true,campaignOnly,getSession:bridgeOptions.getSession,subscribeSession:bridgeOptions.subscribeSession,now,readProfile,ensureTargetFresh:bridgeOptions.ensureTargetFresh,
+ const host=createAdvertisingScheduleHost({enabled:true,campaignOnly,autoRecover:true,getSession:bridgeOptions.getSession,subscribeSession:bridgeOptions.subscribeSession,now,readProfile,ensureTargetFresh:bridgeOptions.ensureTargetFresh,
   journal:{...createAdvertisingScheduleJournal({root:reportRoot,validate:validAdvertisingScheduleRecord}),...occurrence},
   checkStartBudget:async input=>{const value=await preflight.check(mainEvent(),{...input.scope,profileId:input.profileId,expectedProfileRevision:input.profileRevision});return {ok:value?.status==='ready',reason:value?.reason};},
   readControl:input=>control('status',input),

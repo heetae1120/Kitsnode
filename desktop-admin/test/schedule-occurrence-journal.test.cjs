@@ -30,3 +30,14 @@ test('recovery OFF does not turn missed weekly windows into successful completio
 test('continuous midnight operation keeps dated identities stable and marks daily closure without inventing OFF',async t=>{
  const f=await fixture(t),r=f.record;r.windows=Array.from({length:7},(_,day)=>({day,startMinute:0,endMinute:1440}));await f.journal.observe([r]);f.clock('2026-12-10T10:00:00');r.phase='running';await f.journal.provider(r,{servingEligible:true});f.clock('2026-12-11T00:00:03');await f.journal.provider(r,{servingEligible:true});const rows=await f.rows(),previous=rows.find(x=>x.scheduledStartAtMs===at('2026-12-10T00:00:00')),next=rows.find(x=>x.scheduledStartAtMs===at('2026-12-11T00:00:00'));assert.equal(previous.events.find(e=>e.type==='ended').evidence,'continuing_ad_unchanged');assert.ok(next.events.some(e=>e.type==='started'));assert.notEqual(previous.id,next.id);assert.ok(!JSON.stringify(rows).includes('group_off_confirmed'));
 });
+
+test('a recovered hold reopens the original occurrence and reports progress and resolution once before the real end',async t=>{
+ const f=await fixture(t),r=f.record;r.sessionId='55555555-5555-4555-8555-555555555555';await f.journal.observe([r]);
+ f.clock('2026-12-10T10:00:02');r.phase='running';await f.journal.provider(r,{servingEligible:true});
+ f.clock('2026-12-10T10:05:00');r.phase='hold';r.reason='session_changed';await f.journal.observe([r]);
+ f.clock('2026-12-10T10:06:00');await f.journal.recovery(r,'progress','session_changed');await f.journal.recovery(r,'progress','session_changed');
+ r.phase='running';r.reason=null;await f.journal.observe([r]);await f.journal.recovery(r,'resolved','session_changed');await f.journal.recovery(r,'resolved','session_changed');
+ f.clock('2026-12-10T11:00:03');r.phase='off_confirmed';r.updatedAtMs=at('2026-12-10T11:00:03');await f.journal.observe([r]);
+ const row=(await f.rows()).find(x=>x.events.some(e=>e.type==='started'));
+ assert.equal(row.events.filter(e=>e.evidence==='recovery_progress').length,1);assert.equal(row.events.filter(e=>e.evidence==='recovery_resolved').length,1);assert.equal(row.events.filter(e=>e.type==='ended').length,1);
+});

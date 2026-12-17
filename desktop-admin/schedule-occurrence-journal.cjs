@@ -23,7 +23,7 @@ function createScheduleOccurrenceJournal({root,now=Date.now,campaignOnly=false}=
  async function update(r,provider,at){
   const marker=await file(r,['등록-'+r.armId+'.json']),old=await read(marker);
   if(old&&(old.actorId!==r.actorId||old.connectionId!==r.scope.connectionId||old.armId!==r.armId))throw Error('occurrence_scope_mismatch');
-  if(old?.terminal===true){await heartbeat(r,at);return;}
+  if(old?.terminal===true&&(['hold','disarmed'].includes(r.phase)||old.tracked===false)){await heartbeat(r,at);return;}
   const inactive=['hold','disarmed'].includes(r.phase);
   // Installing the recorder must not turn old cancelled/held registrations
   // into new failures. Also retire markers produced by the previous recorder.
@@ -71,6 +71,15 @@ function createScheduleOccurrenceJournal({root,now=Date.now,campaignOnly=false}=
   await heartbeat(r,at);
  }
  return Object.freeze({observe:(records,at=now())=>serial(async()=>{for(const r of records)await update(r,undefined,at);}),provider:(r,g)=>serial(()=>update(r,g,now())),
+  recovery:(r,step,reason)=>serial(async()=>{
+   if(!['progress','resolved'].includes(step))throw Error('invalid_recovery_step');
+   const at=now(),windows=windowsBetween(r,at-day,at),window=windows.find(([start,end])=>start<=at&&at<end)??windows.filter(([,end])=>end<=at).at(-1)??windows[0];if(!window)return;
+   const [start,end]=window,id=digest([r.actorId,r.scope,r.armId,r.profileId,r.profileRevision,start,end]);
+   const target=await file(r,[date(start),id+'.json']),value=await read(target);if(!value||value.armId!==r.armId)return;
+   const eventId=digest([id,'recovery',step,r.sessionId]);
+   if(!value.events.some(e=>e.id===eventId)){if(value.events.length>=100)throw Error('occurrence_event_limit');value.events.push({id:eventId,type:'failed',stage:'runtime',reason,evidence:step==='progress'?'recovery_progress':'recovery_resolved',eventAtMs:at});value.observedAtMs=at;await write(target,value);}
+   await heartbeat(r,at);
+  }),
   observeBidOnly:({actorId,connectionId,profiles,products,observedAtMs:at})=>serial(async()=>{
    for(const p of profiles.filter(p=>p.selected&&p.schedule.endAction==='bid_only')){
     const product=products.find(x=>x.productId===p.productId),s=product?.execution;

@@ -17,6 +17,26 @@ function fixture(extra={}){
  const host=createAdvertisingScheduleHost(options);
  return {host,options,calls,saved,timers,session,profile,state,ready,group,clock:v=>t=v,now:()=>t,version:()=>controlVersion,running:()=>running,enabled:()=>groupEnabled,saveFailure:()=>saveFail=true,setInFlight:value=>inFlight=value,manualStop:()=>{running=false;controlVersion++;},changeProfile:()=>profileRevision++,renew:()=>{token='SYNTHETIC_RENEWED';listener?.({kind:'refresh_succeeded',actorId,sessionId:sid});},newSession:()=>{sid=randomUUID();listener?.();},arm:async(patch={})=>host.armAfterVerifiedUserStart({session:session(),input:{...scope,profileId,expectedProfileRevision:profileRevision,operationId:randomUUID()},response:ready(),profile:profile(),...patch})};
 }
+
+test('future stopped registration needs no budget or bootstrap START/STOP; due budget failure prevents every ON',async()=>{
+ for(const reason of ['budget_unavailable','budget_reached',null]){
+  let reads=0;const f=fixture({checkStartBudget:async()=>{reads++;return {ok:reason===null,reason};}});
+  f.clock(at('04T17:00:00'));f.manualStop();f.host.start();
+  assert.equal((await f.arm({response:{...f.ready(),automationState:'reserved'}})).ok,true);
+  await f.host.runNow();assert.equal(reads,0);assert.equal(f.calls.includes('STOP'),false);assert.equal(f.host.status().records[0].phase,'off_confirmed');
+  f.calls.length=0;f.clock(at('04T18:00:00'));await f.host.runNow();assert.equal(reads,1);
+  const row=f.host.status().records[0];
+  if(reason){assert.equal(row.phase,'hold');assert.equal(row.reason,reason);assert.equal(f.calls.some(x=>['ON','RESUME'].includes(x)),false);}
+  else{assert.equal(row.phase,'running');assert.equal(f.calls.filter(x=>x==='ON').length,1);assert.equal(f.calls.filter(x=>x==='RESUME').length,1);}
+  f.host.stop();
+ }
+});
+
+test('a dated reservation more than eight days away retains a real future boundary',()=>{
+ const {schedulePosition}=require('../advertising-schedule-host.cjs');
+ const r={windows:[{day:4,startMinute:1080,endMinute:1380}],schedule:{mode:'dated',startDate:'2026-12-18',endDate:'2026-12-18',endAction:'stop_ad'}};
+ assert.deepEqual(schedulePosition(r,at('04T17:00:00')),{inside:false,nextBoundaryAtMs:at('18T18:00:00')});
+});
 test('disabled by default; profile save alone never arms or sends any operation',async()=>{
  const h=createAdvertisingScheduleHost();assert.equal(h.start(),false);assert.equal((await h.armAfterVerifiedUserStart({})).ok,false);const f=fixture();f.host.start();await f.host.runNow();assert.equal(f.saved.size,0);assert.equal(f.calls.length,0);f.host.stop();
 });
@@ -179,22 +199,51 @@ test('recovered campaign ON sending is held without replay',async()=>{
  const f=fixture();await f.arm();const base=[...f.saved.values()][0];const g=fixture({journal:{load:async()=>[{...base,phase:'campaign_on_sending',pendingOperationId:randomUUID()}],save:async r=>({ok:true})}});g.host.start();await g.host.runNow();assert.equal(g.host.status().records[0].reason,'write_result_unknown');assert.equal(g.calls.length,0);g.host.stop();
 });
 
-test('future stopped registration needs no budget or bootstrap START/STOP; due budget failure prevents every ON',async()=>{
- for(const reason of ['budget_unavailable','budget_reached',null]){
-  let reads=0;const f=fixture({checkStartBudget:async()=>{reads++;return {ok:reason===null,reason};}});
-  f.clock(at('04T17:00:00'));f.manualStop();f.host.start();
-  assert.equal((await f.arm({response:{...f.ready(),automationState:'reserved'}})).ok,true);
-  await f.host.runNow();assert.equal(reads,0);assert.equal(f.calls.includes('STOP'),false);assert.equal(f.host.status().records[0].phase,'off_confirmed');
-  f.calls.length=0;f.clock(at('04T18:00:00'));await f.host.runNow();assert.equal(reads,1);
-  const row=f.host.status().records[0];
-  if(reason){assert.equal(row.phase,'hold');assert.equal(row.reason,reason);assert.equal(f.calls.some(x=>['ON','RESUME'].includes(x)),false);}
-  else{assert.equal(row.phase,'running');assert.equal(f.calls.filter(x=>x==='ON').length,1);assert.equal(f.calls.filter(x=>x==='RESUME').length,1);}
-  f.host.stop();
+test('opt-in recovery rebinds the same saved operation after login and still executes its original end',async()=>{
+ const events=[],f=fixture({autoRecover:true});f.options.journal.recovery=async(_r,step)=>events.push(step);
+ f.host.start();await f.arm();await f.host.runNow();const id=f.host.status().records[0].armId;f.newSession();await f.host.runNow();
+ assert.equal(f.host.status().records[0].phase,'running');assert.equal(f.host.status().records[0].armId,id);assert.equal(f.host.status().records[0].sessionId,f.session().sessionId);assert.deepEqual(events,['progress','resolved']);assert.equal(f.calls.includes('RESUME'),false);
+ f.clock(at('04T23:00:00'));await f.host.runNow();assert.equal(f.host.status().records[0].phase,'off_confirmed');assert.equal(f.enabled(),false);assert.equal(f.running(),false);f.host.stop();
+});
+
+test('recovery rejects manual control changes, edited profiles and unresolved provider writes',async()=>{
+ for(const mode of ['control','profile','unknown']){
+  const f=fixture({autoRecover:true});f.host.start();await f.arm();await f.host.runNow();
+  if(mode==='control')f.manualStop();else if(mode==='profile')f.changeProfile();else {const row=f.host.status().records[0];await f.options.journal.save({...row,phase:'hold',reason:'write_result_unknown'});f.host.stop();}
+  if(mode==='unknown'){const base=[...f.saved.values()][0],g=fixture({autoRecover:true,journal:{load:async()=>[base],save:async()=>({ok:true})}});g.host.start();await g.host.runNow();assert.equal(g.host.status().records[0].reason,'write_result_unknown');assert.equal(g.calls.length,0);g.host.stop();continue;}
+  f.newSession();await f.host.runNow();assert.equal(f.host.status().records[0].phase,'disarmed');assert.equal(f.calls.includes('ON'),false);assert.equal(f.calls.includes('RESUME'),false);f.host.stop();
  }
 });
 
-test('a dated reservation more than eight days away retains a real future boundary',()=>{
- const {schedulePosition}=require('../advertising-schedule-host.cjs');
- const r={windows:[{day:4,startMinute:1080,endMinute:1380}],schedule:{mode:'dated',startDate:'2026-12-18',endDate:'2026-12-18',endAction:'stop_ad'}};
- assert.deepEqual(schedulePosition(r,at('04T17:00:00')),{inside:false,nextBoundaryAtMs:at('18T18:00:00')});
+test('transient read failure recovers at the next bounded check without creating a new reservation',async()=>{
+ let unavailable=true;const f=fixture({autoRecover:true});const read=f.options.readProfile;f.options.readProfile=async input=>unavailable?{status:'unavailable'}:read(input);
+ // Dependencies are captured at construction; a mutable synthetic provider below supplies the outage.
+ const g=fixture({autoRecover:true,readProfile:async input=>unavailable?{status:'unavailable'}:{status:'ready',actorId,sessionId:g.session().sessionId,...scope,item:g.profile()}});
+ g.host.start();await g.arm();await g.host.runNow();assert.equal(g.host.status().records[0].phase,'hold');unavailable=false;await g.host.runNow();assert.equal(g.host.status().records[0].phase,'running');assert.equal(g.saved.size,1);g.host.stop();
+});
+
+test('a fresh process restores the original confirmed registration after a new authenticated session',async()=>{
+ const f=fixture();f.host.start();await f.arm();await f.host.runNow();const record=structuredClone(f.host.status().records[0]);f.host.stop();
+ const g=fixture({autoRecover:true,journal:{load:async()=>[{...record,phase:'hold',reason:'session_changed'}],save:async r=>{g.saved.set(r.armId,structuredClone(r));return {ok:true};}}});
+ g.newSession();g.host.start();await g.host.runNow();const restored=g.host.status().records[0];assert.equal(restored.phase,'running');assert.equal(restored.armId,record.armId);assert.equal(restored.profileRevision,record.profileRevision);assert.equal(restored.sessionId,g.session().sessionId);assert.equal(g.calls.includes('ON'),false);assert.equal(g.calls.includes('RESUME'),false);g.host.stop();
+});
+
+test('running provider refresh deferral preserves the reservation and emits no false unknown observation, then retries after refresh',async()=>{
+ let deferRead=false;const observations=[];
+ const f=fixture({readGroup:async()=>{if(deferRead){const error=Error('refresh_pending');error.readOnlyDefer=true;throw error;}return f.group();}});
+ const host=createAdvertisingScheduleHost({...f.options,journal:{...f.options.journal,provider:async(r,g)=>observations.push(g)}});
+ host.start();await host.armAfterVerifiedUserStart({session:f.session(),input:{...scope,profileId,expectedProfileRevision:2,operationId:randomUUID()},response:f.ready(),profile:f.profile()});
+ await host.runNow();const initial=structuredClone(host.status().records[0]),before=observations.length;
+ f.clock(f.now()+61000);deferRead=true;await host.runNow();
+ assert.equal(host.status().state,'waiting_auth');assert.deepEqual(host.status().records[0],initial);assert.equal(observations.length,before);
+ assert.deepEqual(f.calls.filter(x=>['STOP','OFF','ON','RESUME'].includes(x)),[]);
+ deferRead=false;f.clock(f.now()+5000);await host.runNow();assert.equal(host.status().records[0].phase,'running');assert.equal(observations.length,before+1);assert.notEqual(observations.at(-1),null);host.stop();
+});
+
+test('a real running provider read failure still records an unknown observation once per interval',async()=>{
+ let unavailable=false;const observations=[];
+ const f=fixture({readGroup:async()=>{if(unavailable)throw Error('network_unavailable');return f.group();}});
+ const host=createAdvertisingScheduleHost({...f.options,journal:{...f.options.journal,provider:async(r,g)=>observations.push(g)}});
+ host.start();await host.armAfterVerifiedUserStart({session:f.session(),input:{...scope,profileId,expectedProfileRevision:2,operationId:randomUUID()},response:f.ready(),profile:f.profile()});
+ await host.runNow();const before=observations.length;f.clock(f.now()+61000);unavailable=true;await host.runNow();assert.equal(observations.length,before+1);assert.equal(observations.at(-1),null);await host.runNow();assert.equal(observations.length,before+1);assert.equal(host.status().records[0].phase,'running');host.stop();
 });
