@@ -121,6 +121,9 @@ html:has([data-kn-home]) {
 .kn-home .mast nav {
   margin-left: auto;
   display: flex;
+  order: 0;
+  flex-basis: auto;
+  justify-content: flex-start;
   align-items: center;
   gap: clamp(12px, 1.6vw, 24px);
 }
