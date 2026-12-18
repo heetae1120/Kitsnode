@@ -186,7 +186,9 @@ function Advertising() {
           </div>
         </div>
         <p className="operations">
-          24시간 광고 수익률 점검<i></i>네이버 검색어 분석<i></i>자동 입찰
+          <span>24시간 광고 수익률 점검</span><i aria-hidden="true" />
+          <span>네이버 검색어 분석</span><i aria-hidden="true" />
+          <span>자동 입찰</span>
         </p>
       </div>
     </section>
