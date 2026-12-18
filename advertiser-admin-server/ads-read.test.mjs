@@ -79,3 +79,12 @@ test('source query excludes expired retained data and uses explicit binding filt
  await adapters.readRows({connectionId:connection,bindingFingerprint:fp,since:'2026-12-01',until:'2026-12-02',limit:1001});
  assert.match(sql,/expires_at\s*>\s*clock_timestamp\(\)/);assert.match(sql,/connection_id=\$1 and binding_fingerprint=\$2/);assert.deepEqual(params,[connection,fp,'2026-12-01','2026-12-02',1001]);
 });
+
+test('valid shared Kitsnode login alone grants neither company ads nor account-list access',async()=>{
+ const {createAdvertiserAdsConnections}=await import('./ads-connections.mjs');
+ const verifiedSharedKitsnodeUser=async()=>({id:user});let reads=0;
+ const read=make({verifySession:verifiedSharedKitsnodeUser,getAuthorization:async()=>null,readRows:async()=>{reads++;return []}});
+ assert.deepEqual(await read(input),{status:'unavailable',reason:'access_denied'});assert.equal(reads,0);
+ let mappings=0;const list=createAdvertiserAdsConnections({verifySession:verifiedSharedKitsnodeUser,getCompanyAuthorization:async()=>null,listConnections:async()=>{mappings++;return []},getAuthorization:async()=>auth});
+ assert.deepEqual(await list({accessToken:'shared-kitsnode-token',companyId:company}),{status:'unavailable',reason:'access_denied'});assert.equal(mappings,0);
+});

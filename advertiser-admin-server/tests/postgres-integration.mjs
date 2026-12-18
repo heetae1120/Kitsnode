@@ -14,7 +14,11 @@ const authClient={auth:{async getUser(token){const i=Number(token);return {data:
 const service=createAdvertiserMembershipService({authClient,pool,inviteBaseUrl:'http://127.0.0.1:4178/accept'});
 try {
   const company=await service.createCompany('0','local test');assert.equal(company.ok,true);
+  // A valid, verified user from the shared Auth project has no admin company
+  // access merely because they can log in to Kitsnode.
+  assert.deepEqual((await service.listCompanies('2')).companies,[]);
   assert.equal((await service.listMembers('2',company.companyId)).code,'forbidden');
+  assert.equal((await service.listAdRequests('2',company.companyId)).code,'forbidden');
   assert.equal((await service.createInvite('2',company.companyId,emails[1],'ads')).code,'forbidden');
   assert.equal((await service.createAdRequest('2',company.companyId,'12345')).code,'forbidden');
   assert.equal((await service.createAdRequest('0',company.companyId,'12345')).status,'pending');

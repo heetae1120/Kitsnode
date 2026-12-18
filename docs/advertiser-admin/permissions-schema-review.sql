@@ -1,8 +1,8 @@
 -- REVIEW CANDIDATE ONLY. DO NOT RUN IN PRODUCTION OR SUPABASE MIGRATIONS.
--- Install only in the DEDICATED advertiser-admin Auth project's isolated test DB.
+-- Install only in an isolated local test DB; production shares Kitsnode Auth.
 -- That project's gateway must verify JWT issuer, audience and signature; auth.uid()
 -- alone does not prove a token was issued by the intended project. Never point this
--- at the Kitsnode Auth project. Existing ad accounts live in another trust boundary.
+-- at any production project. Shared Auth identity is not company authorization.
 -- This creates READ-ONLY policies. No browser writes, onboarding, invitations,
 -- verified ad mapping, audit writes or service endpoints are implemented here.
 -- Trusted server procedures require independent authorization, transactions,
@@ -19,7 +19,7 @@ create table advertiser_admin_review.companies (
 );
 create table advertiser_admin_review.memberships (
   company_id uuid not null references advertiser_admin_review.companies(id),
-  -- This FK is the ADVERTISER Auth project, not Kitsnode auth.users.
+  -- Local Auth model; production intends the existing shared Kitsnode auth.users.
   user_id uuid not null references auth.users(id),
   role text not null check (role in ('owner', 'ads', 'inventory', 'viewer')),
   status text not null check (status in ('active', 'suspended', 'removed')),

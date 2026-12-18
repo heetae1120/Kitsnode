@@ -1,9 +1,11 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 
-// Separate advertiser-admin Auth project only. The caller must configure a
-// Supabase client for that project and a private PostgreSQL pool for the
-// matching isolated advertiser_admin_review schema. Never use client JWT
-// metadata for authorization. The service is not automatically mounted.
+// Kitsnode and advertiser admin share the existing Supabase Auth identity.
+// The trusted client must target the same Auth issuer as the membership DB.
+// Authentication alone grants no company access: every company request checks
+// an active membership, role, and (for ads) a separately approved mapping.
+// Company creation and invitation acceptance are explicit admin enrollment.
+// Never use client JWT metadata for authorization. Not automatically mounted.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const roles = new Set(['owner', 'ads', 'inventory', 'viewer']);
 const fail = code => ({ ok:false, code });

@@ -1,10 +1,10 @@
-// Server-side adapters for independent admin and autobid databases.
-// pg-compatible `query(text, params)` clients are injected: use distinct,
-// least-privilege server credentials and never publish either client or key.
-// This file is not a deployment entry point. Before mounting, implement and
-// verify the canonical source binding fingerprint resolver against the running
-// autobid collector; otherwise fail closed. The review schema must exist in the
-// independent admin Auth project, never in the existing Kitsnode Auth project.
+// Server-side adapters for the existing Kitsnode Auth and separately managed
+// advertiser-admin membership/account mapping. They can share a Supabase project
+// and database, but must enforce company and source authorization independently.
+// pg-compatible `query(text, params)` clients are injected; use least-privilege
+// server credentials and never publish either client or key. Unmounted review code:
+// the canonical autobid binding fingerprint resolver and schema must be verified
+// in an isolated test before any production use; never rely on Auth login alone.
 export function createSupabaseAdsAdapters({authClient,adminDb,sourceDb,resolveFingerprint,now=Date.now}={}) {
  if (typeof authClient?.auth?.getUser!=='function' || typeof adminDb?.query!=='function' || typeof sourceDb?.query!=='function' || typeof resolveFingerprint!=='function' || typeof now!=='function') throw TypeError('invalid_dependencies');
  return {

@@ -1,5 +1,5 @@
-// Fetch-compatible server handlers. Unmounted until independent advertiser Auth,
-// trusted DB adapters, a canonical source binding resolver and deployment-level
+// Fetch-compatible server handlers. Unmounted until shared Kitsnode Auth, separate
+// company permissions, trusted adapters, a canonical binding resolver and deployment-level
 // rate limits are configured. No wildcard origins or shared-cache responses.
 const routeKeys={performance:['companyId','connectionId','since','until'],connections:['companyId']};
 function makeHandler(read,{allowedOrigins,allowRequest,route}) {

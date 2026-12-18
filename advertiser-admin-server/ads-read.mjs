@@ -1,6 +1,7 @@
 // Unmounted read-only service. Every dependency must be a trusted server-side adapter.
-// Source data and admin authentication are separate trust domains: never use a
-// Customer ID or a browser-provided connection ID as proof of ownership.
+// Kitsnode Auth is shared, but company membership and ad connections form a
+// separate authorization boundary. Never treat identity, Customer ID, or a
+// browser-provided connection ID as proof of company or account access.
 export const uuid = v => typeof v === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v);
 const date = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0,10) === v;
 const amount = v => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
