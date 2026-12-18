@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { AgencyHome } from '@/components/agency/agency-home';
 
-const title = '키츠노드 — 제품 기획부터 광고 운영까지';
-const description = '소형 전자제품 브랜드를 직접 키운 키츠노드의 제품 기획, 팝업, 브랜딩과 광고 운영을 소개합니다. 내 상품의 예상 이익과 사업의 수익성을 진단해 보세요.';
+const title = '키츠노드 — 광고비를 쓰고도 이익이 남을까요?';
+const description = '제품 기획부터 광고 운영까지, 키츠노드는 하나를 팔고 남는 이익을 따집니다. 첫 판매에 필요한 예산과 손익분기점, 판매 중인 상품의 수익과 광고 효율을 확인하세요.';
 
 export const metadata: Metadata = { title, description, openGraph: { title, description } };
 
