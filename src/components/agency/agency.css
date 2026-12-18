@@ -69,7 +69,6 @@ html:has([data-kn-home]) {
 .kn-home canvas {
   display: block;
 }
-.kn-home #stopTour[hidden],
 .kn-home button[hidden],
 .kn-home article[hidden] {
   display: none;
@@ -162,9 +161,7 @@ html:has([data-kn-home]) {
   background: #ffffff12;
   transition: background-color 0.3s;
 }
-.kn-home .as-header-login:hover,
-.kn-home .actions a:hover,
-.kn-home .actions button:hover {
+.kn-home .as-header-login:hover {
   background-color: #ffffffbf;
 }
 .kn-home #progress {
@@ -392,74 +389,6 @@ html:has([data-kn-home]) {
   height: 135.135%;
   filter: saturate(0.78) brightness(1.03);
 }
-.kn-home .actions {
-  position: absolute;
-  z-index: 22;
-  left: max(var(--pad), (100vw - 1510px)/2);
-  bottom: 4.75svh;
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-.kn-home .actions > * {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  border-radius: 30px;
-  color: #152e51;
-  min-height: 44px;
-  padding: 0 1.21em;
-  border: 1px solid #ffffff94;
-  background: #eff7ff73;
-  font-weight: 560;
-  letter-spacing: -0.015em;
-  font-size: 0.915rem;
-  transition: background-color 0.3s;
-  backdrop-filter: blur(12px);
-}
-.kn-home .actions .tour {
-  background: #eff7ff99;
-  border-color: #ffffff91;
-}
-.kn-home .actions .tour i {
-  color: #c54d15;
-}
-.kn-home .mouse {
-  position: relative;
-  display: inline-flex;
-  justify-content: center;
-  width: 14px;
-  height: 21px;
-  border: 1.55px solid;
-  border-radius: 12px;
-}
-.kn-home .mouse:after {
-  content: '';
-  border-radius: 4px;
-  width: 2px;
-  height: 5px;
-  background: currentColor;
-  position: absolute;
-  top: 3px;
-  animation: kn-home-scrollCue 2s ease infinite;
-}
-@keyframes kn-home-scrollCue {
-  0%,
-  25% {
-    transform: none;
-    opacity: 1;
-  }
-  75% {
-    transform: translateY(7px);
-    opacity: 0;
-  }
-  80%,
-  100% {
-    opacity: 0;
-  }
-}
-.kn-home .tour i,
 .kn-home #pause.stopped i {
   width: 0;
   height: 0;
@@ -467,36 +396,11 @@ html:has([data-kn-home]) {
   border-right: 0;
   border-left: 9px solid currentColor;
 }
-.kn-home #stopTour {
-  position: fixed;
-  z-index: 900;
-  bottom: max(18px, env(safe-area-inset-bottom));
-  right: 22px;
-  border-radius: 30px;
-  padding: 11px 18px;
-  background: #0e2953e6;
-  color: white;
-  border: 1px solid #ffffffaa;
-  font-size: 0.91rem;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  box-shadow: 0 3px 20px #19345b24;
-  backdrop-filter: blur(14px);
-}
-.kn-home #stopTour i,
 .kn-home #pause i {
   display: block;
   width: 10px;
   height: 12px;
   border-inline: 3px solid currentColor;
-}
-.kn-home.touring .actions {
-  opacity: 0;
-  pointer-events: none;
-}
-.kn-home .actions {
-  transition: opacity 0.2s;
 }
 .kn-home .issues,
 .kn-home .shift,
@@ -1264,6 +1168,35 @@ html:has([data-kn-home]) {
     font-size: 4.04vw;
   }
 }
+/* Fit each scene below the fixed navigation on short laptop screens. */
+@media (min-width: 901px) and (max-height: 850px), (min-width: 901px) and (min-aspect-ratio: 2/1) {
+  .kn-home .issue {
+    padding-block: 3.2svh 3.5svh;
+  }
+  .kn-home .closing {
+    margin-top: 3.5svh;
+  }
+  .kn-home .nightPanel {
+    margin-top: 3svh;
+    padding-block: 2svh;
+  }
+  .kn-home .track,
+  .kn-home .operations {
+    margin-top: 2.5svh;
+  }
+  .kn-home .answers {
+    margin-top: 2.3svh;
+    padding-top: 2.3svh;
+  }
+  .kn-home .growth {
+    width: min(100%, 92svh);
+    justify-self: center;
+  }
+  .kn-home .services {
+    margin-top: 4svh;
+    padding-block: 2.2svh;
+  }
+}
 @media (max-width: 760px), (max-width: 900px) and (orientation: portrait) {
   .kn-home {
     --head: 62px;
@@ -1299,7 +1232,7 @@ html:has([data-kn-home]) {
     flex-direction: column;
     text-align: center;
     gap: 1.65svh;
-    padding-block: 6svh 10svh;
+    padding-block: 6svh;
   }
   .kn-home .heroCopy {
     top: 0;
@@ -1328,18 +1261,6 @@ html:has([data-kn-home]) {
     line-height: 1.56;
     margin-top: 1em;
     letter-spacing: -0.043em;
-  }
-  .kn-home .actions {
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: max(2.4svh, env(safe-area-inset-bottom));
-    gap: 7px;
-    white-space: nowrap;
-  }
-  .kn-home .actions > * {
-    min-height: 41px;
-    font-size: 0.86rem;
-    padding: 0 1em;
   }
   .kn-home .smallOnly {
     display: initial;
@@ -1528,11 +1449,6 @@ html:has([data-kn-home]) {
   .kn-home .waves i {
     aspect-ratio: 1.7;
   }
-  .kn-home #stopTour {
-    font-size: 0.84rem;
-    bottom: 16px;
-    right: 15px;
-  }
   .kn-home footer .logo {
     font-size: 1.22rem;
   }
@@ -1613,7 +1529,7 @@ html:has([data-kn-home]) {
 }
 @media (max-height: 700px) and (orientation: portrait) {
   .kn-home .heroGrid {
-    padding-block: 2.5svh 9.5svh;
+    padding-block: 2.5svh;
     gap: 0;
   }
   .kn-home .proofText dl {
@@ -1624,12 +1540,6 @@ html:has([data-kn-home]) {
   }
   .kn-home .sculpt {
     width: min(76vw, 35.4svh);
-  }
-  .kn-home .actions {
-    bottom: max(1.3svh, env(safe-area-inset-bottom));
-  }
-  .kn-home .actions > * {
-    min-height: 38px;
   }
 }
 @media (max-height: 560px) and (orientation: landscape) {
@@ -1656,9 +1566,6 @@ html:has([data-kn-home]) {
   .kn-home h1 {
     font-size: min(6.1vw, 10.2svh);
   }
-  .kn-home .heroCopy {
-    padding-bottom: 4svh;
-  }
   .kn-home .heroCopy p {
     font-size: 1rem;
     margin-top: 0.75em;
@@ -1666,15 +1573,6 @@ html:has([data-kn-home]) {
   .kn-home .sculpt {
     width: min(39vw, 62svh);
     left: -1%;
-  }
-  .kn-home .actions {
-    bottom: 1.8svh;
-    left: 5vw;
-    transform: none;
-  }
-  .kn-home .actions > * {
-    min-height: 36px;
-    font-size: 0.825rem;
   }
   .kn-home .issue p {
     font-size: 1rem;
@@ -1696,31 +1594,6 @@ html:has([data-kn-home]) {
       transparent 100%
     );
   }
-  .kn-home #stopTour {
-    bottom: auto;
-    padding: 7px 10px;
-    z-index: 1010;
-    top: 11px;
-    right: var(--pad);
-    height: 39px;
-    font-size: 0.8rem;
-  }
-  .kn-home.touring .mast .account {
-    margin-right: 48px;
-  }
-  .kn-home #stopTour span {
-    display: none;
-  }
-  .kn-home #stopTour {
-    width: 38px;
-    justify-content: center;
-  }
-}
-@media (max-width: 370px) {
-  .kn-home.touring .mast .account {
-    margin-right: 0;
-    visibility: hidden;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .kn-home *,
@@ -1731,9 +1604,6 @@ html:has([data-kn-home]) {
   }
   html:has([data-kn-home]) {
     scroll-behavior: auto;
-  }
-  .kn-home .actions .tour {
-    display: none;
   }
 }
 
@@ -1780,10 +1650,6 @@ html body:has(.kn-home[data-kn-home]) footer.kn-colophon {
   .kn-home .mast:has(.account button) {
     gap: 7px;
     padding-inline: 8px;
-  }
-  .kn-home.touring .mast .account:has(button) {
-    visibility: hidden;
-    margin: 0;
   }
 }
 @media (max-width: 355px) {
