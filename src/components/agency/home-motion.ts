@@ -1,4 +1,5 @@
 import { makeWheelGesture, sceneRange, wheelTarget } from './scene-wheel';
+import { bindSceneSwipe, resizedSceneStop } from './scene-swipe';
 
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const tau = Math.PI * 2;
@@ -183,8 +184,11 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     morningLight = 0,
     prevNight = 0,
     prevMorning = 0;
-  let anchor: { time: number; duration: number; start: number; target: number; wheel: boolean } | null = null;
+  let anchor: { started: number; duration: number; start: number; target: number; gesture: boolean } | null =
+    null;
+  let lastScrollY = window.scrollY;
   const modal = select<HTMLDialogElement>('dialog');
+  const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
   let sign: ReturnType<typeof makeSign>;
   function resetSign() {
     sign?.dispose();
@@ -198,6 +202,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   }
   function measure() {
     dirty = false;
+    const before = ranges;
     w = document.documentElement.clientWidth;
     h = window.innerHeight;
     max = Math.max(1, document.documentElement.scrollHeight - h);
@@ -208,6 +213,13 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     ranges = sc.map((section, i) =>
       sceneRange(section, geometry(content[i]), h, headHeight, max, i === sections.length - 1),
     );
+    if (navigator.maxTouchPoints && before.length && !modal.open && !zoomed()) {
+      // Keep the intended scene when a browser bar retracts or the phone rotates.
+      const old = anchor?.target ?? lastScrollY;
+      const next = resizedSceneStop(before, ranges, old);
+      if (anchor) anchor.target = next;
+      else if (old !== next && Math.abs(scrollY - next) > 1) jump(next);
+    }
     $waves.style.setProperty('--cy', cta.y + cta.h * 0.5 - sc[4].y + 'px');
   }
   function playFrame() {
@@ -394,18 +406,26 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   function jump(y: number) {
     window.scrollTo({ top: y, behavior: 'instant' });
   }
-  function goTo(target: number, wheel: boolean) {
+  function goTo(target: number, gesture: boolean) {
     anchor = null;
     const distance = Math.abs(scrollY - target);
     if (calm || distance < 2) {
       jump(target);
     } else {
-      const duration = wheel ? 0.52 : clamp((distance / h) * 1.03, 0.65, 3.6);
-      anchor = { time: 0, duration, start: scrollY, target, wheel };
+      const duration = gesture ? 0.52 : clamp((distance / h) * 1.03, 0.65, 3.6);
+      anchor = { started: performance.now(), duration, start: scrollY, target, gesture };
     }
     playFrame();
   }
 
+  function nativeTarget(target: EventTarget | null) {
+    return target instanceof Element && target.closest('input, textarea, select, [contenteditable], dialog');
+  }
+  function stepFrom(y: number, direction: number) {
+    const page = Math.max(1, (h - headHeight) * 0.85);
+    const target = wheelTarget(ranges, y, direction, page);
+    if (target !== y) goTo(target, true);
+  }
   const gesture = makeWheelGesture();
   root.addEventListener(
     'wheel',
@@ -421,11 +441,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
         Math.abs(event.deltaY) <= Math.abs(event.deltaX)
       )
         return;
-      if (
-        event.target instanceof Element &&
-        event.target.closest('input, textarea, select, [contenteditable], dialog')
-      )
-        return;
+      if (nativeTarget(event.target)) return;
 
       event.preventDefault();
       if (dirty) measure();
@@ -433,13 +449,29 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       const step = gesture(event.timeStamp, event.deltaY * scale);
       if (!step) return;
       // Never queue scrolling behind an in-flight gesture. Reversals are immediate.
-      if (anchor?.wheel && Math.sign(anchor.target - anchor.start) === step) return;
-      const page = Math.max(1, (h - headHeight) * 0.85);
-      goTo(wheelTarget(ranges, scrollY, step, page), true);
+      if (anchor?.gesture && Math.sign(anchor.target - anchor.start) === step) return;
+      stepFrom(scrollY, step);
     },
     { passive: false, signal },
   );
-  for (const ev of ['touchstart', 'pointerdown']) window.addEventListener(ev, interrupt, passive);
+  bindSceneSwipe(
+    root,
+    signal,
+    (event) => !modal.open && !zoomed() && !nativeTarget(event.target),
+    (direction) => {
+      if (dirty) measure();
+      // A second deliberate swipe should start at the previous swipe's destination,
+      // not the halfway scroll position during its animation.
+      stepFrom(anchor?.gesture ? anchor.target : scrollY, direction);
+    },
+  );
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (event.pointerType !== 'touch' || !event.isPrimary || zoomed()) interrupt();
+    },
+    passive,
+  );
   window.addEventListener(
     'keydown',
     (e) => {
@@ -463,10 +495,10 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       { signal },
     ),
   );
-  function move(dt: number) {
+  function move(now: number) {
     if (!anchor) return;
-    anchor.time += dt;
-    const r = clamp(anchor.time / anchor.duration);
+    // Keep the swipe duration independent of dropped animation frames.
+    const r = clamp((now - anchor.started) / (anchor.duration * 1000));
     jump(mix(anchor.start, anchor.target, eased(r)));
     if (r >= 1) anchor = null;
   }
@@ -520,9 +552,10 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     const dt = lastTime ? clamp((now - lastTime) / 1000, 0, 0.095) : 0.016;
     lastTime = now;
     if (dirty) measure();
-    if (anchor) move(dt);
+    if (anchor) move(now);
     const actual = clamp(scrollY, 0, max),
       r = route(actual);
+    lastScrollY = actual;
     if (!calm && r < 0.75) {
       orbitTime += dt * (1 - ramp(r, 0.02, 0.37));
       phaseClock += dt;
