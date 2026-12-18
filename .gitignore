@@ -9,3 +9,7 @@ out/
 
 # Downloaded and checksum-verified during the capture API build.
 keyword-api/fonts/
+
+# Advertiser admin public runtime configuration and generated bundle
+advertiser-admin-web/config.js
+advertiser-admin-web/dist/
