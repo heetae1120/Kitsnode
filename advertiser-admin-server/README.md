@@ -58,3 +58,19 @@ node advertiser-admin-server/tests/postgres-integration.mjs
 ```
 
 통합 테스트는 로컬 호스트 이외의 DB 접속과 production 실행을 거부한다. `auth.users` 모형은 JWT 검증 테스트가 아니며, 실제 Supabase Auth 세션·이메일 인증·RLS·권한 회수의 종단 간 검증은 별도로 필요하다.
+
+## 광고 계정 승인 후보
+
+`approval.mjs`는 **아직 어떤 HTTP 서버에도 마운트되지 않은 검토용 후보**다. 운영자의 신원·권한 검증기와 신청 회사의 실제 소유·위임 증거 검증기를 신뢰된 서버 의존성으로 제공해야 한다. 계정 ID나 입력값만을 증거로 사용하는 구현은 허용하지 않는다. 현재 검증기는 제공되어 있지 않아 실사용할 수 없다.
+
+후보는 운영자 인증을 다시 확인하고, 활성 회사·신청자의 활성 관리자 소속과 원본 계정의 활성·읽기 상태·Customer ID·위임 만료, 증거에 바인딩된 요청·회사·계정·revision·generation·만료를 검사한다. 통과한 경우 매핑·증거 참조·신청 상태·감사를 하나의 트랜잭션으로 기록하며 동일 계정을 여러 회사에 동시에 승인하지 않는다. 연결 회수는 어드민 매핑만 철회한다. 향후 재승인 정책은 아직 구현하지 않았다.
+
+운영 연결 전에 광고 조회 쪽에서 **증거의 만료와 실제 원본 revision·generation 및 접근 상태**를 매번 재검증하고, 수집 데이터의 binding fingerprint를 검증해야 한다. 또한 운영자 권한·증거 취소·신청자 소속·시간 경과·동시성·회수 상황의 종단 간 테스트와 운영용 SQL/RLS/보안 검토가 필요하다. 로컬 실행기에도 광고 조회와 승인 기능은 연결되어 있지 않다.
+
+승인 후보를 실제 PostgreSQL 모형으로 검증하려면 위의 폐기 가능한 새 DB 초기화와 두 검토 SQL 적용 뒤, 아래를 실행한다. 테스트가 `kitsnode_autobid_admin` **모의 스키마를 생성하므로 실제 자동입찰 스키마가 있는 DB는 거부**한다.
+
+```sh
+psql "$ADMIN_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f advertiser-admin-server/approval-review.sql
+node --test advertiser-admin-server/approval.test.mjs
+node advertiser-admin-server/tests/postgres-approval-integration.mjs
+```

@@ -4,7 +4,7 @@ import {createAdvertiserAdsReader} from './ads-read.mjs';
 import {createAdsGetHandler} from './ads-http.mjs';
 const user='00000000-0000-4000-8000-000000000001', company='00000000-0000-4000-8000-000000000002', connection='00000000-0000-4000-8000-000000000003';
 const fp='a'.repeat(64), input={accessToken:'valid',companyId:company,connectionId:connection,since:'2026-12-01',until:'2026-12-02'};
-const auth={actorId:user,companyId:company,connectionId:connection,companyStatus:'active',membershipStatus:'active',canReadAds:true,approvalStatus:'approved',sourceActive:true,sourceReadAllowed:true,expiresAt:null,bindingFingerprint:fp,revision:1};
+const auth={actorId:user,companyId:company,connectionId:connection,companyStatus:'active',membershipStatus:'active',canReadAds:true,approvalStatus:'approved',approvalProofId:user,approvalProofExpiresAt:'2030-01-01T00:00:00Z',sourceActive:true,sourceReadAllowed:true,expiresAt:null,bindingFingerprint:fp,revision:1};
 const row={connection_id:connection,binding_fingerprint:fp,metric_date:'2026-12-01',product_id:'nad-123',observed_at_ms:1796126400000,payload:{status:'observed',private_secret:'do not return',hours:[{hour:1,impressions:20,clicks:5,spendWon:100,purchases:1,purchaseRevenue:500,conversionType:'purchase'}]}};
 const make=(override={})=>createAdvertiserAdsReader({verifySession:async()=>({id:user}),getAuthorization:async()=>({...auth}),readRows:async()=>[structuredClone(row)],now:()=>0,...override});
 test('approved company receives selected metrics and never raw payload, fingerprint, or unverified ROAS', async()=>{
@@ -33,8 +33,8 @@ test('HTTP endpoint requires bearer, limits params, and disables caching',async(
 test('database adapters require verified mapping and parameterize both project queries', async()=>{
  const {createSupabaseAdsAdapters}=await import('./ads-supabase-adapters.mjs');const calls=[];
  const db=(kind,rows)=>({query:async(sql,params)=>{calls.push({kind,sql,params});return {rows};}});
- const adminRow={company_id:company,company_status:'active',user_id:user,member_status:'active',role:'ads',can_read_ads:true,external_connection_id:connection,approval_status:'approved',verified_at:'2026-01-01',approved_by:user,revoked_at:null};
- const sourceRow={id:connection,revision:'1',active:true,read_allowed:true,delegation_expires_at:null};
+ const adminRow={company_id:company,company_status:'active',user_id:user,member_status:'active',role:'ads',can_read_ads:true,external_connection_id:connection,approval_status:'approved',verified_at:'2026-01-01',approved_by:user,revoked_at:null,proof_id:user,proof_revision:'1',proof_connection_generation:user,proof_delegation_generation:company,proof_expires_at:'2030-01-01T00:00:00Z'};
+ const sourceRow={id:connection,revision:'1',connection_generation:user,delegation_generation:company,active:true,read_allowed:true,delegation_expires_at:null};
  const adapters=createSupabaseAdsAdapters({authClient:{auth:{getUser:async()=>({data:{user:{id:user}}})}},adminDb:db('admin',[adminRow]),sourceDb:db('source',[sourceRow]),resolveFingerprint:async()=>fp});
  const binding=await adapters.getAuthorization({actorId:user,companyId:company,connectionId:connection});assert.equal(binding.bindingFingerprint,fp);assert.deepEqual(calls[0].params,[company,user,connection]);assert.deepEqual(calls[1].params,[connection]);
  let sourceCalled=false;const unapproved=createSupabaseAdsAdapters({authClient:{auth:{getUser:async()=>({})}},adminDb:db('admin',[{...adminRow,verified_at:null}]),sourceDb:{query:async()=>{sourceCalled=true}},resolveFingerprint:async()=>fp});assert.equal(await unapproved.getAuthorization({actorId:user,companyId:company,connectionId:connection}),null);assert.equal(sourceCalled,false);
@@ -87,4 +87,20 @@ test('valid shared Kitsnode login alone grants neither company ads nor account-l
  assert.deepEqual(await read(input),{status:'unavailable',reason:'access_denied'});assert.equal(reads,0);
  let mappings=0;const list=createAdvertiserAdsConnections({verifySession:verifiedSharedKitsnodeUser,getCompanyAuthorization:async()=>null,listConnections:async()=>{mappings++;return []},getAuthorization:async()=>auth});
  assert.deepEqual(await list({accessToken:'shared-kitsnode-token',companyId:company}),{status:'unavailable',reason:'access_denied'});assert.equal(mappings,0);
+});
+
+test('source access fails closed if approval proof expires or source revision or generations change',async()=>{
+ const {createSupabaseAdsAdapters}=await import('./ads-supabase-adapters.mjs');
+ const proof={company_id:company,company_status:'active',user_id:user,member_status:'active',role:'ads',can_read_ads:true,external_connection_id:connection,approval_status:'approved',verified_at:'2026-01-01',approved_by:user,revoked_at:null,proof_id:user,proof_revision:'1',proof_connection_generation:user,proof_delegation_generation:company,proof_expires_at:'2030-01-01T00:00:00Z'};
+ const source={id:connection,revision:'1',connection_generation:user,delegation_generation:company,active:true,read_allowed:true,delegation_expires_at:null};
+ const setup=(p,s)=>createSupabaseAdsAdapters({authClient:{auth:{getUser:async()=>({})}},adminDb:{query:async()=>({rows:p?[p]:[]})},sourceDb:{query:async()=>({rows:[s]})},resolveFingerprint:async()=>fp,now:()=>Date.parse('2026-12-18T00:00:00Z')});
+ for(const [p,s] of [[null,source],[{...proof,proof_expires_at:'2026-01-01'},source],[{...proof,proof_revision:'2'},source],[{...proof,proof_connection_generation:company},source],[{...proof,proof_delegation_generation:user},source],[{...proof,proof_id:null},source],[proof,{...source,revision:'2'}]])assert.equal(await setup(p,s).getAuthorization({actorId:user,companyId:company,connectionId:connection}),null);
+ let query='';const good=setup(proof,source);assert.equal((await good.getAuthorization({actorId:user,companyId:company,connectionId:connection})).approvalProofId,user);
+ const capturing=createSupabaseAdsAdapters({authClient:{auth:{getUser:async()=>({})}},adminDb:{query:async(q)=>{query=q;return {rows:[]}}},sourceDb:{query:async()=>({rows:[]})},resolveFingerprint:async()=>fp});await capturing.getAuthorization({actorId:user,companyId:company,connectionId:connection});assert.match(query,/join advertiser_admin_review\.ad_connection_approval_proofs/);assert.match(query,/evidence_expires_at > clock_timestamp\(\)/);
+});
+
+test('proof expiry or replacement during source read prevents any metrics response',async()=>{
+ let n=0;const expired={...auth,approvalProofExpiresAt:'1970-01-01T00:00:00.000Z'};
+ assert.equal((await make({getAuthorization:async()=>++n===1?auth:expired})(input)).reason,'access_denied');
+ n=0;assert.equal((await make({getAuthorization:async()=>++n===1?auth:{...auth,approvalProofId:company}})(input)).reason,'access_denied');
 });
