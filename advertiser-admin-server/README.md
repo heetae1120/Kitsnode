@@ -74,3 +74,9 @@ psql "$ADMIN_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f advertiser-admin-server/ap
 node --test advertiser-admin-server/approval.test.mjs
 node advertiser-admin-server/tests/postgres-approval-integration.mjs
 ```
+
+## 운영 서버와 RLS 실험 상태
+
+`production-runtime.mjs`는 운영 배포가 아닌 안전장치 스캐폴드다. HTTPS 출처, 검증된 DB TLS, 비우회 DB 역할, 외부에서 주입한 RLS 정책 검증기와 공유 요청 제한기가 없으면 실행을 거부한다. 광고 조회는 기본적으로 꺼져 있고 원본 바인딩 지문 및 승인 검증 의존성을 별도로 연결해야 한다. 운영자 승인 API는 마운트되지 않았다. 이 요구사항을 통과시키는 실제 운영 설정·검증기는 아직 없다.
+
+`rls-context-candidate.mjs`와 `tests/rls-context-postgres.mjs`는 요청자별 DB 트랜잭션 문맥, 회사 간 차단, 커넥션 풀 재사용과 권한 회수를 검증하기 위한 **로컬 실험**이다. 현재 회원·광고 서비스에 연결되어 있지 않으며, 운영 Supabase의 JWT·쓰기 정책·역할 권한이 검증된 것은 아니다. 실제 서비스에 연결하려면 회사별 정책과 신뢰된 요청자 문맥을 연결하고 실제 Auth 및 DB 역할로 종단 간 검증해야 한다.
