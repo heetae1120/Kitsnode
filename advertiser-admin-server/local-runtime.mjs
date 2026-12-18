@@ -1,6 +1,6 @@
 // Local development only. Not a production entry point. The database and Auth
-// must belong to the same isolated local Supabase stack. Production is planned
-// to share Kitsnode Auth while enforcing separate company memberships.
+// must belong to the same isolated local Supabase stack. Production will use
+// a dedicated advertiser Auth project separate from the Kitsnode source.
 // This test entry point cannot connect to the existing hosted project.
 // No secrets, requests, tokens, or bodies are logged.
 import {createServer} from 'node:http';

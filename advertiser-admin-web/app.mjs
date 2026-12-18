@@ -10,10 +10,10 @@ const pendingInvite = new URLSearchParams(window.location.hash.slice(1)).get('in
 if (pendingInvite) { history.replaceState(null,'',window.location.pathname + window.location.search); $('accept-form').elements.token.value = pendingInvite; }
 const isSecureOrigin = (value) => { try { const u = new URL(value); return u.protocol === 'https:' || (u.protocol === 'http:' && ['localhost','127.0.0.1'].includes(u.hostname)); } catch { return false; } };
 if (!config || !isSecureOrigin(config.supabaseUrl) || !isSecureOrigin(config.apiBaseUrl) || !config.supabasePublishableKey || config.supabasePublishableKey.includes('YOUR-')) {
-  message('키츠노드 인증과 어드민 서버 연결을 설정해야 가입과 로그인을 사용할 수 있습니다.');
+  message('어드민 전용 인증과 서버 연결을 설정해야 가입과 로그인을 사용할 수 있습니다.');
   $('auth-form').querySelectorAll('input,button').forEach((el) => { el.disabled = true; });
 } else {
-  // Shared Kitsnode Auth identity; admin membership and authorization are separate.
+  // Advertiser admin uses a separate Auth project from Kitsnode.
   client = createClient(config.supabaseUrl, config.supabasePublishableKey, { auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false } });
 }
 async function api(path, options = {}) {

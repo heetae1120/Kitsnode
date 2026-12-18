@@ -16,6 +16,8 @@ function httpsUrl(value, {originOnly=false}={}) {
 export function readProductionConfig(env) {
  if(env.NODE_ENV!=='production'||env.ADMIN_RUNTIME_MODE!=='production')throw TypeError('production_mode_required');
  const authUrl=httpsUrl(env.ADMIN_AUTH_URL,{originOnly:true}).origin;
+ const sourceAuthUrl=httpsUrl(env.KITSNODE_SOURCE_AUTH_URL,{originOnly:true}).origin;
+ if(authUrl===sourceAuthUrl)throw TypeError('separate_auth_project_required');
  const inviteUrl=httpsUrl(env.ADMIN_INVITE_URL);
  const origins=String(env.ADMIN_ALLOWED_ORIGINS??'').split(',').map(s=>s.trim()).filter(Boolean).map(s=>httpsUrl(s,{originOnly:true}).origin);
  if(!origins.length || new Set(origins).size!==origins.length || !origins.includes(inviteUrl.origin))throw TypeError('invalid_origins');
@@ -26,7 +28,7 @@ export function readProductionConfig(env) {
  const port=Number(env.ADMIN_PORT??8787);if(!Number.isInteger(port)||port<1024||port>65535)throw TypeError('invalid_port');
  const rlsRole=env.ADMIN_DB_RLS_ROLE; if(typeof rlsRole!=='string'||!/^[a-z][a-z0-9_]{0,50}$/.test(rlsRole))throw TypeError('rls_role_required');
  const adsEnabled=env.ADMIN_ADS_ENABLED==='true';if(env.ADMIN_ADS_ENABLED && !['true','false'].includes(env.ADMIN_ADS_ENABLED))throw TypeError('invalid_ads_config');
- return Object.freeze({authUrl,inviteUrl:inviteUrl.toString(),allowedOrigins:Object.freeze(origins),publishableKey:key,port,adsEnabled,rlsRole});
+ return Object.freeze({authUrl,inviteUrl:inviteUrl.toString(),allowedOrigins:Object.freeze(origins),publishableKey:key,port,adsEnabled,rlsRole,sourceAuthUrl});
 }
 // Callers MUST inject a preconfigured pg pool over certificate-verified TLS, a
 // trusted Supabase client bound to config.authUrl, and a cross-instance rate
