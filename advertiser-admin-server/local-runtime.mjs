@@ -1,6 +1,6 @@
 // Local development only. Not a production entry point. The database and Auth
-// must belong to the same isolated local Supabase stack. In the intended
-// deployed architecture Kitsnode and admin share Auth, not company permissions.
+// must belong to the same isolated local Supabase stack. Production is planned
+// to share Kitsnode Auth while enforcing separate company memberships.
 // This test entry point cannot connect to the existing hosted project.
 // No secrets, requests, tokens, or bodies are logged.
 import {createServer} from 'node:http';
@@ -23,7 +23,7 @@ export function readLocalConfig(env) {
   const databaseUrl=localUrl(env.ADMIN_DATABASE_URL,['postgres:','postgresql:']);
   const appOrigin=localUrl(env.ADMIN_ALLOWED_ORIGIN,['http:','https:']);
   const inviteUrl=localUrl(env.ADMIN_INVITE_URL,['http:','https:']);
-  if(appOrigin.origin!==inviteUrl.origin || authUrl.username || authUrl.password || appOrigin.username || appOrigin.password || inviteUrl.username || inviteUrl.password) throw new Error('invalid_origin_configuration');
+  if(appOrigin.origin!==inviteUrl.origin || authUrl.username || authUrl.password || authUrl.pathname !== '/' || authUrl.search || authUrl.hash || appOrigin.username || appOrigin.password || inviteUrl.username || inviteUrl.password) throw new Error('invalid_origin_configuration');
   const key=env.ADMIN_AUTH_PUBLISHABLE_KEY;
   if(typeof key!=='string'||key.length<16||key.length>8192||key.startsWith('sb_secret_')) throw new Error('invalid_auth_key');
   // Legacy Supabase JWT keys carry a role; reject secret/service-role keys.
@@ -33,6 +33,26 @@ export function readLocalConfig(env) {
   } else if (!key.startsWith('sb_publishable_')) throw new Error('invalid_auth_key');
   const port=Number(env.ADMIN_PORT??'8787'); if(!validPort(port))throw new Error('invalid_port');
   return Object.freeze({authUrl:authUrl.origin,databaseUrl:databaseUrl.toString(),appOrigin:appOrigin.origin,inviteUrl:inviteUrl.toString(),key,port});
+}
+
+// Parse untrusted JWT claims only to reject obviously wrong issuers/audiences.
+// A matching claim is NEVER proof of identity: the configured admin Auth
+// server must still validate the token's signature, expiry and user below.
+export function bindAdminAuthIssuer(authClient, adminAuthUrl) {
+  if (typeof authClient?.auth?.getUser !== 'function') throw new TypeError('invalid_auth_client');
+  const url = new URL(adminAuthUrl);
+  if (url.pathname !== '/' || url.search || url.hash || url.username || url.password) throw new TypeError('invalid_auth_origin');
+  const issuer = `${url.origin}/auth/v1`;
+  return {auth:{async getUser(token) {
+    try {
+      if (typeof token !== 'string' || token.length > 8192) throw new Error('invalid_token');
+      const parts=token.split('.');
+      if (parts.length!==3 || !parts.every(part=>/^[A-Za-z0-9_-]+$/.test(part))) throw new Error('invalid_token');
+      const claims=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'));
+      if (!claims || claims.iss!==issuer || claims.aud!=='authenticated') throw new Error('wrong_issuer_or_audience');
+      return await authClient.auth.getUser(token);
+    } catch { return {data:{user:null},error:{message:'invalid_token'}}; }
+  }}};
 }
 function localLimiter() {
   const buckets=new Map();
@@ -47,7 +67,8 @@ function localLimiter() {
   };
 }
 export function createLocalRuntime(config) {
-  const authClient=createClient(config.authUrl,config.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const rawAuthClient=createClient(config.authUrl,config.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+  const authClient=bindAdminAuthIssuer(rawAuthClient,config.authUrl);
   const pool=new pg.Pool({connectionString:config.databaseUrl,max:4,connectionTimeoutMillis:3000});
   const service=createAdvertiserMembershipService({authClient,pool,inviteBaseUrl:config.inviteUrl});
   const handler=createMembershipHttp({service,allowedOrigins:[config.appOrigin],allowRequest:localLimiter()});

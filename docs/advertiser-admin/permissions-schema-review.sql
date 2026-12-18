@@ -85,7 +85,10 @@ alter table advertiser_admin_review.audit_events enable row level security;
 alter table advertiser_admin_review.audit_events force row level security;
 
 revoke all on all tables in schema advertiser_admin_review from public, anon, authenticated;
-grant select on advertiser_admin_review.companies, advertiser_admin_review.memberships, advertiser_admin_review.ad_connections to authenticated;
+-- Advertising connection metadata must only be read by the trusted server:
+-- its authorization additionally checks the source connection and the current
+-- approval proof. Direct client grants would bypass those checks.
+grant select on advertiser_admin_review.companies, advertiser_admin_review.memberships to authenticated;
 -- Membership must never recursively depend on company/connection policies.
 create policy own_active_membership on advertiser_admin_review.memberships
   for select to authenticated using (user_id = (select auth.uid()) and status = 'active');
@@ -96,15 +99,8 @@ create policy member_company_read on advertiser_admin_review.companies
       where m.company_id = companies.id and m.user_id = (select auth.uid()) and m.status = 'active'
     )
   );
-create policy permitted_connection_read on advertiser_admin_review.ad_connections
-  for select to authenticated using (
-    approval_status = 'approved' and revoked_at is null and exists (
-      select 1 from advertiser_admin_review.memberships m
-      join advertiser_admin_review.companies c on c.id = m.company_id and c.status = 'active'
-      where m.company_id = ad_connections.company_id and m.user_id = (select auth.uid())
-        and m.status = 'active' and (m.role = 'owner' or m.can_read_ads)
-    )
-  );
+-- No policy or grant for ad_connections to anon/authenticated. Approval proof
+-- expiry and source revocation/binding checks happen on the server path only.
 -- No policies/grants for browser writes, invitations or audit logs: fail closed.
 -- Fetching metrics still requires a trusted server to recheck membership, mapping,
 -- remote connection state and ownership evidence; the mapping is not authorization
