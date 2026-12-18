@@ -1656,6 +1656,20 @@ html:has([data-kn-home]) {
     gap: 2.5vw;
   }
 }
+/* Leave room for the longest timeline answer on a short phone. */
+@media (max-height: 600px) and (orientation: portrait) {
+  .kn-home .nightPanel {
+    margin-top: 1.6svh;
+    padding-block: 6px 10px;
+  }
+  .kn-home .controlRow {
+    row-gap: 4px;
+  }
+  .kn-home .answers {
+    margin-top: 1.2svh;
+    padding-top: 1.2svh;
+  }
+}
 /* A landscape phone has room for columns, but little height under the masthead. */
 @media (max-height: 600px) and (orientation: landscape) {
   .kn-home {
