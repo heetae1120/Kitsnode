@@ -1,3 +1,5 @@
+import { makeWheelGesture, sceneRange, wheelTarget } from './scene-wheel';
+
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const tau = Math.PI * 2;
 
@@ -113,14 +115,6 @@ function fade(el: HTMLElement | SVGElement, amount: number) {
   if (el.style.opacity !== value) el.style.opacity = value;
 }
 
-// Each entry gives the transition and reading times in seconds.
-const ride = [
-  [0, 2.8],
-  [3.1, 5.3],
-  [3.0, 13.6],
-  [3.25, 4.35],
-  [3.2, 2.65],
-] as const;
 const serviceDetails = [
   [
     '프로덕트',
@@ -159,15 +153,15 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   const frames = all('.answers article'),
     cover = all('#light>div'),
     $pause = select('#pause'),
-    $tour = select('.tour'),
-    $stop = select('#stopTour');
+    header = select('.mast'),
+    content = sections.map((section) => section.querySelector<HTMLElement>(':scope > .frame')!);
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
   let calm = media.matches;
   let w = 0,
     h = 0,
     max = 0,
-    stops: number[] = [],
-    ends: number[] = [],
+    headHeight = 0,
+    ranges: ReturnType<typeof sceneRange>[] = [],
     box: ReturnType<typeof geometry>;
   let lastTime = 0,
     raf = 0,
@@ -189,8 +183,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     morningLight = 0,
     prevNight = 0,
     prevMorning = 0;
-  let tour: { time: number } | null = null;
-  let anchor: { time: number; duration: number; start: number; i: number } | null = null;
+  let anchor: { time: number; duration: number; start: number; target: number; wheel: boolean } | null = null;
   const modal = select<HTMLDialogElement>('dialog');
   let sign: ReturnType<typeof makeSign>;
   function resetSign() {
@@ -211,8 +204,10 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     const sc = sections.map(geometry),
       cta = geometry($finish);
     box = geometry($sculpt);
-    stops = sc.map((a, i) => (i === 4 ? max : clamp(a.y, 0, max)));
-    ends = sc.map((a, i) => clamp(a.y + a.h - h, stops[i], max));
+    headHeight = header.offsetHeight;
+    ranges = sc.map((section, i) =>
+      sceneRange(section, geometry(content[i]), h, headHeight, max, i === sections.length - 1),
+    );
     $waves.style.setProperty('--cy', cta.y + cta.h * 0.5 - sc[4].y + 'px');
   }
   function playFrame() {
@@ -225,7 +220,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   window.addEventListener('resize', resize, passive);
   window.addEventListener('scroll', playFrame, passive);
   const resizeWatcher = window.ResizeObserver ? new ResizeObserver(resize) : undefined;
-  for (const el of [...sections, $panel, $graph, $sculpt]) resizeWatcher?.observe(el);
+  for (const el of [...sections, ...content, header, $panel, $graph, $sculpt]) resizeWatcher?.observe(el);
   document.fonts.ready.then(resize);
   document.addEventListener(
     'visibilitychange',
@@ -314,8 +309,8 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     });
     $mode.forEach((el, i) => el.setAttribute('aria-pressed', String(i === mode)));
   }
-  function showTime(n: number, forced = false) {
-    if (n !== selected || forced) {
+  function showTime(n: number) {
+    if (n !== selected) {
       prevNight = nightLight;
       prevMorning = morningLight;
       atPhase = 0;
@@ -393,58 +388,63 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     },
     { signal },
   );
-  function stopTour() {
-    if (!tour) return;
-    tour = null;
-    $stop.hidden = true;
-    root.classList.remove('touring');
-  }
   function interrupt() {
-    stopTour();
     anchor = null;
   }
   function jump(y: number) {
     window.scrollTo({ top: y, behavior: 'instant' });
   }
+  function goTo(target: number, wheel: boolean) {
+    anchor = null;
+    const distance = Math.abs(scrollY - target);
+    if (calm || distance < 2) {
+      jump(target);
+    } else {
+      const duration = wheel ? 0.52 : clamp((distance / h) * 1.03, 0.65, 3.6);
+      anchor = { time: 0, duration, start: scrollY, target, wheel };
+    }
+    playFrame();
+  }
 
-  for (const ev of ['wheel', 'touchstart', 'pointerdown'])
-    window.addEventListener(
-      ev,
-      (e) => {
-        if (!(e.target instanceof Node && $stop.contains(e.target))) interrupt();
-      },
-      passive,
-    );
+  const gesture = makeWheelGesture();
+  root.addEventListener(
+    'wheel',
+    (event) => {
+      if (
+        !event.cancelable ||
+        event.defaultPrevented ||
+        modal.open ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX)
+      )
+        return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('input, textarea, select, [contenteditable], dialog')
+      )
+        return;
+
+      event.preventDefault();
+      if (dirty) measure();
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? h : 1;
+      const step = gesture(event.timeStamp, event.deltaY * scale);
+      if (!step) return;
+      // Never queue scrolling behind an in-flight gesture. Reversals are immediate.
+      if (anchor?.wheel && Math.sign(anchor.target - anchor.start) === step) return;
+      const page = Math.max(1, (h - headHeight) * 0.85);
+      goTo(wheelTarget(ranges, scrollY, step, page), true);
+    },
+    { passive: false, signal },
+  );
+  for (const ev of ['touchstart', 'pointerdown']) window.addEventListener(ev, interrupt, passive);
   window.addEventListener(
     'keydown',
     (e) => {
       if (['Escape', 'PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Tab'].includes(e.key))
         interrupt();
-    },
-    { signal },
-  );
-  $stop.addEventListener(
-    'click',
-    () => {
-      stopTour();
-      playFrame();
-    },
-    { signal },
-  );
-  $tour.addEventListener(
-    'click',
-    () => {
-      if (calm) return;
-      tx = ty = 0;
-      manual = false;
-      pause(false);
-      showMode(1);
-      showTime(0, true);
-      tour = { time: 0 };
-      $stop.hidden = false;
-      root.classList.add('touring');
-      anchor = null;
-      playFrame();
     },
     { signal },
   );
@@ -457,53 +457,26 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
         const i = anchors.get(el.getAttribute('href') || '');
         if (i == null) return;
         e.preventDefault();
-        stopTour();
         if (dirty) measure();
-        if (calm) {
-          jump(stops[i]);
-          return;
-        }
-        anchor = {
-          i,
-          start: scrollY,
-          duration: clamp((Math.abs(scrollY - stops[i]) / h) * 1.03, 0.65, 3.6),
-          time: 0,
-        };
-        playFrame();
+        goTo(ranges[i].start, false);
       },
       { signal },
     ),
   );
   function move(dt: number) {
-    if (tour) {
-      tour.time += dt;
-      let t = tour.time;
-      for (let i = 0; i < ride.length; i++) {
-        const [duration, hold] = ride[i];
-        if (t < duration) {
-          jump(mix(ends[i - 1], stops[i], eased(t / duration)));
-          return;
-        }
-        t -= duration;
-        if (t < hold) {
-          const y = mix(stops[i], ends[i], ramp(t / hold, 0.12, 0.9));
-          if (Math.abs(scrollY - y) > 0.5) jump(y);
-          return;
-        }
-        t -= hold;
-      }
-      stopTour();
-    } else if (anchor) {
-      anchor.time += dt;
-      let r = clamp(anchor.time / anchor.duration);
-      jump(mix(anchor.start, stops[anchor.i], eased(r)));
-      if (r >= 1) anchor = null;
-    }
+    if (!anchor) return;
+    anchor.time += dt;
+    const r = clamp(anchor.time / anchor.duration);
+    jump(mix(anchor.start, anchor.target, eased(r)));
+    if (r >= 1) anchor = null;
   }
   function route(y: number) {
-    for (let i = 0; i < 4; i++)
-      if (y <= stops[i + 1]) return i + clamp((y - ends[i]) / Math.max(1, stops[i + 1] - ends[i]));
-    return 4;
+    for (let i = 0; i < ranges.length - 1; i++) {
+      const from = ranges[i].end;
+      const to = ranges[i + 1].start;
+      if (y <= to) return i + clamp((y - from) / Math.max(1, to - from));
+    }
+    return ranges.length - 1;
   }
   const sectionsOfSky = cover.slice(1);
   function backdrop(r: number) {
@@ -544,10 +517,10 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   function tick(now: number) {
     raf = 0;
     if (signal.aborted || document.hidden) return;
-    let dt = lastTime ? clamp((now - lastTime) / 1000, 0, 0.095) : 0.016;
+    const dt = lastTime ? clamp((now - lastTime) / 1000, 0, 0.095) : 0.016;
     lastTime = now;
     if (dirty) measure();
-    if (tour || anchor) move(dt);
+    if (anchor) move(dt);
     const actual = clamp(scrollY, 0, max),
       r = route(actual);
     if (!calm && r < 0.75) {
@@ -572,7 +545,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
         else el.removeAttribute('aria-current');
       }
     });
-    const moving = r < 0.75 || tour || anchor || (r > 1.878 && r < 2.14 && playing) || atPhase < 1;
+    const moving = r < 0.75 || anchor || (r > 1.878 && r < 2.14 && playing) || atPhase < 1;
     if (moving && !calm) playFrame();
     else lastTime = 0;
   }
@@ -598,7 +571,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     resizeWatcher?.disconnect();
     cancelAnimationFrame(raf);
     sign?.dispose();
-    stopTour();
     if (modal.open) modal.close();
   };
 }

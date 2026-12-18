@@ -43,14 +43,6 @@ function Opening() {
           </svg>
         </div>
       </div>
-      <div className="actions">
-        <a href="#questions" className="down">
-          <i className="mouse" aria-hidden="true"></i>Scroll
-        </a>
-        <button className="tour" type="button" aria-label="다섯 장면 자동 재생">
-          <i aria-hidden="true"></i>자동 재생
-        </button>
-      </div>
     </section>
   );
 }
@@ -351,10 +343,6 @@ export function AgencyHome() {
         <Growth />
         <DiagnosisInvitation />
       </main>
-      <button id="stopTour" type="button" aria-label="자동 재생 멈춤" hidden>
-        <i></i>
-        <span>자동 재생 멈춤</span>
-      </button>
       <dialog aria-labelledby="modalName">
         <button id="close" aria-label="닫기" type="button"></button>
         <img alt="" />
