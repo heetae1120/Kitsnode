@@ -63,3 +63,13 @@ test('only company owner may request account review',async()=>{
   const {service}=setup(sql=>sql.includes('SELECT id FROM')?{rowCount:1,rows:[{}]}:{rowCount:0,rows:[]});
   assert.equal((await service.createAdRequest('token',company,'12345')).code,'forbidden');
 });
+test('membership transaction runner receives only server-verified Auth subject',async()=>{
+  const seen=[];
+  const authClient={auth:{async getUser(token){return {data:{user:token==='valid'?{id:user,email:'staff@example.com',email_confirmed_at:'2026-01-01',aud:'authenticated'}:null},error:null};}}};
+  const db={async query(){return {rows:[],rowCount:0};}};
+  const service=createAdvertiserMembershipService({authClient,pool:{connect(){}},inviteBaseUrl:'http://127.0.0.1:4178/',runTransaction:async({subject,work})=>{seen.push(subject);return work(db);}});
+  assert.deepEqual(await service.listCompanies('valid'),{ok:true,companies:[]});
+  assert.deepEqual(seen,[user]);
+  assert.equal((await service.listCompanies('invalid')).code,'unauthenticated');
+  assert.deepEqual(seen,[user]);
+});

@@ -14,8 +14,8 @@ const validEmail = value => typeof value === 'string' && value.length <= 254 && 
 const hash = token => createHash('sha256').update(token).digest();
 const defaults = role => ({canReadAds: role === 'owner' || role === 'ads', canReadInventory: role === 'owner' || role === 'inventory', canEditInventory:false, canEditSharedCalendar:false});
 
-export function createAdvertiserMembershipService({ authClient, pool, inviteBaseUrl, now = () => Date.now() }) {
-  if (!authClient?.auth?.getUser || !pool?.connect || typeof inviteBaseUrl !== 'string') throw new TypeError('invalid_dependencies');
+export function createAdvertiserMembershipService({ authClient, pool, inviteBaseUrl, now = () => Date.now(), runTransaction = null }) {
+  if (!authClient?.auth?.getUser || !pool?.connect || typeof inviteBaseUrl !== 'string' || (runTransaction !== null && typeof runTransaction !== 'function')) throw new TypeError('invalid_dependencies');
   const base = new URL(inviteBaseUrl);
   if (base.protocol !== 'https:' && !(base.protocol === 'http:' && ['localhost','127.0.0.1'].includes(base.hostname))) throw new TypeError('invalid_invite_url');
   base.search = ''; base.hash = '';
@@ -29,7 +29,10 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
       return {id:u.id, email:u.email.trim().toLowerCase()};
     } catch { return null; }
   }
-  async function tx(fn) {
+  async function tx(subject, fn) {
+    // Only the trusted server may construct runTransaction. Production uses
+    // a verified Auth subject and transaction-local, non-bypass RLS role.
+    if (runTransaction) return runTransaction({pool,subject,work:fn});
     const db = await pool.connect();
     try { await db.query('BEGIN'); const value = await fn(db); await db.query('COMMIT'); return value; }
     catch (e) { try { await db.query('ROLLBACK'); } catch {} throw e; }
@@ -50,7 +53,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async createCompany(token, name) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (typeof name !== 'string' || name.trim().length<1 || name.trim().length>100) return fail('invalid_input');
-      try { return await tx(async db => {
+      try { return await tx(user.id, async db => {
         const companyId=randomUUID();
         await db.query("INSERT INTO advertiser_admin_review.companies(id,name,status) VALUES($1,$2,'active')",[companyId,name.trim()]);
         await db.query("INSERT INTO advertiser_admin_review.memberships(company_id,user_id,role,status,can_read_ads,can_read_inventory) VALUES($1,$2,'owner','active',true,true)",[companyId,user.id]);
@@ -60,7 +63,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     },
     async listCompanies(token) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
-      try { return await tx(async db => {
+      try { return await tx(user.id, async db => {
         const rows=await db.query("SELECT c.id,c.name,m.role,m.can_read_ads,m.can_read_inventory,m.can_edit_inventory,m.can_edit_shared_calendar FROM advertiser_admin_review.companies c JOIN advertiser_admin_review.memberships m ON m.company_id=c.id WHERE m.user_id=$1 AND m.status='active' AND c.status='active' ORDER BY c.name,c.id",[user.id]);
         return {ok:true,companies:rows.rows};
       }); } catch { return fail('unavailable'); }
@@ -70,7 +73,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
       if (!validId(companyId) || !validEmail(email) || !roles.has(role)) return fail('invalid_input');
       const normalized=email.trim().toLowerCase(), raw=randomBytes(32).toString('base64url'), invitationId=randomUUID(), expires=new Date(now()+7*24*60*60*1000);
       if (!Number.isFinite(expires.getTime())) return fail('unavailable');
-      try { return await tx(async db => {
+      try { return await tx(user.id, async db => {
         if (!await owner(db,companyId,user.id)) return fail('forbidden');
         await db.query('INSERT INTO advertiser_admin_review.invitations(id,company_id,email,proposed_role,token_hash,invited_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)',[invitationId,companyId,normalized,role,hash(raw),user.id,expires]);
         await audit(db,companyId,user.id,'invitation.created');
@@ -81,7 +84,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async acceptInvite(token, inviteToken) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (typeof inviteToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(inviteToken)) return fail('invalid_invitation');
-      try { return await tx(async db => {
+      try { return await tx(user.id, async db => {
         const found=await db.query("SELECT i.id,i.company_id,i.email,i.proposed_role FROM advertiser_admin_review.invitations i JOIN advertiser_admin_review.companies c ON c.id=i.company_id AND c.status='active' WHERE i.token_hash=$1 AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>clock_timestamp() FOR UPDATE OF i,c",[hash(inviteToken)]);
         const invite=found.rows[0]; if (!invite || invite.email.toLowerCase()!==user.email || !roles.has(invite.proposed_role)) return fail('invalid_invitation');
         const existing=await db.query('SELECT status FROM advertiser_admin_review.memberships WHERE company_id=$1 AND user_id=$2 FOR UPDATE',[invite.company_id,user.id]);
@@ -97,7 +100,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async createAdRequest(token,companyId,customerId) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (!validId(companyId) || typeof customerId!=='string' || !/^[0-9]{1,20}$/.test(customerId)) return fail('invalid_input');
-      try {return await tx(async db=>{
+      try {return await tx(user.id, async db=>{
         if (!await owner(db,companyId,user.id)) return fail('forbidden');
         const id=randomUUID();
         await db.query("INSERT INTO advertiser_admin_review.ad_connection_requests(id,company_id,requested_by,customer_id,status) VALUES($1,$2,$3,$4,'pending')",[id,companyId,user.id,customerId]);
@@ -108,7 +111,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async listAdRequests(token,companyId) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (!validId(companyId)) return fail('invalid_input');
-      try {return await tx(async db=>{
+      try {return await tx(user.id, async db=>{
         if (!await owner(db,companyId,user.id)) return fail('forbidden');
         const result=await db.query('SELECT id,customer_id,status,created_at FROM advertiser_admin_review.ad_connection_requests WHERE company_id=$1 ORDER BY created_at DESC LIMIT 100',[companyId]);
         return {ok:true,requests:result.rows};
@@ -117,7 +120,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async listMembers(token,companyId) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (!validId(companyId)) return fail('invalid_input');
-      try {return await tx(async db=>{
+      try {return await tx(user.id, async db=>{
         if (!await owner(db,companyId,user.id)) return fail('forbidden');
         const rows=await db.query('SELECT user_id,role,status,can_read_ads,can_read_inventory,can_edit_inventory,can_edit_shared_calendar FROM advertiser_admin_review.memberships WHERE company_id=$1 ORDER BY user_id',[companyId]);
         return {ok:true,members:rows.rows};
@@ -126,7 +129,7 @@ export function createAdvertiserMembershipService({ authClient, pool, inviteBase
     async setMember(token,companyId,targetId,changes) {
       const user=await actor(token); if (!user) return fail('unauthenticated');
       if (!validId(companyId)||!validId(targetId)||!changes||!roles.has(changes.role)||!['active','suspended','removed'].includes(changes.status)||!['canReadAds','canReadInventory','canEditInventory','canEditSharedCalendar'].every(k=>typeof changes[k]==='boolean')||(changes.canEditInventory&&!changes.canReadInventory)||(changes.role==='viewer'&&(changes.canEditInventory||changes.canEditSharedCalendar))) return fail('invalid_input');
-      try {return await tx(async db=>{
+      try {return await tx(user.id, async db=>{
         if (!await owner(db,companyId,user.id)) return fail('forbidden');
         const target=await db.query('SELECT role,status FROM advertiser_admin_review.memberships WHERE company_id=$1 AND user_id=$2 FOR UPDATE',[companyId,targetId]);
         if (!target.rowCount) return fail('not_found');

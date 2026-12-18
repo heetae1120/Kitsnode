@@ -6,9 +6,7 @@
 import {createServer} from 'node:http';
 import {createAdvertiserMembershipService} from './membership.mjs';
 import {createMembershipHttp} from './membership-http.mjs';
-import {createAdvertiserAdsReader} from './ads-read.mjs';
-import {createAdvertiserAdsConnections} from './ads-connections.mjs';
-import {createAdsGetHandler,createAdsConnectionsHandler} from './ads-http.mjs';
+import {withVerifiedRlsSubject} from './rls-context-candidate.mjs';
 
 function httpsUrl(value, {originOnly=false}={}) {
  let u;try{u=new URL(value);}catch{throw new TypeError('invalid_url');}
@@ -26,8 +24,9 @@ export function readProductionConfig(env) {
  if(key.split('.').length===3){try{if(JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString('utf8')).role!=='anon')throw Error();}catch{throw TypeError('invalid_publishable_key');}}
  else if(!key.startsWith('sb_publishable_'))throw TypeError('invalid_publishable_key');
  const port=Number(env.ADMIN_PORT??8787);if(!Number.isInteger(port)||port<1024||port>65535)throw TypeError('invalid_port');
+ const rlsRole=env.ADMIN_DB_RLS_ROLE; if(typeof rlsRole!=='string'||!/^[a-z][a-z0-9_]{0,50}$/.test(rlsRole))throw TypeError('rls_role_required');
  const adsEnabled=env.ADMIN_ADS_ENABLED==='true';if(env.ADMIN_ADS_ENABLED && !['true','false'].includes(env.ADMIN_ADS_ENABLED))throw TypeError('invalid_ads_config');
- return Object.freeze({authUrl,inviteUrl:inviteUrl.toString(),allowedOrigins:Object.freeze(origins),publishableKey:key,port,adsEnabled});
+ return Object.freeze({authUrl,inviteUrl:inviteUrl.toString(),allowedOrigins:Object.freeze(origins),publishableKey:key,port,adsEnabled,rlsRole});
 }
 // Callers MUST inject a preconfigured pg pool over certificate-verified TLS, a
 // trusted Supabase client bound to config.authUrl, and a cross-instance rate
@@ -42,19 +41,16 @@ export async function createProductionRuntime({config,pool,authClient,allowReque
  const role=await pool.query('select current_user as name, r.rolsuper, r.rolbypassrls, s.ssl from pg_roles r join pg_stat_ssl s on s.pid=pg_backend_pid() where r.rolname=current_user');
  if(role.rows?.length!==1 || role.rows[0].rolsuper!==false || role.rows[0].rolbypassrls!==false)throw Error('database_role_too_privileged');
  if(role.rows[0].ssl!==true)throw Error('database_tls_not_active');
- if(await assertPolicyReady({pool,role:role.rows[0].name})!==true)throw Error('database_policies_not_verified');
- const membership=createAdvertiserMembershipService({authClient,pool,inviteBaseUrl:config.inviteUrl});
+ const scoped=await pool.query("select r.rolsuper,r.rolbypassrls,pg_has_role(current_user,r.oid,'MEMBER') as allowed from pg_roles r where r.rolname=$1",[config.rlsRole]);
+ if(scoped.rows?.length!==1 || scoped.rows[0].rolsuper!==false || scoped.rows[0].rolbypassrls!==false || scoped.rows[0].allowed!==true)throw Error('invalid_rls_role');
+ if(await assertPolicyReady({pool,role:role.rows[0].name,rlsRole:config.rlsRole})!==true)throw Error('database_policies_not_verified');
+ const runTransaction=({pool,subject,work})=>withVerifiedRlsSubject({pool,subject,role:config.rlsRole,work});
+ const membership=createAdvertiserMembershipService({authClient,pool,inviteBaseUrl:config.inviteUrl,runTransaction});
  const membersHandler=createMembershipHttp({service:membership,allowedOrigins:config.allowedOrigins,allowRequest});
+ // Product bindings, authority generation and per-product verification are not
+ // yet wired. A caller-supplied resolver is not proof; fail closed regardless.
+ if(config.adsEnabled) throw Error('ads_product_binding_unverified');
  let connectionsHandler,performanceHandler;
- if(config.adsEnabled){
-  if(!ads || typeof ads.resolveFingerprint!=='function'||typeof ads.verifyOperator!=='function'||typeof ads.verifyEvidence!=='function'||typeof ads.verifySession!=='function'||typeof ads.getCompanyAuthorization!=='function'||typeof ads.listConnections!=='function'||typeof ads.getAuthorization!=='function'||typeof ads.readRows!=='function')throw TypeError('ads_dependencies_not_verified');
-  // No approval endpoint is mounted: verifier functions must also be integrated
-  // into a separately authorized approval surface before real approvals exist.
-  const limiter=({request})=>allowRequest(request);
-  const opts={allowedOrigins:config.allowedOrigins,allowRequest:limiter};
-  connectionsHandler=createAdsConnectionsHandler(createAdvertiserAdsConnections(ads),opts);
-  performanceHandler=createAdsGetHandler(createAdvertiserAdsReader(ads),opts);
- }
  const server=createServer(async(incoming,outgoing)=>{
   const finish=(status,code)=>{outgoing.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});outgoing.end(JSON.stringify({ok:false,code}));};
   try{
