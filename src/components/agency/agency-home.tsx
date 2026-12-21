@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Layers, User } from 'lucide-react';
 import { BrandWordmark } from '../brand-wordmark';
 import { PublicCategories } from '../public-categories';
-import { ProductDiagram } from './product-diagram';
+import { GrowthChart } from './growth-chart';
 import { OrderProfit } from './order-profit';
 import { ProfitVisuals } from './profit-visuals';
 import { breakEven, order, won } from './order-example';
@@ -189,10 +189,10 @@ function DiagnosisInvitation() {
             </em>
           </h2>
           <p className="intro">
-            보조배터리와 충전기 기획부터 광고 운영까지, <br />한 브랜드를 직접 키우며 만든 결과입니다.
+            제품 기획부터 광고 운영까지, <br />한 브랜드를 직접 키우며 만든 결과입니다.
           </p>
         </div>
-        <ProductDiagram />
+        <GrowthChart />
         <div className="bottom">
           <dl>
             <div>
