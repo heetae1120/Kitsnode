@@ -104,15 +104,12 @@
 .kn-home .business .intro strong {
   font-weight: 720;
 }
-.kn-home .business .coins,
-.kn-home .business .knProductPair {
+.kn-home .business .coins {
   position: relative;
   grid-column: 2;
   grid-row: 1/3;
   align-self: center;
   justify-self: stretch;
-}
-.kn-home .business .coins {
   height: min(45vw, 67vh, 730px);
   pointer-events: none;
 }
@@ -1250,9 +1247,6 @@
   .kn-home .business .decision svg {
     display: none;
   }
-  .kn-home .business .rolesMap {
-    --row: 19.8svh;
-  }
   .kn-home .business .pair p {
     font-size: 0.81rem;
     line-height: 1.15;
@@ -1265,112 +1259,6 @@
   }
 }
 
-/* Product line drawing */
-.knProductPair {
-  position: relative;
-  margin: 0 auto;
-  width: min(100%, 96svh);
-  justify-self: center;
-  isolation: isolate;
-}
-.knProductPair:before {
-  content: '';
-  position: absolute;
-  inset: -3%;
-  z-index: -1;
-  background: radial-gradient(ellipse closest-side, #fafdffde, #ffffff82 64%, transparent 100%);
-}
-.knDraft {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-.knProductPair figcaption {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  text-align: center;
-  letter-spacing: -0.038em;
-  line-height: 1.32;
-  font-size: clamp(1rem, 1.42vw, 1.34rem);
-  font-weight: 695;
-  color: #173964;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .business[data-entered] .knProductPair .knOutline {
-    stroke-dasharray: 1;
-    animation: knTrace 0.8s var(--ease, cubic-bezier(0.21, 0.74, 0.21, 1)) both;
-  }
-  .business[data-entered] .knProductPair .knPlug .knOutline {
-    animation-delay: 0.08s;
-  }
-  .business[data-entered] .knProductPair .knLed {
-    animation: knLight 0.24s ease-out 0s both;
-  }
-  .business[data-entered] .knProductPair .knLeaders {
-    animation: knLight 0.38s ease-out 0.4s both;
-  }
-}
-@keyframes knTrace {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes knLight {
-  from {
-    opacity: 0.17;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (max-width: 960px) and (orientation: portrait), (max-width: 760px) and (min-height: 601px) {
-  .knProductPair {
-    width: min(100%, 51svh);
-    margin: 2svh auto 0;
-  }
-  .knProductPair figcaption {
-    font-size: clamp(0.92rem, 1.95svh, 1.18rem);
-  }
-}
-@media (orientation: portrait) and (max-height: 730px) {
-  .knProductPair {
-    width: min(100%, 45svh);
-    margin-top: 1.25svh;
-  }
-}
-@media (orientation: portrait) and (max-height: 615px) {
-  .knProductPair {
-    width: min(100%, 42svh);
-    margin-top: 1svh;
-  }
-}
-@media (orientation: landscape) and (max-height: 600px) {
-  .knProductPair {
-    width: min(100%, 95svh);
-  }
-  .knProductPair figcaption {
-    font-size: 0.9rem;
-  }
-}
-@media (max-width: 960px), (max-height: 600px) {
-  .knDraft .knOutline {
-    vector-effect: non-scaling-stroke;
-    stroke-width: 1.38px;
-  }
-  .knDraft .knLeaders path {
-    stroke-width: 3.2;
-  }
-  .knDraft .knGuides {
-    stroke-width: 1.9;
-  }
-  .knDraft .knBank,
-  .knDraft .knPlug {
-    stroke-width: 3.6;
-  }
-}
 /* The same row and connector track the pointer. Without hover, emphasize the profit target. */
 .kn-home .business .rolesMap:not(:has(.pair:hover)) .pair:nth-last-child(2) .answer b,
 .kn-home .business .pair:hover .answer b {
@@ -1379,10 +1267,10 @@
 .kn-home .business .pair:hover .ask b {
   color: #943a12;
 }
-.kn-home .business .rolesMap:has(.pair:nth-last-child(3):hover) path:nth-child(1),
+.kn-home .business .rolesMap:has(.pair:nth-last-child(3):hover) .bridge path:nth-child(1),
 .kn-home .business .rolesMap:not(:has(.pair:hover)) .bridge path:nth-child(2),
-.kn-home .business .rolesMap:has(.pair:nth-last-child(2):hover) path:nth-child(2),
-.kn-home .business .rolesMap:has(.pair:last-child:hover) path:nth-child(3) {
+.kn-home .business .rolesMap:has(.pair:nth-last-child(2):hover) .bridge path:nth-child(2),
+.kn-home .business .rolesMap:has(.pair:last-child:hover) .bridge path:nth-child(3) {
   stroke: #3374cd;
   stroke-width: 2px;
 }
@@ -1392,56 +1280,6 @@
 }
 .kn-home .business .pair > div {
   padding-block: 6px;
-}
-.kn-home .services {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(12px, 2.5vw, 40px);
-  margin: clamp(34px, 5svh, 62px) auto 0;
-}
-.kn-home .services button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  gap: 0.6em;
-  color: var(--body);
-  letter-spacing: -0.03em;
-  font-weight: 620;
-  border-radius: 40px;
-  padding: 3px 12px 3px 4px;
-  transition: background-color 0.22s;
-}
-.kn-home .services button:hover,
-.kn-home .services button:focus-visible {
-  background-color: #fff9;
-}
-.kn-home .services img {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1px solid #ffffffad;
-}
-.kn-home .services i {
-  position: relative;
-  width: 11px;
-  height: 11px;
-}
-.kn-home .services i::before,
-.kn-home .services i::after {
-  content: '';
-  position: absolute;
-  inset: 50% 0 auto;
-  height: 1.5px;
-  background: currentColor;
-}
-.kn-home .services i::after {
-  transform: rotate(90deg);
-}
-.kn-home .services .photo {
-  flex: none;
 }
 .kn-home .business .cta:active {
   transform: translateY(1px);
@@ -1471,9 +1309,6 @@
     font-size: clamp(0.99rem, 1.17vw, 1.12rem);
     margin-top: 0.2em;
   }
-  .kn-home .business .services {
-    margin-top: 32px;
-  }
 }
 @media (max-width: 960px) and (orientation: portrait), (max-width: 760px) and (min-height: 601px) {
   .kn-home .business > .frame:not(footer) {
@@ -1487,22 +1322,6 @@
   }
   .kn-home .business .rolesMap {
     margin-top: clamp(12px, 2.5svh, 26px);
-  }
-  .kn-home .business .services {
-    margin-top: 1.5svh;
-    gap: 1.8vw;
-  }
-  .kn-home .services button {
-    font-size: 0.94rem;
-    padding-inline: 3px;
-    gap: 6px;
-  }
-  .kn-home .services img {
-    width: 28px;
-    height: 28px;
-  }
-  .kn-home .services .caseLabel {
-    display: none;
   }
   .kn-home .business .pair {
     padding: clamp(12px, 1.64svh, 20px) min(5vw, 28px);
@@ -1538,9 +1357,6 @@
   .kn-home .business .pair .answer {
     padding-top: 0.7svh;
   }
-  .kn-home .business .services {
-    margin-top: 0.8svh;
-  }
   .kn-home .business .story .eyebrow {
     font-size: 0.83rem;
     margin-bottom: 0.7svh;
@@ -1570,9 +1386,6 @@
   }
   .kn-home .business .scale button {
     padding-inline: 0;
-  }
-  .kn-home .business .knProductPair {
-    width: min(100%, 37svh);
   }
   .kn-home #diagnosis {
     padding-bottom: calc(48px + env(safe-area-inset-bottom));
@@ -1604,24 +1417,8 @@
   .kn-home .business .title h2 {
     font-size: min(4.12vw, 6.4svh);
   }
-  .kn-home .business .services {
-    margin-top: 1.8svh;
-  }
-  .kn-home .services button {
-    font-size: 0.85rem;
-    padding: 0 5px;
-    gap: 6px;
-    min-height: 34px;
-  }
-  .kn-home .services img {
-    width: 24px;
-    height: 24px;
-  }
   .kn-home .business .rolesMap {
-    --row: 16svh;
-    --h3: 8svh;
     --inset: 2vw;
-    margin-top: 2svh;
   }
   .kn-home .business .pair > div {
     padding-block: 3px;
@@ -1648,13 +1445,252 @@
   .kn-home #diagnosis footer {
     padding-block: 8px calc(8px + env(safe-area-inset-bottom));
   }
-  .kn-home #diagnosis .knProductPair {
-    width: min(100%, 84svh);
-  }
   .kn-home #diagnosis footer .logo {
     font-size: 1rem;
   }
   .kn-home .business .proof h2 {
     font-size: min(4.4vw, 7svh);
+  }
+}
+
+/* Photo cards share the glass treatment and lift of the three questions. */
+.kn-home .services {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(14px, 1.5vw, 26px);
+  max-width: 1280px;
+  margin: clamp(30px, 4.3svh, 52px) auto 0;
+}
+.kn-home .services button {
+  --round: clamp(20px, 1.9vw, 32px);
+  --gutter: clamp(7px, 0.62vw, 11px);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: clamp(88px, 13svh, 166px) 1fr;
+  align-items: center;
+  padding: var(--gutter);
+  border-radius: var(--round);
+  text-align: left;
+  transition: border-color 240ms, box-shadow 240ms;
+}
+.kn-home .services .photo {
+  grid-column: 1 / -1;
+  border-radius: calc(var(--round) - var(--gutter));
+  overflow: hidden;
+  height: 100%;
+  background: #d6e5f4;
+}
+.kn-home .services img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.kn-home .services .caseText {
+  padding: clamp(10px, 1.45svh, 19px) 0 clamp(6px, 0.92svh, 12px) clamp(7px, 0.82vw, 15px);
+  line-height: 1.25;
+}
+.kn-home .services strong {
+  display: block;
+  font-size: clamp(1.14rem, min(1.58vw, 2.68svh), 1.625rem);
+  font-weight: 750;
+  letter-spacing: -0.048em;
+}
+.kn-home .caseText span {
+  display: block;
+  margin-top: 0.26em;
+  color: var(--body);
+  font-size: clamp(0.92rem, 1.1vw, 1.1rem);
+  letter-spacing: -0.036em;
+}
+.kn-home .services i {
+  display: grid;
+  place-items: center;
+  width: 1.95rem;
+  aspect-ratio: 1;
+  margin: 4px var(--gutter) 0 6px;
+  border-radius: 50%;
+  background: #ffffffa6;
+  color: #123d78;
+}
+.kn-home .services i::before,
+.kn-home .services i::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: 45%;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.kn-home .services i::after {
+  transform: rotate(90deg);
+}
+.kn-home .services button:focus-visible i {
+  background: var(--ink);
+  color: white;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kn-home .services button:hover {
+    border-color: white;
+    box-shadow: inset 0 1px 2px #fffd, 0 18px 38px -14px #1c437a3d;
+  }
+  .kn-home .services button:hover i {
+    background: var(--ink);
+    color: white;
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .kn-home .services button {
+    transition: transform 300ms var(--ease), box-shadow 240ms, border-color 240ms;
+  }
+  .kn-home .services button:hover {
+    transform: translateY(-6px);
+  }
+  .kn-home .services button:hover::before {
+    content: '';
+    position: absolute;
+    inset: calc(100% - 1px) 0 auto;
+    height: 8px;
+  }
+}
+
+/* Keep the role comparison and all three cases together in the fourth scene. */
+@media (min-width: 961px), (min-width: 761px) and (orientation: landscape) {
+  .kn-home .business .title h2 {
+    font-size: min(3.65vw, 5.85svh, 3.9rem);
+  }
+  .kn-home .business .title h2 br {
+    display: none;
+  }
+  .kn-home .business .title h2 em:before {
+    content: ' ';
+  }
+  .kn-home .business .title p {
+    margin-top: 0.48em;
+  }
+  .kn-home .business .rolesMap {
+    --row: clamp(68px, 10.5svh, 122px);
+    --h3: clamp(46px, 6.9svh, 74px);
+    margin-top: clamp(16px, 2.9svh, 45px);
+  }
+  .kn-home .business .rolesMap h3 {
+    padding-top: 4px;
+  }
+  .kn-home .business .rolesMap:before,
+  .kn-home .business .rolesMap:after {
+    bottom: -10px;
+  }
+}
+@media (max-width: 1100px), (max-height: 720px) {
+  .kn-home .caseText span {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-height: 700px) and (orientation: landscape) {
+  .kn-home .business .title p {
+    display: none;
+  }
+  .kn-home .services button {
+    grid-template-rows: 12svh 1fr;
+  }
+}
+@media (max-width: 960px) and (orientation: portrait), (max-width: 760px) and (min-height: 601px) {
+  .kn-home .business .title p {
+    display: none;
+  }
+  .kn-home .business .rolesMap {
+    margin-top: 1.85svh;
+    gap: 1svh;
+  }
+  .kn-home .business .pair {
+    gap: 0.62svh;
+    padding-block: 1.3svh;
+  }
+  .kn-home .business .pair .answer {
+    padding-top: 0.66svh;
+  }
+  .kn-home .services {
+    gap: clamp(6px, 1.8vw, 14px);
+    margin-top: 1.6svh;
+  }
+  .kn-home .services button {
+    --round: clamp(14px, 3.8vw, 21px);
+    --gutter: clamp(4px, 1.25vw, 7px);
+    grid-template-rows: min(9.3svh, 22vw, 118px) 1fr;
+  }
+  .kn-home .services .caseText {
+    text-align: center;
+    grid-column: 1 / -1;
+    padding: 0.52rem 0 0.26rem;
+  }
+  .kn-home .services strong {
+    font-size: clamp(0.89rem, 3.92vw, 1.15rem);
+  }
+  .kn-home .services i {
+    position: absolute;
+    right: calc(var(--gutter) + 4px);
+    top: calc(var(--gutter) + 4px);
+    margin: 0;
+    width: 1.34rem;
+    background: #ffffffe8;
+  }
+}
+@media (orientation: portrait) and (max-height: 760px) {
+  .kn-home .business .pair .ask b {
+    display: none;
+  }
+  .kn-home .services button {
+    grid-template-rows: 8.5svh 1fr;
+  }
+}
+@media (orientation: portrait) and (max-height: 650px) {
+  .kn-home .business .pair {
+    padding-block: 5px;
+    gap: 3px;
+  }
+  .kn-home .services .caseText {
+    padding-block: 0.34rem 0.12rem;
+  }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .kn-home .business .rolesMap {
+    --row: 15svh;
+    --h3: 7svh;
+    margin-top: 1.8svh;
+  }
+  .kn-home .business .rolesMap:before,
+  .kn-home .business .rolesMap:after {
+    bottom: -3px;
+  }
+  .kn-home .services {
+    margin-top: 2.6svh;
+    gap: 1.4vw;
+  }
+  .kn-home .services button {
+    --gutter: 4px;
+    --round: 14px;
+    grid-template-rows: minmax(36px, 11.5svh);
+    grid-template-columns: 32% 1fr auto;
+  }
+  .kn-home .services .photo {
+    grid-column: 1;
+  }
+  .kn-home .services .caseText {
+    padding: 0 0 0 1.25vw;
+  }
+  .kn-home .services strong {
+    font-size: clamp(0.85rem, 1.86vw, 1.08rem);
+  }
+  .kn-home .services i {
+    width: 1.35rem;
+    margin-top: 0;
+  }
+}
+@media (max-height: 355px) and (orientation: landscape) {
+  .kn-home .business .rolesMap {
+    --row: 14svh;
+  }
+  .kn-home .business .pair > div {
+    padding-block: 1px;
   }
 }
