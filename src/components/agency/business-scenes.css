@@ -19,17 +19,6 @@
 .kn-home .business figure {
   margin: 0;
 }
-.kn-home .business input:focus-visible {
-  outline: 3px solid #164096;
-  outline-offset: 3px;
-}
-.kn-home .business .orderHeadline {
-  text-wrap: initial;
-}
-.kn-home .business .orderHeadline b,
-.kn-home .business .orderHeadline em {
-  font-variant-numeric: tabular-nums;
-}
 .kn-home .business .profit,
 .kn-home .business .proof {
   display: grid;
@@ -71,27 +60,21 @@
   padding-left: 0.76em;
   border-left: 1px solid #55769977;
 }
-.kn-home .business .orderHeadline,
 .kn-home .business h2 {
   font-weight: 780;
   letter-spacing: -0.061em;
   line-height: 1.18;
 }
 .kn-home .business .orderHeadline {
-  font-size: clamp(2.5rem, min(4.62vw, 8.1vh), 4.95rem);
+  font-size: min(3.66vw, 6.7svh, 3.67rem);
+  text-wrap: initial;
 }
 .kn-home .business .orderHeadline > span {
   display: block;
-  white-space: nowrap;
 }
 .kn-home .business .orderHeadline b {
   font-weight: 790;
   color: #175bb9;
-}
-.kn-home .business .orderHeadline em {
-  color: var(--change);
-  font-weight: 790;
-  transition: color 0.25s;
 }
 .kn-home .business .intro,
 .kn-home .business .title p {
@@ -219,8 +202,8 @@
   z-index: 2;
 }
 .kn-home .business .calculator {
-  width: min(93%, 565px);
-  margin-top: clamp(22px, 4.6vh, 50px);
+  width: min(94%, 600px);
+  margin-top: clamp(22px, 3.55svh, 42px);
 }
 .kn-home .business .control {
   border: 1px solid #ffffffed;
@@ -236,86 +219,84 @@
   border-radius: 28px;
   padding: clamp(17px, 2.65vh, 30px) clamp(22px, 2.45vw, 40px) clamp(16px, 2.3vh, 24px);
 }
+.kn-home .business .reportFigures {
+  display: grid;
+  grid-template-columns: 44% 56%;
+  margin: 0 0 clamp(14px, 2.25svh, 24px);
+  padding-bottom: clamp(14px, 2.25svh, 24px);
+  border-bottom: 1px solid #5579ae33;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kn-home .business .reportFigures > div + div {
+  border-left: 1px solid #5579ae33;
+  padding-left: min(2.15vw, 34px);
+}
+.kn-home .business .reportFigures dt {
+  margin-bottom: 0.36em;
+  font-weight: 610;
+  font-size: clamp(0.92rem, 1.19vw, 1.13rem);
+  color: #385371;
+  letter-spacing: -0.04em;
+  line-height: 1.3;
+}
+.kn-home .business .reportFigures dd {
+  line-height: 1.12;
+  font-size: clamp(1.64rem, min(3.05vw, 5.65svh), 3.17rem);
+  color: #175bb9;
+  font-weight: 780;
+  letter-spacing: -0.056em;
+}
+.kn-home .business .reportFigures dd span {
+  font-weight: 720;
+  font-size: 0.6em;
+}
+.kn-home .business .reportFigures > div + div dd {
+  color: var(--change);
+}
 .kn-home .business .barHead,
-.kn-home .business .scale,
-.kn-home .business .decision {
+.kn-home .business .scale {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 .kn-home .business .barHead {
-  font-size: clamp(1rem, 1.37vw, 1.28rem);
+  font-size: clamp(1rem, 1.29vw, 1.25rem);
   line-height: 1.3;
-  font-weight: 690;
+  font-weight: 650;
 }
-.kn-home .business .barHead output {
-  font-weight: 765;
-  font-size: 1.32em;
+.kn-home .business .barHead strong {
+  font-weight: 750;
+  font-size: 1.24em;
   letter-spacing: -0.042em;
   font-variant-numeric: tabular-nums;
 }
-.kn-home .business .range {
-  height: 44px;
-  display: grid;
-  align-items: center;
+.kn-home .business .spendTrack {
   position: relative;
-}
-.kn-home .business .range:before,
-.kn-home .business .range i {
-  pointer-events: none;
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
+  margin-block: clamp(11px, 1.6svh, 17px);
+  height: clamp(8px, 1.1svh, 11px);
   border-radius: 10px;
-  height: 8px;
-  background: #d0deee;
+  background: #d7e4f4;
+  box-shadow: inset 0 1px 2px #173a6121;
 }
-.kn-home .business .range i {
-  width: calc((100% - 26px) * var(--fraction, 0.66666) + 13px);
-  background: linear-gradient(90deg, #5d9cfc, #205fc3);
+.kn-home .business .spendTrack i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #659ff1, #175bb9 var(--threshold), #dc581a var(--threshold), #f58d48);
+  clip-path: inset(0 calc((1 - var(--level)) * 100%) 0 0 round 10px);
 }
-.kn-home .business .range:after {
+.kn-home .business .spendTrack:after {
   content: '';
   position: absolute;
-  height: 14px;
+  inset: -4px auto -4px var(--threshold);
+  transform: translateX(-50%);
   width: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  background: #375a90;
-  border-radius: 4px;
-  left: 50%;
-}
-.kn-home .business input[type='range'] {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  appearance: none;
-  height: 44px;
-  margin: 0;
-  background: transparent;
-  cursor: ew-resize;
-  border-radius: 50px;
-  touch-action: pan-y pinch-zoom;
-}
-.kn-home .business input[type='range']::-webkit-slider-thumb {
-  appearance: none;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
-  border: 1px solid #f9fbff;
-  background: radial-gradient(circle at 32% 22%, #fff, #f5faff 65%, #d8e7fa);
-  box-shadow:
-    0 3px 10px #12377348,
-    0 1px 2px #283e8140;
-}
-.kn-home .business input[type='range']::-moz-range-thumb {
-  width: 27px;
-  height: 27px;
-  border: 1px solid white;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 3px 10px #12377348;
+  border-radius: 2px;
+  background: #163859;
+  box-shadow: 0 0 0 1px #ffffffb0;
 }
 .kn-home .business .scale {
   font-size: clamp(0.875rem, 1.05vw, 1rem);
@@ -324,36 +305,13 @@
   font-variant-numeric: tabular-nums;
   position: relative;
 }
-.kn-home .business .scale button {
+.kn-home .business .scale span:nth-child(2) {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  color: #1c5199;
-  font-weight: 675;
+  left: var(--threshold);
+  transform: translateX(-50%);
+  color: #243f61;
+  font-weight: 650;
   white-space: nowrap;
-  padding: 7px 5px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-decoration-color: #1c519966;
-}
-.kn-home .business .decision {
-  border-top: 1px solid #5579ae30;
-  margin-top: clamp(14px, 2.2vh, 23px);
-  padding-top: clamp(12px, 1.9vh, 21px);
-  justify-content: flex-start;
-  gap: 0.58em;
-  font-weight: 645;
-  color: var(--body);
-  font-size: clamp(1rem, 1.28vw, 1.25rem);
-}
-.kn-home .business .decision svg {
-  color: #396ab1;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  fill: none;
-  stroke-linecap: round;
-  flex: none;
 }
 .kn-home .business .fine {
   font-size: clamp(0.79rem, 0.92vw, 0.94rem);
@@ -611,8 +569,8 @@
   .kn-home .business .intro {
     font-size: 1.05rem;
   }
-  .kn-home .business .profit .orderHeadline {
-    font-size: 4.7vw;
+  .kn-home .business .reportFigures dt span {
+    display: none;
   }
   .kn-home .business .proof h2 {
     font-size: 4.3vw;
@@ -668,10 +626,6 @@
   .kn-home .business .control {
     padding-block: 15px;
   }
-  .kn-home .business .decision {
-    margin-top: 15px;
-    padding-top: 12px;
-  }
   .kn-home .business .intro {
     margin-top: 13px;
   }
@@ -720,7 +674,9 @@
   .kn-home .business .eyebrow:before {
     display: none;
   }
-  .kn-home .business .orderHeadline,
+  .kn-home .business .orderHeadline {
+    font-size: min(7.6vw, 4.42svh, 3rem);
+  }
   .kn-home .business .proof h2,
   .kn-home .business h2 {
     font-size: clamp(1.74rem, min(8.8vw, 4.72svh), 3.25rem);
@@ -777,29 +733,27 @@
     padding: clamp(13px, 2svh, 20px) 5.2vw;
     border-radius: 23px;
   }
-  .kn-home .business .barHead,
-  .kn-home .business .decision {
+  .kn-home .business .reportFigures {
+    margin-bottom: 1.65svh;
+    padding-bottom: 1.65svh;
+  }
+  .kn-home .business .reportFigures > div + div {
+    padding-left: 4vw;
+  }
+  .kn-home .business .reportFigures dd {
+    font-size: min(7.4vw, 4.1svh, 2.7rem);
+  }
+  .kn-home .business .reportFigures dt {
+    font-size: clamp(0.875rem, 3.65vw, 1.1rem);
+  }
+  .kn-home .business .barHead {
     font-size: clamp(1rem, 2svh, 1.22rem);
   }
-  .kn-home .business .barHead output {
+  .kn-home .business .barHead strong {
     font-size: 1.25em;
   }
   .kn-home .business .scale {
     font-size: clamp(0.81rem, 1.65svh, 0.94rem);
-  }
-  .kn-home .business .range {
-    height: 41px;
-  }
-  .kn-home .business .range:before,
-  .kn-home .business .range i {
-    height: 7px;
-  }
-  .kn-home .business .decision {
-    margin-top: 1.9svh;
-    padding-top: 1.55svh;
-    justify-content: center;
-    gap: 0.35em;
-    line-height: 1.32;
   }
   .kn-home .business .fine {
     margin-top: 1.4svh;
@@ -933,19 +887,9 @@
   .kn-home .business .intro {
     font-size: 0.955rem;
   }
-  .kn-home .business .decision {
-    font-size: 0.94rem;
-  }
   .kn-home .business .fine {
     margin-top: 8px;
     font-size: 0.75rem;
-  }
-  .kn-home .business .decision {
-    margin-top: 12px;
-    padding-top: 10px;
-  }
-  .kn-home .business .range {
-    height: 36px;
   }
   .kn-home .business .scale {
     font-size: 0.79rem;
@@ -960,6 +904,11 @@
     font-size: 0.89rem;
   }
 }
+@media (max-width: 540px), (max-height: 600px) and (orientation: landscape) {
+  .kn-home .business .reportFigures dt span {
+    display: none;
+  }
+}
 @media (max-width: 360px) {
   .kn-home .business .control {
     padding-inline: 11px;
@@ -969,9 +918,6 @@
   }
   .kn-home .business .intro {
     text-wrap: balance;
-  }
-  .kn-home .business .decision svg {
-    display: none;
   }
   .kn-home .business .proof .intro {
     font-size: 1rem;
@@ -989,8 +935,8 @@
     font-size: 0.75rem;
   }
 }
-.kn-home .business .story .intro {
-  text-wrap: pretty;
+.kn-home .business .story .intro span {
+  display: block;
 }
 .kn-home .business .proofText .intro {
   text-wrap: balance;
@@ -1043,14 +989,9 @@
 }
 @media (max-width: 960px) and (orientation: portrait) {
   .kn-home .business .story .intro {
-    font-size: clamp(0.95rem, 3.9vw, 1.17rem);
+    font-size: clamp(0.9rem, 3.93vw, 1.17rem);
     line-height: 1.42;
     letter-spacing: -0.048em;
-  }
-  .kn-home .business .story .intro br {
-    display: none;
-  }
-  .kn-home .business .story .intro {
     text-wrap: balance;
     max-width: 25em;
     margin-inline: auto;
@@ -1102,7 +1043,9 @@
     grid-template-columns: 54% 46%;
     padding: 0;
   }
-  .kn-home .business .profit .orderHeadline,
+  .kn-home .business .profit .orderHeadline {
+    font-size: min(4vw, 6.6svh);
+  }
   .kn-home .business .proof h2,
   .kn-home .business .title h2 {
     font-size: min(4.45vw, 7.8svh);
@@ -1133,28 +1076,30 @@
     border-radius: 16px;
     position: relative;
   }
-  .kn-home .business .barHead,
-  .kn-home .business .decision {
+  .kn-home .business .reportFigures {
+    margin-bottom: 1.8svh;
+    padding-bottom: 1.8svh;
+  }
+  .kn-home .business .reportFigures dd {
+    font-size: min(3.46vw, 6.5svh);
+  }
+  .kn-home .business .reportFigures dt {
+    font-size: 0.85rem;
+    margin-bottom: 0.18em;
+  }
+  .kn-home .business .spendTrack {
+    height: 6px;
+    margin-block: 2svh;
+  }
+  .kn-home .business .barHead {
     font-size: 0.89rem;
     line-height: 1.25;
   }
-  .kn-home .business .barHead output {
+  .kn-home .business .barHead strong {
     font-size: 1.14em;
-  }
-  .kn-home .business .range,
-  .kn-home .business .range input {
-    height: 32px;
-  }
-  .kn-home .business input[type='range']::-webkit-slider-thumb {
-    width: 22px;
-    height: 22px;
   }
   .kn-home .business .scale {
     font-size: 0.78rem;
-  }
-  .kn-home .business .decision {
-    margin-top: 2svh;
-    padding-top: 1.8svh;
   }
   .kn-home .business .fine {
     font-size: 0.75rem;
@@ -1242,9 +1187,6 @@
 }
 @media (max-height: 355px) and (orientation: landscape) {
   .kn-home .business .story .intro {
-    display: none;
-  }
-  .kn-home .business .decision svg {
     display: none;
   }
   .kn-home .business .pair p {
@@ -1338,9 +1280,6 @@
   .kn-home .business .bottom dl {
     margin-bottom: 2.5svh;
   }
-  .kn-home .business .orderHeadline {
-    font-size: clamp(1.48rem, min(8.2vw, 4.72svh), 3.12rem);
-  }
 }
 @media (max-height: 790px) and (orientation: portrait) {
   .kn-home .business .title p {
@@ -1383,9 +1322,6 @@
   }
   .kn-home .business .pair .answer b {
     font-size: 0.86rem;
-  }
-  .kn-home .business .scale button {
-    padding-inline: 0;
   }
   .kn-home #diagnosis {
     padding-bottom: calc(48px + env(safe-area-inset-bottom));
