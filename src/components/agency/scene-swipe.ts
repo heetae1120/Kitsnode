@@ -70,7 +70,7 @@ export function bindSceneSwipe(
       if (!origin || !claimed || event.touches.length || event.defaultPrevented || !canSwipe(event)) return;
       const finger = event.changedTouches[0];
       if (!finger || finger.identifier !== origin.identifier) return;
-      // A swipe that started on a timeline or gallery button must not also activate it.
+      // A swipe that started on a button must not also activate it.
       if (event.cancelable) event.preventDefault();
       const dy = origin.clientY - finger.clientY;
       const dx = origin.clientX - finger.clientX;

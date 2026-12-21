@@ -142,18 +142,9 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     $sculpt = select('.sculpt'),
     $shade = select('.floor'),
     $orb = select('.satellite');
-  const $progress = select('#progress'),
-    $panel = select('.nightPanel'),
-    $mode = all('.viewMode button');
+  const $progress = select('#progress');
   const sections = all('.scene'),
-    hours = all('.track button'),
-    $graph = select('.growth');
-  const $finish = select('.cta'),
-    $waves = select('.waves'),
-    $ops = select('.operations');
-  const frames = all('.answers article'),
     cover = all('#light>div'),
-    $pause = select('#pause'),
     header = select('.mast'),
     content = sections.map((section) => section.querySelector<HTMLElement>(':scope > .frame')!);
   const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -174,16 +165,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   let orbitTime = 0,
     phaseClock = 0,
     pose = 20;
-  let selected = 0,
-    mode = 1,
-    playing = !calm,
-    atPhase = 1,
-    seconds = 0,
-    manual = false;
-  let nightLight = 0,
-    morningLight = 0,
-    prevNight = 0,
-    prevMorning = 0;
+  let activeScene = -1;
   let anchor: { started: number; duration: number; start: number; target: number; gesture: boolean } | null =
     null;
   let lastScrollY = window.scrollY;
@@ -195,7 +177,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     sign = calm || lite ? undefined : makeSign($glass, imageURL);
   }
   resetSign();
-  all('.waves i').forEach((el, i) => el.style.setProperty('--n', String(i + 1)));
   function geometry(el: HTMLElement) {
     const r = el.getBoundingClientRect();
     return { x: r.left, y: r.top + window.scrollY, w: r.width, h: r.height };
@@ -206,8 +187,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     w = document.documentElement.clientWidth;
     h = window.innerHeight;
     max = Math.max(1, document.documentElement.scrollHeight - h);
-    const sc = sections.map(geometry),
-      cta = geometry($finish);
+    const sc = sections.map(geometry);
     box = geometry($sculpt);
     headHeight = header.offsetHeight;
     ranges = sc.map((section, i) =>
@@ -220,7 +200,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       if (anchor) anchor.target = next;
       else if (old !== next && Math.abs(scrollY - next) > 1) jump(next);
     }
-    $waves.style.setProperty('--cy', cta.y + cta.h * 0.5 - sc[4].y + 'px');
   }
   function playFrame() {
     if (!signal.aborted && !raf && !document.hidden) raf = requestAnimationFrame(tick);
@@ -232,7 +211,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   window.addEventListener('resize', resize, passive);
   window.addEventListener('scroll', playFrame, passive);
   const resizeWatcher = window.ResizeObserver ? new ResizeObserver(resize) : undefined;
-  for (const el of [...sections, ...content, header, $panel, $graph, $sculpt]) resizeWatcher?.observe(el);
+  for (const el of [...sections, ...content, header, $sculpt]) resizeWatcher?.observe(el);
   document.fonts.ready.then(resize);
   document.addEventListener(
     'visibilitychange',
@@ -308,70 +287,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     fade($orb, presence * 0.91);
     for (const el of lines) fade(el, presence);
   }
-  function pause(value: boolean) {
-    playing = !value;
-    $pause.classList.toggle('stopped', value);
-    $pause.setAttribute('aria-label', value ? '시간대 자동 전환 재생' : '시간대 자동 전환 일시 정지');
-    select('#decision').setAttribute('aria-live', value ? 'polite' : 'off');
-  }
-  function showMode(value: number) {
-    mode = value;
-    frames.forEach((el, i) => {
-      el.hidden = mode * 3 + selected !== i;
-    });
-    $mode.forEach((el, i) => el.setAttribute('aria-pressed', String(i === mode)));
-  }
-  function showTime(n: number) {
-    if (n !== selected) {
-      prevNight = nightLight;
-      prevMorning = morningLight;
-      atPhase = 0;
-      selected = n;
-      $panel.dataset.time = String(n);
-      hours.forEach((el, i) => el.setAttribute('aria-pressed', String(i === n)));
-      showMode(mode);
-    }
-    seconds = 0;
-  }
-
-  function selectManually() {
-    pause(true);
-    manual = true;
-    seconds = 0;
-    playFrame();
-  }
-  hours.forEach((el, i) =>
-    el.addEventListener(
-      'click',
-      () => {
-        selectManually();
-        showTime(i);
-      },
-      { signal },
-    ),
-  );
-  $mode.forEach((el, i) =>
-    el.addEventListener(
-      'click',
-      () => {
-        selectManually();
-        showMode(i);
-      },
-      { signal },
-    ),
-  );
-  $pause.hidden = calm;
-  $pause.addEventListener(
-    'click',
-    () => {
-      pause(playing);
-      seconds = 0;
-      manual = true;
-      playFrame();
-    },
-    { signal },
-  );
-  pause(calm);
   all('.services button').forEach((el, i) =>
     el.addEventListener(
       'click',
@@ -468,7 +383,9 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   window.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.pointerType !== 'touch' || !event.isPrimary || zoomed()) interrupt();
+      if (event.pointerType !== 'touch' || !event.isPrimary || zoomed() || nativeTarget(event.target)) {
+        interrupt();
+      }
     },
     passive,
   );
@@ -481,6 +398,24 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     { signal },
   );
   const anchors = new Map(sections.map((el, i) => ['#' + el.id, i]));
+  // Old growth links now point to the product record, and about links to the team.
+  const legacy = new Map([
+    ['#growth', '#diagnosis'],
+    ['#proof', '#diagnosis'],
+    ['#about', '#what-we-do'],
+  ]);
+  function followLegacyLink() {
+    const hash = legacy.get(location.hash);
+    if (!hash) return;
+    const i = anchors.get(hash);
+    if (i == null) return;
+    interrupt();
+    if (dirty) measure();
+    jump(ranges[i].start);
+    playFrame();
+  }
+  window.addEventListener('hashchange', followLegacyLink, { signal });
+  window.addEventListener('popstate', interrupt, { signal });
   all('a[href^="#"]').forEach((el) =>
     el.addEventListener(
       'click',
@@ -510,40 +445,18 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     }
     return ranges.length - 1;
   }
-  const sectionsOfSky = cover.slice(1);
+  const [, dawn, night, ice, profit, roles, result] = cover;
   function backdrop(r: number) {
-    const [dawn, night, ice, dark, light, end] = sectionsOfSky;
     const t = (phaseClock % 30) / 30;
-    let pm = ramp(t, 0, 1 / 3) * (1 - ramp(t, 1 / 3, 2 / 3)),
-      am = ramp(t, 0.27, 0.4) * (1 - ramp(t, 2 / 3, 1));
-    const into = ramp(r, 0.06, 0.98),
-      real = ramp(r, 1.04, 1.95);
-    const midnight = nightLight;
-    am = mix(am * (1 - into), morningLight, real);
-    pm *= 1 - into;
-    fade(dawn, am);
-    fade(night, pm);
-    fade(ice, into * (1 - real));
-    fade(dark, real * midnight);
-    fade(light, ramp(r, 2.08, 2.91));
-    fade(end, ramp(r, 3.02, 3.94));
-    const frost = (real * midnight).toFixed(3);
-    if ($ops.style.getPropertyValue('--caption-light') !== frost)
-      $ops.style.setProperty('--caption-light', frost);
-  }
-  function cueTime(r: number, dt: number) {
-    if (r < 1.54 && !manual) {
-      if (selected !== 0) showTime(0);
-      seconds = 0;
-    }
-    if (r > 1.878 && r < 2.14 && playing && !calm) {
-      seconds += dt;
-      if (seconds > 5.08) showTime((selected + 1) % 3);
-    }
-    atPhase = calm ? 1 : clamp(atPhase + dt / 1.04);
-    const ease = eased(atPhase);
-    nightLight = mix(prevNight, Number(selected === 1), ease);
-    morningLight = mix(prevMorning, Number(selected === 2), ease);
+    const pm = ramp(t, 0, 1 / 3) * (1 - ramp(t, 1 / 3, 2 / 3));
+    const am = ramp(t, 0.27, 0.4) * (1 - ramp(t, 2 / 3, 1));
+    const into = ramp(r, 0.06, 0.98);
+    fade(dawn, am * (1 - into));
+    fade(night, pm * (1 - into));
+    fade(ice, into);
+    fade(profit, ramp(r, 1.04, 1.95));
+    fade(roles, ramp(r, 2.08, 2.91));
+    fade(result, ramp(r, 3.02, 3.94));
   }
   const nav = all('.mast nav a');
   function tick(now: number) {
@@ -565,21 +478,20 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       fade($orb, 0);
       for (const el of lines) fade(el, 0);
     }
-    cueTime(r, dt);
     backdrop(r);
     $progress.style.transform = 'scaleX(' + (actual / max).toFixed(5) + ')';
-    // Draw once on entry, then leave the content still when scrolling back.
-    if (r > 2.65) sections[3].classList.add('visible');
-    if (r > 3.72) sections[4].classList.add('visible');
-    nav.forEach((el, i) => {
-      const on = i === 0 ? r > 3.55 : r > 2.59 && r < 3.55;
-      if (on !== el.hasAttribute('aria-current')) {
-        if (on) el.setAttribute('aria-current', 'location');
+    const current = Math.round(r);
+    if (current !== activeScene) {
+      sections[activeScene]?.removeAttribute('data-active');
+      sections[current].setAttribute('data-active', '');
+      sections[current].setAttribute('data-entered', '');
+      activeScene = current;
+      for (const el of nav) {
+        if (el.getAttribute('href') === '#' + sections[current].id) el.setAttribute('aria-current', 'location');
         else el.removeAttribute('aria-current');
       }
-    });
-    const moving = r < 0.75 || anchor || (r > 1.878 && r < 2.14 && playing) || atPhase < 1;
-    if (moving && !calm) playFrame();
+    }
+    if (!calm && (anchor || r < 0.75)) playFrame();
     else lastTime = 0;
   }
 
@@ -591,19 +503,19 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
         interrupt();
         orbitTime = phaseClock = 0;
       }
-      $pause.hidden = calm;
       resetSign();
-      pause(calm);
       playFrame();
     },
     { signal },
   );
   resize();
+  followLegacyLink();
   return () => {
     lifetime.abort();
     resizeWatcher?.disconnect();
     cancelAnimationFrame(raf);
     sign?.dispose();
+    sections[activeScene]?.removeAttribute('data-active');
     if (modal.open) modal.close();
   };
 }
