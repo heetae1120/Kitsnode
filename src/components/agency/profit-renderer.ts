@@ -2,7 +2,7 @@ import { WebGLRenderer } from 'three';
 import { makeProfitScene } from './profit-objects';
 
 // A single transparent canvas moves between the example order and the role diagram.
-export function createProfitRenderer(targets: HTMLElement[], spend: HTMLInputElement) {
+export function createProfitRenderer(targets: HTMLElement[], spend: HTMLMeterElement) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.pointerEvents = 'none';
@@ -16,7 +16,7 @@ export function createProfitRenderer(targets: HTMLElement[], spend: HTMLInputEle
   let frame = 0;
   let last = 0;
   let t = 0;
-  let amount = spend.valueAsNumber;
+  let amount = spend.value;
   let x = 0, y = 0, dx = 0, dy = 0;
   let failed = false;
   let disposed = false;
@@ -45,7 +45,7 @@ export function createProfitRenderer(targets: HTMLElement[], spend: HTMLInputEle
     const ease = 1 - Math.exp(-7 * dt);
     x += (dx - x) * ease;
     y += (dy - y) * ease;
-    amount += (spend.valueAsNumber - amount) * (1 - Math.exp(-16 * dt));
+    amount += (spend.value - amount) * (1 - Math.exp(-16 * dt));
     const { scene, camera, forms } = models[active];
     for (const form of forms) form.pose(t, x, y, amount);
     try {
@@ -71,7 +71,7 @@ export function createProfitRenderer(targets: HTMLElement[], spend: HTMLInputEle
     targets[active]?.classList.remove('live');
     active = index;
     if (active < 0) return;
-    amount = spend.valueAsNumber;
+    amount = spend.value;
     fit();
     frame = requestAnimationFrame(tick);
   }
