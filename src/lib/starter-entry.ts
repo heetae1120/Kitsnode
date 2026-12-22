@@ -1,5 +1,5 @@
 import {model} from '../../keyword-api/src/market-model.mjs';
-import {consultationEndpoint} from './consultation-api';
+import {assertOutsideEditor} from './consultation-api';
 import {
   marketingBreakEvenPrice,
   salesFundedMarketingPlan,
@@ -81,7 +81,9 @@ export const notices: Record<Status, string> = {
 };
 
 export function entryEndpoint() {
-  return new URL('starter-market', consultationEndpoint());
+  assertOutsideEditor();
+  // The market service remains on the keyword API, independently of consultation intake.
+  return new URL('starter-market', process.env.NEXT_PUBLIC_KEYWORD_API_URL || 'https://kitsnode.vercel.app/api/keywords');
 }
 export async function lookupSample(
   term: string,

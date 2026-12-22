@@ -17,3 +17,47 @@ test('brand consultation answers preserve the brand vision and support choices',
  const response=await handle(new Request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...body,answers})}),env,'brand-test');
  assert.equal(response.status,201);assert.deepEqual(stored.answers,answers);
 });
+
+test('intake checks table readiness without reading any applicants or returning keys',async()=>{
+ const intakeEnv={SUPABASE_URL:env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_example'};
+ let checked=false;
+ const handle=createConsultationHandler({fetcher:async(target,options)=>{
+   const requestUrl=new URL(String(target));
+   assert.equal(requestUrl.pathname,'/rest/v1/consultation_requests');
+   assert.equal(requestUrl.searchParams.get('limit'),'0');
+   assert.equal(options?.method,'HEAD');
+   assert.equal(new Headers(options?.headers).has('authorization'),false);
+   checked=true;
+   return new Response(null,{status:200});
+ }});
+ const request=()=>new Request(url+'?mode=health',{headers:{Origin:'https://heetae1120.github.io'}});
+ const r=await handle(request(),intakeEnv);
+ assert.deepEqual(await r.json(),{ready:true});
+ assert.equal(checked,true);
+ assert.equal(r.headers.get('access-control-allow-origin'),'https://heetae1120.github.io');
+ const failed=createConsultationHandler({fetcher:async()=>new Response(null,{status:404})});
+ assert.equal((await failed(request(),intakeEnv)).status,503);
+ assert.equal((await handle(new Request(url+'?mode=config'),intakeEnv)).status,403);
+ assert.equal((await handle(new Request(url,{headers:{Authorization:'Bearer sample'}}),intakeEnv)).status,403);
+});
+
+test('intake works without admin login configuration, rejects punctuation-only contact and outside origins',async()=>{
+ const intakeEnv={SUPABASE_URL:env.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:'sb_secret_example'};
+ let writes=0;
+ const handle=createConsultationHandler({fetcher:async(_url,options)=>{
+   const headers=new Headers(options?.headers);
+   assert.equal(headers.has('authorization'),false);
+   assert.equal(headers.get('apikey'),intakeEnv.SUPABASE_SERVICE_ROLE_KEY);
+   assert.equal(options?.method,'POST');
+   writes++;
+   return new Response(null,{status:201});
+ }});
+ const post=(phone:string,origin='https://heetae1120.github.io')=>handle(new Request(url,{method:'POST',
+   headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...body,phone})}),intakeEnv,'intake-test');
+ assert.equal((await post('----------')).status,400);
+ assert.equal((await post(body.phone,'https://unrelated.example')).status,403);
+ const ok=await post(body.phone);
+ assert.equal(ok.status,201);
+ assert.deepEqual(Object.keys(await ok.json()).sort(),['id','message']);
+ assert.equal(writes,1);
+});

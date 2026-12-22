@@ -85,8 +85,8 @@ Vercel에서 실제 호출 중인 배포의 Production/Preview 환경에 세 변
 
 웹 관리자 업로드는 아래 세 단계를 모두 사용합니다. 별도 저장소가 없는 서버에서 소규모 자료를 검수할 때는 3번의 허가 설정과 [로컬 검수 절차](#서버-운영자의-로컬-검수)를 따릅니다.
 
-1. 기존 상담 관리자와 동일한 Supabase 프로젝트에 [starter-market.sql](starter-market.sql)을 적용합니다. 원본은 RLS와 권한 회수로 비공개이며 서버의 `service_role`로만 승인 기록을 등록·조회합니다. 새 회원 테이블은 필요하지 않습니다.
-2. 서버에서 기존 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CONSULTATION_ADMIN_EMAILS`, `ALLOWED_ORIGINS`를 사용합니다. 브라우저는 기존 상담 API와 같은 디렉터리의 `starter-market`으로 연결됩니다. 공개 환경변수에는 서버 비밀값을 넣지 마세요.
+1. 시장 자료 검수용 Supabase 프로젝트에 [starter-market.sql](starter-market.sql)을 적용합니다. 원본은 RLS와 권한 회수로 비공개이며 서버의 `service_role`로만 승인 기록을 등록·조회합니다. 새 회원 테이블은 필요하지 않습니다.
+2. 서버에서 기존 `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `CONSULTATION_ADMIN_EMAILS`, `ALLOWED_ORIGINS`를 사용합니다. 브라우저는 키워드 API와 같은 디렉터리의 `starter-market`으로 연결됩니다. 공개 환경변수에는 서버 비밀값을 넣지 마세요.
 3. 계약 또는 검수 자료의 증빙을 확인한 운영자가 서버 전용 `STARTER_MARKET_SOURCES`에 JSON 배열을 설정합니다. 미설정 기본값은 `[]`입니다. 아래 구조에서 빈 값은 실제 허가 정보로 채웁니다. `grant`는 비공개 허가 기록 식별자, `name`은 표시 허가된 출처명입니다. `from`과 `until`은 KST 허가 기간입니다. `scopes`에는 확인된 범위만 넣습니다.
 
 ```json
@@ -137,7 +137,7 @@ npm run market:review -- "$HOME/kits-private/products.json"
 npm run market:review -- "$HOME/kits-private/products.json" '검수확인값' "$HOME/kits-private/approved.env"
 ```
 
-4. 다음과 같이 로컬 서버에서 확인합니다. 웹 앱은 `NEXT_PUBLIC_CONSULTATION_API_URL=http://127.0.0.1:8787/api/consultations`로 실행하고 해당 앱의 주소를 `ALLOWED_ORIGINS`에 포함합니다.
+4. 다음과 같이 로컬 서버에서 확인합니다. 웹 앱은 `NEXT_PUBLIC_KEYWORD_API_URL=http://127.0.0.1:8787/api/keywords`로 실행하고 해당 앱의 주소를 `ALLOWED_ORIGINS`에 포함합니다.
 
 ```sh
 node --env-file-if-exists=keyword-api/.env.local --env-file="$HOME/kits-private/approved.env" keyword-api/server.mjs

@@ -1,5 +1,6 @@
 'use client';
 import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import Link from 'next/link';
 import {consultationEndpoint} from '@/lib/consultation-api';
 import {isDraftPreviewMode} from '@/lib/draft-preview-stage';
 import './consultation-form.css';
@@ -93,9 +94,12 @@ export function ConsultationForm({titleId, diagnosis, report, details, support, 
         <label>추가 상담 희망 내용 <small>선택</small><textarea maxLength={500} rows={3} value={contact.note} onChange={e=>setForm({...contact,note:e.target.value})}/></label></div>
         {children}
         <div className="kc-agreements"><label><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/>개인정보 수집·이용 동의 (필수)</label>
-          <details><summary>수집 항목과 이용 목적</summary><p>상호명, 이름·직급, 연락처와 선택 입력한 채널 링크 및 상담 내용을 상담 연락과 신청 관리에 사용합니다. 신청 정보는 관리자만 조회하며 상담 목적 달성 시 삭제합니다. 동의를 거부할 수 있으나 상담 접수는 제한됩니다.</p></details>
+          <p>상호명, 이름·직급, 연락처는 상담 접수와 연락에 필요합니다. 채널 링크와 상담 내용{support && '·희망 분야'}은 선택 사항입니다. 필수 항목에 동의하지 않으면 신청할 수 없습니다.</p>
+          <p>신청 정보는 Supabase(일본 도쿄)에 저장하며 상담 목적을 달성하면 담당자가 삭제합니다. 마케팅에 사용하지 않습니다.{' '}
+            <Link href="/privacy/2026-11-23/#consultation" target="_blank" rel="noopener noreferrer"><u>처리 안내 보기 (새 창)</u></Link></p>
           {diagnosis&&<><label><input type="checkbox" checked={share} onChange={e=>setShare(e.target.checked)}/>진단서 요약 제공 동의 (선택)</label>
-          <details><summary>담당자에게 제공되는 내용</summary>{[diagnosis,details?.stage,details?.pains].filter(Boolean).map((line,i)=><p key={i}>{line}</p>)}</details></>}
+          <details><summary>공유할 요약 보기</summary>{[diagnosis,details?.stage,details?.pains].filter(Boolean).map((line,i)=><p key={i}>{line}</p>)}</details>
+          <p>선택한 경우에만 위 요약을 상담 준비용으로 함께 보냅니다. 공유하지 않아도 신청할 수 있습니다.</p></>}
         </div>
       </fieldset>
       {error&&<p role="alert">{error}</p>}

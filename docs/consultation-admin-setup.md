@@ -1,14 +1,21 @@
-# Consultation storage and administrator setup
+# 키츠노드 상담 접수 운영
 
-The public Pages site submits to https://kitsnode.vercel.app/api/consultations.
-No application is accepted until the server has the database configuration below.
+설문과 스타터·플레이어에서 동일한 접수 서버를 사용합니다. 신청은 개인정보 수집·이용에 동의하고 제출했을 때만 저장합니다. 설문 또는 진단 요약은 따로 동의한 경우에만 전송합니다. 상담 신청은 광고 계정 연결과 별개입니다.
 
-1. Create a dedicated Supabase project (Free plan if available). Enter and retain the database password yourself; never paste it in chat or source.
-2. Run `keyword-api/consultations.sql` in that project's SQL editor. RLS is enabled; anon/authenticated roles have no table permissions.
-3. In Supabase Auth add the designated administrator email. The owner must enter and submit the new password directly in the dashboard, with Auto Confirm User checked. Disable new public signups. The admin page uses email and password; SMTP is not needed for normal login. Configure SMTP before enabling password recovery by email.
-4. In the existing Vercel `kitsnode` project's Production environment set SUPABASE_URL, SUPABASE_ANON_KEY (public API key), SUPABASE_SERVICE_ROLE_KEY (secret, server only), CONSULTATION_ADMIN_EMAILS (comma-separated allowlist), ALLOWED_ORIGINS=https://heetae1120.github.io. Enter real secret values in Vercel, not the repo or chat. Redeploy the keyword-api project.
-5. Open /Kitsnode/tools/admin/, log in with the administrator email and password and verify the empty list. Submit a test request through the public form and verify the row appears only as the designated admin. Delete the test row through the DB after verification.
+## 신청 확인과 정리
 
-GET /api/consultations requires a valid Supabase bearer token AND a confirmed email in the server allowlist. Requests without authentication or from other users are denied before DB access. POST only accepts bounded, validated contact fields with consent. Server-side service key never reaches the browser. Rate limits are per instance; add a managed global limiter before high traffic use. The admin page keeps the token only in React memory and clears rows on logout/auth failure.
+- Supabase에서 `kitsnode-admin` 프로젝트를 열고 Table Editor에서 `public.consultation_requests`를 선택합니다. 최신 접수는 `created_at` 내림차순으로 봅니다. 신청자가 본 접수번호는 `id`입니다.
+- 신청 내역은 권한이 있는 관리자가 확인합니다. 이름·직급과 연락처는 상담에만 사용하고, 목적을 달성하면 운영자가 해당 접수번호를 확인한 후 삭제합니다. 자동 삭제와 이메일 발송은 설정되어 있지 않습니다.
+- `/tools/admin/`은 별도 관리자 허용 목록이 있어야 사용할 수 있습니다. 공개 가입자, 일반 회원, 광고 계정이 상담 데이터를 읽을 수 없습니다. 조회 담당자를 별도로 지정하기 전에는 웹 조회를 차단하고 Supabase 관리자 화면만 사용합니다.
 
-The operator must remove applicant data after the consultation purpose is fulfilled. No automatic retention job is currently configured.
+## 배포 구성
+
+1. `keyword-api/consultations.sql`은 접수 테이블 생성과 접근 제한을 함께 적용합니다. 운영 DB에는 `add_private_consultation_intake` 마이그레이션으로 적용했습니다. RLS를 활성화하고 브라우저 역할의 권한을 회수합니다. 함수의 서버 역할에는 삽입과 조회만 부여합니다.
+2. 운영 함수는 `supabase/functions/kitsnode-consultations/index.ts`와 상대 경로로 가져오는 `keyword-api/api/consultations.js`를 함께 배포합니다. 공유 모듈을 변경하면 해당 함수도 다시 배포합니다. 관리형 환경의 기본 키를 사용하며 비밀 키는 저장소나 브라우저에 넣지 않습니다.
+3. 로그인 없는 접수와 상태 확인을 위해 게이트웨이 JWT 검증을 끄고 함수에서 메서드별로 권한을 검사합니다. 공식 사이트의 JSON POST만 받고 동의와 필수 입력 형식을 확인합니다. 목록 조회는 서버의 `CONSULTATION_ADMIN_EMAILS` 허용 목록과 인증된 사용자 확인을 모두 통과해야 합니다. 별도 관리자 지정 전에는 허용 목록을 비워 둡니다. 신청 횟수 제한은 함수 인스턴스 단위입니다.
+4. `src/lib/consultation-api.ts`에서 상담 경로를 정합니다. 기본 주소는 `https://zomruirnjeiordrbybvo.supabase.co/functions/v1/kitsnode-consultations`입니다. 별도 검증 환경에서는 `NEXT_PUBLIC_CONSULTATION_API_URL`로 대체할 수 있습니다. 기존 Vercel 상담 경로는 운영 접수에 쓰지 않습니다. 시장 자료 조회는 `NEXT_PUBLIC_KEYWORD_API_URL` 기준입니다.
+5. `GET ?mode=health`는 신청 내용을 읽지 않고 테이블 연결을 확인합니다. 준비된 경우에만 설문에서 연락처를 받습니다. 접수 성공은 HTTP 201과 접수번호로 확인합니다. 응답을 받지 못하면 중복 신청 전에 저장 여부부터 확인합니다.
+
+## 배포 검증
+
+실제 고객 정보가 없는 고유 테스트 표식으로 한 건만 제출합니다. 응답의 접수번호와 표식, 동의 시각, 선택 요약을 대조하고 정확히 해당 테스트 건만 지웁니다. 비로그인 목록 조회, 동의 누락, 허용되지 않은 출처가 모두 거부되는지 확인합니다.

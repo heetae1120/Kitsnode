@@ -128,6 +128,39 @@
 .account[open] summary svg {transform:rotate(180deg)}
 .account p {margin-top:6px;font-size:15px}
 .account a {gap:4px;font-size:15px;font-weight:670;margin-top:12px;text-decoration:underline;text-underline-offset:4px}
+body:has(.handoff[open]) {overflow:hidden}
+.main .handoff {
+  --ui-ink:var(--ink-blue);
+  --ui-secondary:#3e5572;
+  --ui-background:#f4f9ff;
+  color:var(--ui-ink);
+  text-align:left;
+  width:min(464px,calc(100% - 28px));
+  max-width:none;
+  max-height:calc(100dvh - 36px);
+  overflow:auto;
+  overscroll-behavior:contain;
+  margin:auto;
+  padding:18px 32px 32px;
+  background:linear-gradient(135deg,#e4f1fffa,#f9fbfffa 64%,#fff2e7fa);
+  border:1px solid #fffd;
+  border-radius:29px;
+  box-shadow:0 24px 80px #0f345849,inset 0 1px 0 #fff;
+}
+.handoff::backdrop {background:rgb(13 32 60 / .42);backdrop-filter:blur(8px)}
+.handoffTop,.handoffValues div {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.main .handoffTop .overline {margin:0}
+.main .handoffTop .quiet {min-width:44px;margin-right:-8px}
+.main .handoff h2 {margin:10px 0 0;font-size:clamp(24px,6vw,30px);font-weight:760;letter-spacing:-.05em;line-height:1.25;color:var(--ui-ink)}
+.main .handoffValues {margin:22px 0 0;padding:4px 18px;background:#ffffffbf;border:1px solid white;border-radius:16px}
+.handoffValues div {padding:12px 0;align-items:baseline;line-height:1.5}
+.handoffValues div + div {border-top:1px solid #34557426}
+.handoffValues dt {--ui-ink:var(--ui-secondary);color:var(--ui-ink);font-size:14px;font-weight:560;flex:none}
+.handoffValues dd {margin:0;text-align:right;font-size:17px;font-weight:720;overflow-wrap:anywhere;min-width:0}
+.main .handoff p {margin:14px 0 0;font-size:15px;line-height:1.6;color:var(--ui-secondary)}
+.handoffButtons {display:grid;grid-template-columns:1fr 1.22fr;gap:10px;margin-top:24px}
+.main .handoffButtons button {padding:0 10px;margin:0;min-height:50px;gap:6px;font-size:16px}
+.handoffButtons .primary {order:2}
 .main :is(input,button,summary,a):focus-visible {outline:3px solid #205a9d;outline-offset:4px}
 @media (hover:hover) {
   .main :is(.pick,.secondary,.primary):hover {transform:translateY(-3px);border-color:#3972b3}
@@ -135,6 +168,7 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .panel {animation:appear .26s ease-out}
+  .handoff[open] {animation:appear .2s ease-out}
   @keyframes appear {from {opacity:0;transform:translateY(7px)}to {opacity:1;transform:translateY(0)}}
 }
 @media (max-width:850px) {
@@ -174,6 +208,16 @@
   .details div {display:block}
   .details dt {font-size:14px}
   .details dd {margin-top:3px}
+}
+@media (max-width:480px) {
+  .main .handoff {border-radius:24px;padding:12px 20px 22px}
+  .main .handoff h2 {margin-top:6px}
+  .main .handoffValues {margin-top:18px;padding:2px 14px}
+  .handoffValues div {display:block}
+  .handoffValues dd {margin-top:2px;text-align:left}
+  .main .handoff p {font-size:14px}
+  .handoffButtons {grid-template-columns:1fr;margin-top:18px;gap:8px}
+  .handoffButtons .primary {order:0}
 }
 @media (max-width:420px) {
   .main .progress {margin-inline:0;gap:4px}

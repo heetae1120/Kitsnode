@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveSurveyHandoff,takeSurveyHandoff} from '../src/lib/quick-survey-handoff';
+import {clearSurveyHandoff,saveSurveyHandoff,surveyHandoffFields,takeSurveyHandoff} from '../src/lib/quick-survey-handoff';
 
 function tab(search=''){
   const map=new Map<string,string>();
@@ -12,6 +12,26 @@ function tab(search=''){
   (globalThis as unknown as {window:unknown}).window={sessionStorage,location:{search}};
   return map;
 }
+
+test('previewing the choice never saves information and skips empty transfers',()=>{
+  const map=tab();
+  assert.equal(surveyHandoffFields('starter',' ',null),null);
+  assert.equal(surveyHandoffFields('player','',49000),null);
+  assert.deepEqual(surveyHandoffFields('player',' 가습기 ',49000),{item:'가습기'});
+  assert.deepEqual(surveyHandoffFields('starter','가습기',49000),{item:'가습기',price:49000});
+  assert.deepEqual(surveyHandoffFields('starter','',49000),{item:'',price:49000});
+  assert.equal(map.size,0);
+});
+
+test('declining or cancelling removes stale handoffs and keeps other pending data intact',()=>{
+  const map=tab();
+  map.set('starter-transfer','saved transfer');
+  assert.equal(saveSurveyHandoff('starter','가습기',49000),true);
+  clearSurveyHandoff();
+  assert.equal(takeSurveyHandoff('starter'),null);
+  assert.equal(map.get('starter-transfer'),'saved transfer');
+  assert.equal(map.size,1);
+});
 
 test('fresh diagnoses get only editable fields, once and for the chosen mode',()=>{
   const map=tab();
@@ -52,6 +72,7 @@ test('the editor, previews and blocked storage never pass survey data',()=>{
   }
   tab();
   Object.defineProperty(window,'sessionStorage',{get(){throw new Error('disabled');}});
-  saveSurveyHandoff('starter','가습기',49000);
+  assert.equal(saveSurveyHandoff('starter','가습기',49000),false);
+  clearSurveyHandoff();
   assert.equal(takeSurveyHandoff('starter'),null);
 });

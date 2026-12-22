@@ -3,7 +3,7 @@
 브랜드 성장을 돕는 크리에이티브 스튜디오 홈과, 셀러를 위한 판매·광고 진단 도구를 함께 제공하는 Next.js 정적 사이트입니다.
 
 - 사이트: **https://heetae1120.github.io/Kitsnode/**
-- 키워드·상담 조회 서버(별도 배포): **https://kitsnode.vercel.app/api/keywords** — 소스는 [`keyword-api/`](keyword-api/README.md)
+- 키워드 조회 서버(별도 배포): **https://kitsnode.vercel.app/api/keywords** — 소스는 [`keyword-api/`](keyword-api/README.md)
 - 이전 버전 설명: [docs/readme-history.md](docs/readme-history.md)
 
 ## 페이지 구성
@@ -21,7 +21,7 @@
 | `/tools/keywords/` | 네이버 키워드 검색량 도구 | `src/lib/naver-keywords.ts` |
 | `/tools/market/` | 사업 진단 입력 | `src/components/business-intake.tsx` |
 | `/tools/about/` | 브랜드 소개 (기존 `#survey` 링크는 설문으로 이동) | `src/components/about-gallery-hero.tsx` |
-| `/tools/survey/` | 비회원 브랜드 설문 (판매 상황 → 고민 → 맞춤 질문 → 점검 결과). 새 진단으로 이동할 때만 상품명과 스타터 판매가를 같은 탭에서 10분간 한 번 전달합니다. 상담 서버 미연결 시 요약 복사를 제공합니다. | `src/components/quick-survey.tsx` |
+| `/tools/survey/` | 비회원 브랜드 설문 (판매 상황 → 고민 → 맞춤 질문 → 점검 결과). 입력값 사용을 선택한 경우에만 상품명과 스타터 판매가를 같은 탭에서 10분간 한 번 전달합니다. 상담 서버 미연결 시 요약 복사를 제공합니다. | `src/components/quick-survey.tsx` |
 | `/privacy/2026-11-23/`, `/terms/2026-11-23/` | 현재 개인정보 처리방침·이용약관 | |
 | `/privacy/`, `/terms/`, 이전 날짜 경로 | 이전 버전 보존용 | |
 
@@ -47,7 +47,7 @@
 
 ### 관리자
 
-- `/tools/admin/`: 상담·설문 목록과 STARTER 시장 자료 검수 (관리자 로그인 필요)
+- `/tools/admin/`: 별도 관리자 허용 목록이 설정된 경우만 사용하는 관리 화면. 현재 상담 내역은 Supabase 관리자 화면에서 확인합니다.
 
 ## STARTER 수익 구조 진단
 
@@ -128,11 +128,11 @@
 
 ## 상담·설문 접수
 
-상담·설문 응답은 서버로 전송됩니다. 접수 주소는 `src/lib/consultation-api.ts`에서 정합니다.
+상담 신청과 설문 요약 공유는 별도로 동의합니다. 접수 주소는 `src/lib/consultation-api.ts`에서 정합니다.
 
 - `NEXT_PUBLIC_CONSULTATION_API_URL`이 있으면 그 주소를 사용합니다.
-- 없으면 키워드 서버 주소의 `consultations` 경로(기본 `https://kitsnode.vercel.app/api/consultations`)를 사용합니다.
-- 편집 미리보기(`kits_editor`, `kits_preview`, `kits_live_editor` 쿼리)에서는 접수하지 않습니다.
+- 기본 접수 서버는 `kitsnode-admin` 프로젝트의 `kitsnode-consultations` Edge Function입니다. 키워드와 시장 조회는 Vercel을 계속 사용합니다.
+- 편집 미리보기(`kits_editor`, `kits_preview`, `kits_preview_session`, `kits_live_editor` 쿼리)에서는 접수하지 않습니다.
 
 설정 방법은 [docs/consultation-admin-setup.md](docs/consultation-admin-setup.md)를 참고하세요.
 
