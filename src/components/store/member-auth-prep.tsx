@@ -227,7 +227,22 @@ export function MemberAuthPrep({mode}:{mode:'login'|'signup'}) {
     {(!signedIn || recovery) && <EmailAuthForm key={recovery?'recovery':'normal'} auth={api} signedIn={signedIn} recovery={recovery} initialMode={mode==='signup'?'signup':'signin'} allowSignup={intakeEnabled} signupConsent={signupConsent} usernameSignIn={usernameApi?.signIn} resumeSignup={usernameApi?.resumeSignup} checkUsername={usernameApi?.checkUsername}/>}
     {signedIn && !recovery && <><h2 className="member-account-title">내 계정</h2><section className={`member-profile${naverIdentity.linked ? ' member-profile--naver' : ''}`} aria-label="로그인 계정">{naverIdentity.linked && <span className="member-profile__naver" role="img" aria-label="네이버 로그인 연결됨" title="네이버 로그인 연결됨">N</span>}<div className="member-profile__avatar"><UserRound size={24} aria-hidden="true"/></div><div className="member-profile__info"><h3>{accountName || (accountEmail ? accountEmail.split('@')[0] : '회원')}님</h3><p>{accountEmail || (contactEmail ? `연락 이메일 · ${contactEmail}` : '이메일 정보 없음')}</p></div><span className="member-profile__status">● 로그인 중</span></section></>}
     {process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && !recovery && memberUserId && consentStatus==='accepted' && profileStatus==='pending' && <MemberEmailProfile key={`profile-${memberUserId}`} client={memberBrowserClient()!} userId={memberUserId} naver={naverProfilePending} checkUsername={usernameApi?.checkUsername} onComplete={()=>{if(memberUserIdRef.current===memberUserId){setProfileCompleted(true);setProfileStatus('ready')}}}/>}
-    {signedIn && !recovery && <section className="member-menu" aria-labelledby="member-activity-title"><h3 id="member-activity-title">내 활동</h3><details className="member-menu__details"><summary className="member-menu__row"><span className="member-menu__icon"><FileText size={20} aria-hidden="true"/></span><span className="member-menu__label">내 진단서</span><span className="member-menu__meta">{diagnosisCount === null ? '' : `${diagnosisCount} / 3`}</span><ChevronRight size={19} aria-hidden="true"/></summary><div className="member-menu__expanded"><DiagnosisDownload key={memberUserId} onCountChange={setDiagnosisCount}/></div></details></section>}
+    {signedIn && !recovery && (
+      <section className="member-menu" aria-labelledby="member-activity-title">
+        <h3 id="member-activity-title">내 활동</h3>
+        <details className="member-menu__details">
+          <summary className="member-menu__row">
+            <span className="member-menu__icon"><FileText size={20} aria-hidden="true"/></span>
+            <span className="member-menu__label">내 진단서</span>
+            <span className="member-menu__meta">{diagnosisCount === null ? '' : `${diagnosisCount} / 3`}</span>
+            <ChevronRight size={19} aria-hidden="true"/>
+          </summary>
+          <div className="member-menu__expanded">
+            <DiagnosisDownload key={memberUserId} onCountChange={setDiagnosisCount}/>
+          </div>
+        </details>
+      </section>
+    )}
     {profileCompleted && signedIn && <p role="status">회원가입이 완료되었습니다.</p>}
     {process.env.NEXT_PUBLIC_MEMBER_EMAIL_PROFILE_ENABLED==='true' && signedIn && profileStatus==='error' && <p role="alert">회원가입 완료 상태를 확인하지 못했습니다. 다시 로그인해 주세요.</p>}
     {canUseMemberNaver(config) && !signedIn && <MemberNaverSignIn basePath={basePath} busy={busy} signIn={()=>void go('signIn')}/>}
