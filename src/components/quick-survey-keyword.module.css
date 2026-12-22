@@ -42,6 +42,7 @@
 }
 
 .controls button {
+  --ui-ink: white;
   flex: 1 0 auto;
   border: none;
   border-radius: 99px;
@@ -65,6 +66,7 @@
 
 .metrics dt { font-size: 14px; color: #415974; }
 .metrics dd {
+  --ui-ink: #1b5598;
   margin: 4px 0 0;
   font-size: 21px;
   font-weight: 750;

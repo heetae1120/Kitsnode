@@ -1,7 +1,7 @@
-.main {
+:global(.profit-tool) main.main {
   width: min(900px, calc(100% - 64px));
   margin: 0 auto;
-  padding: clamp(34px, 6vh, 76px) 0 clamp(64px, 12vh, 132px);
+  padding: clamp(28px, 5vh, 64px) 0 clamp(64px, 12vh, 132px);
   min-height: calc(100svh - 76px);
   color: var(--ink-blue);
   letter-spacing: -.025em;
@@ -22,11 +22,13 @@
 .progress li:not(:last-child) {flex:1}
 .progress li:not(:last-child)::after {content:'';flex:1;height:1px;background:#24457847;margin-left:4px}
 .progress span {justify-content:center;width:29px;height:29px;border-radius:50%;background:#ffffff9c;font-size:14px}
-.progress li.past span {background:var(--navy);color:white}
+.progress li.past span {--ui-ink:#fff;background:var(--navy);color:white}
 .progress [aria-current] {font-weight:780;color:#102744}
 .progress [aria-current] span {box-shadow:0 0 0 4px #ffffff61}
 .main .panel {
   --transmission:.58;
+  --ui-background:rgb(255 255 255 / .30);
+  --ui-control:#94a9c1;
   --glass-radius:34px;
   --ui-secondary:#394f6e;
   padding:clamp(32px,4vw,48px);
@@ -69,7 +71,7 @@
 .stack svg {flex:none;color:var(--blue)}
 .fields label {display:block;color:var(--ink-blue);font-weight:670;font-size:16px;line-height:1.4;min-width:0}
 .fields label:only-child {grid-column:1/-1}
-.fields em {font-size:13px;color:#4f647d;font-weight:530;font-style:normal;margin-left:5px}
+.fields em {--ui-accent:#4f647d;font-size:13px;color:#4f647d;font-weight:530;font-style:normal;margin-left:5px}
 .main .fields input {
   background:rgb(255 255 255 / .79);
   border:1px solid #899db88c;
@@ -88,7 +90,7 @@
 .main .amount input {padding-right:42px}
 .amount span {position:absolute;right:16px;bottom:16px;color:var(--slate);line-height:21px}
 .main .note {display:block;margin:12px 0 0}
-.main .error {font-size:15px;font-weight:620;color:#972e13;margin-top:12px}
+.main .error {--ui-secondary:#972e13;font-size:15px;font-weight:620;color:#972e13;margin-top:12px}
 .main .actions {
   border-top:1px solid #49617e35;
   margin-top:28px;
@@ -113,7 +115,7 @@
 .metrics div {background:#ffffff90;border:1px solid #fff;border-radius:18px;padding:20px}
 .metrics div:only-child {grid-column:1/-1}
 .metrics dt,.details dt {color:#415973;font-size:15px;font-weight:590}
-.metrics dd {font-size:clamp(26px,4vw,36px);color:var(--blue);font-weight:770;letter-spacing:-.04em;line-height:1.35;margin:6px 0 0}
+.metrics dd {--ui-ink:var(--blue);font-size:clamp(26px,4vw,36px);color:var(--blue);font-weight:770;letter-spacing:-.04em;line-height:1.35;margin:6px 0 0}
 .details {display:grid;gap:12px;margin:24px 0 0}
 .details div {display:grid;grid-template-columns:100px 1fr;font-size:16px;align-items:baseline}
 .details dd {margin:0;color:var(--ink-blue);font-weight:640}
@@ -136,14 +138,14 @@
   @keyframes appear {from {opacity:0;transform:translateY(7px)}to {opacity:1;transform:translateY(0)}}
 }
 @media (max-width:850px) {
-  .main {width:calc(100% - 36px)}
+  :global(.profit-tool) main.main {width:calc(100% - 36px)}
   .main .pick {padding:15px;gap:10px}
   .main .pick strong {font-size:17px}
 }
 @media (max-width:740px) {
-  .main {width:min(560px,calc(100% - 28px));padding:26px 0 54px}
+  :global(.profit-tool) main.main {width:min(560px,calc(100% - 28px));padding:26px 0 54px}
   .main .panel {--glass-radius:25px;padding:26px 20px}
-  .main .panel h1 {font-size:clamp(26px,6vw,32px)}
+  .main .panel h1 {font-size:clamp(26px,6vw,32px);text-wrap:balance}
   .main .progress {gap:6px;margin:0 4px 20px}
   .progress li {gap:5px;font-size:13px}
   .progress span {width:23px;height:23px;font-size:12px}
@@ -178,7 +180,7 @@
   .progress li {font-size:12px;gap:4px}
   .progress span {width:21px;height:21px}
   .main .panel {padding:23px 17px}
-  .main .actions:has(.primary) small {display:none}
+  .main .actions:has(.primary) small {width:100%;max-width:none;justify-content:center}
   .main .actions small {max-width:70%;text-align:right}
   .main .actions small + .primary {width:100%}
   .main .pick {gap:9px;padding:12px}

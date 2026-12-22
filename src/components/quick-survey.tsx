@@ -111,19 +111,22 @@ export function QuickSurvey() {
     setError(message);
     document.getElementById('survey-' + id)?.focus();
   }
-  function start(e: FormEvent) {
+  function start(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!prep && storeLink(store) === null) return invalid('store', '공개된 스토어 주소를 확인하거나 빈칸으로 두세요.');
+    const first = e.currentTarget;
+    const item = first.querySelector<HTMLInputElement>('#survey-item')!.value.trim();
+    const link = storeLink(first.querySelector<HTMLInputElement>('#survey-store')?.value || '');
+    if (link === null) return invalid('store', '공개된 스토어 주소를 확인하거나 빈칸으로 두세요.');
     if (!itemIsSafe(item)) return invalid('item', '주소나 연락처는 빼고 상품명이나 업종만 적어 주세요.');
     // Never reuse an earlier product's answers when the visitor edits step one.
-    if (confirmed.current.store !== link || confirmed.current.item !== item.trim()) {
+    if (confirmed.current.store !== link || confirmed.current.item !== item) {
       setSelected(null);
       setDetail(-1);
       setAmounts(emptyAmounts);
     }
-    confirmed.current = {store:link, item:item.trim()};
+    confirmed.current = {store:link, item};
     setStore(link);
-    setItem(item.trim());
+    setItem(item);
     move(1);
   }
   function calculate(e: FormEvent) {
