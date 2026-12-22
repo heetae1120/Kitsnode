@@ -24,6 +24,7 @@ import {PlayerStory} from './player-story/player-story';
 import {SignalWaveBackground} from './signal-wave-background';
 import './starter-field/starter-daylight.css';
 import {ResumeChoice,ProgressSaveBar} from './diagnosis-progress';
+import {takeSurveyHandoff} from '@/lib/quick-survey-handoff';
 import {loadProgress,saveProgress,clearProgress,type SavedProgress} from '@/lib/diagnosis-progress';
 import '@/app/tools/marketing-planner.css';
 import '@/app/tools/diagnosis-studio.css';
@@ -77,6 +78,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
  const [goalOpen,setGoalOpen]=useState(false);
  const mode=selectedMode??'starter';
  const [draft,setDraft]=useState<Draft>(empty);
+ const surveyDraft=useRef<Draft|null>(null);
  const [step,setStep]=useState(1);
  const [market,setMarket]=useState('');
  const [opportunity,setOpportunity]=useState<OpportunityDraft>();
@@ -89,8 +91,13 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   if(initialMode!=='starter')return;
   try{
    const raw=sessionStorage.getItem('starter-transfer');
+   const survey=takeSurveyHandoff('starter');
    if(!raw){
-    // No hand-off: offer an unfinished diagnosis saved in this browser.
+    // Resume always takes the saved draft. Only a fresh start uses the survey.
+    if(survey){
+     surveyDraft.current={...empty,name:survey.item,price:survey.price?.toString()??''};
+     setDraft(surveyDraft.current);
+    }
     if(!isDraftPreviewMode()){
      const saved=loadProgress<StarterProgress>('starter');
      const clean=saved&&cleanStarterProgress(saved.data);
@@ -142,7 +149,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   if(at){setSavedAt(at);setSaveFailed(false);}else setSaveFailed(true);
  }
  const saveRef=useRef(saveStarterNow);saveRef.current=saveStarterNow;
- useEffect(()=>{if(!progressOn)return;const t=setTimeout(()=>saveRef.current(),400);return ()=>clearTimeout(t);},[progressOn,draft,step,market,exampleFields,report,opportunity]);
+ useEffect(()=>{if(!progressOn||(draft===surveyDraft.current&&step===1&&!market))return;const t=setTimeout(()=>saveRef.current(),400);return ()=>clearTimeout(t);},[progressOn,draft,step,market,exampleFields,report,opportunity]);
  function resumeStarter(p:SavedProgress<StarterProgress>){
   const d=p.data;
   setOpportunity(d.opportunity);setDraft(d.draft);setMarket(d.market);setExampleFields(d.exampleFields);
@@ -151,7 +158,7 @@ export function MarketingPlanner({mode:initialMode,adCheckRoute=false}:{mode?:'s
   requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
  }
  function restartStarter(){
-  setOpportunity(undefined);clearProgress('starter');setPending(null);setSavedAt(null);setDraft(empty);setMarket('');setExampleFields([]);setReport(null);setStep(1);
+  setOpportunity(undefined);clearProgress('starter');setPending(null);setSavedAt(null);setDraft(surveyDraft.current??empty);setMarket('');setExampleFields([]);setReport(null);setStep(1);
   requestAnimationFrame(()=>{focus.current?.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});});
  }
  function applyExamples(){

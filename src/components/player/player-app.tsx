@@ -7,6 +7,7 @@ import {DiagnosisDownload} from '../diagnosis-download';
 import {useDiagnosisBack} from '../use-diagnosis-back';
 import {growthTarget,profitability,goalErrors,businessErrors} from '@/lib/player/analysis';
 import {activeSurveyItems,cleanAnswers,surveyComplete,type SurveyAnswers,type SurveyPeriod} from '@/lib/player/survey';
+import {takeSurveyHandoff} from '@/lib/quick-survey-handoff';
 import {analyse,snapshot,playerDocument,takePlayerHandoff,type PlayerSnapshot} from '@/lib/player/document';
 import {DISCOVERY_PARTS,DISCOVERY_VERSION,cleanDiscovery,discoveryComplete,hasDiscoveryInput,isVisible,missingAnswers,partQuestions,type DiscoveryAnswers} from '@/lib/player/discovery';
 import {cleanObservations,emptyObservations,type MarketEvidence,type Observations} from '@/lib/player/insights';
@@ -133,6 +134,7 @@ const needsDiscovery=(d:Draft)=>!discoveryComplete(d.discovery)&&Object.keys(d.a
 export function PlayerApp({film}:{film:boolean}){
  const router=useRouter();
  const [d,setD]=useState<Draft>(initial);
+ const surveyDraft=useRef<Draft|null>(null);
  const [restored,setRestored]=useState(false);
  /** Saved progress waiting for the visitor's choice; nothing is autosaved until they choose. */
  const [pending,setPending]=useState<SavedProgress<Draft>|null>(null);
@@ -147,12 +149,17 @@ export function PlayerApp({film}:{film:boolean}){
  // Restore: a rediagnosis or login hand-off first, otherwise the in-tab draft.
  useEffect(()=>{
   const handoff=takePlayerHandoff();
+  const survey=takeSurveyHandoff('player');
   if(handoff){
    const s=handoff.record.player!;
    setD({...formsFrom(s,handoff.resume),stage:handoff.resume?'report':'discovery-intro',discoveryPart:0});
    if(handoff.resume)setDoc(handoff.record);
    else setPrevious({snapshot:s,createdAt:handoff.record.createdAt});
   }else{
+   if(survey){
+    surveyDraft.current={...initial,discovery:{product:{text:survey.item}}};
+    setD(surveyDraft.current);
+   }
    // An unfinished diagnosis saved in this browser: ask whether to continue or start over.
    let saved=isDraftPreviewMode()?null:loadProgress<Draft>('player');
    try{const raw=sessionStorage.getItem(DRAFT_KEY);if(raw){sessionStorage.removeItem(DRAFT_KEY);if(!saved){const legacy=JSON.parse(raw) as Draft;if(legacy&&typeof legacy==='object'){const draft=restoreDraft(legacy);if(hasProgress(draft))saved={version:1,tool:'player',savedAt:new Date().toISOString(),step:stageLabel(draft),name:draftName(draft),data:legacy};}}}}catch{/* storage unavailable */}
@@ -162,7 +169,7 @@ export function PlayerApp({film}:{film:boolean}){
  },[]);
  // Autosave to this browser shortly after each change, so the visitor can leave and continue later.
  const saveNow=useCallback((draft:Draft)=>{if(!hasProgress(draft))return;const at=saveProgress('player',draft,{step:stageLabel(draft),name:draftName(draft)});if(at){setSavedAt(at);setSaveFailed(false);}else setSaveFailed(true);},[]);
- useEffect(()=>{if(!restored||pending||isDraftPreviewMode())return;const t=setTimeout(()=>saveNow(d),400);return ()=>clearTimeout(t);},[d,restored,pending,saveNow]);
+ useEffect(()=>{if(!restored||pending||d===surveyDraft.current||isDraftPreviewMode())return;const t=setTimeout(()=>saveNow(d),400);return ()=>clearTimeout(t);},[d,restored,pending,saveNow]);
 
  const goal=useMemo(()=>growthTarget(goalInput(d.goal)),[d.goal]);
  const profit=useMemo(()=>profitability(businessInput(d.business)),[d.business]);
@@ -208,7 +215,7 @@ export function PlayerApp({film}:{film:boolean}){
   <DiagnosisHeader mode="player" onChoose={()=>router.push('/tools/')}/>
   {pending?<main className="mp-main pl-main"><ResumeChoice className="pl-resume" title="PLAYER" nameLabel={pending.data.goal.business.trim()?'사업명':'상품·서비스'} step={pending.step} name={pending.name} savedAt={pending.savedAt}
     onResume={()=>{const draft=pending.data;setPending(null);setSavedAt(pending.savedAt);go(draft.stage);setD(draft);}}
-    onRestart={()=>{clearProgress('player');setPending(null);setSavedAt(null);setD(initial);setDoc(null);setPrevious(null);window.scrollTo({top:0,behavior:'instant'});}}/></main>:
+    onRestart={()=>{clearProgress('player');setPending(null);setSavedAt(null);setD(surveyDraft.current??initial);setDoc(null);setPrevious(null);window.scrollTo({top:0,behavior:'instant'});}}/></main>:
   stage==='intro'?<PlayerIntro film={film} onStart={()=>go('discovery-intro')}/>:
   <main className="mp-main pl-main">
    <PlayerSteps current={step}/>

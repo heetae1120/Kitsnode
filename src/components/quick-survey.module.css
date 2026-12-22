@@ -1,0 +1,195 @@
+:global(.profit-tool) main.main {
+  width: min(900px, calc(100% - 64px));
+  margin: 0 auto;
+  padding: clamp(28px, 5vh, 64px) 0 clamp(64px, 12vh, 132px);
+  min-height: calc(100svh - 76px);
+  color: var(--ink-blue);
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+  --blue: #215aa7;
+}
+.progress, .progress li, .progress span, .overline, .actions, .actions small,
+.main .primary, .main .quiet, .main .secondary, .main .pick, .main .pick i,
+.glyph, .account summary, .account a {display:flex;align-items:center}
+.main .progress {
+  margin: 0 auto 26px;
+  max-width: 700px;
+  list-style: none;
+  padding: 0;
+  gap: 12px;
+}
+.progress li {gap:9px;color:#263e5c;font-size:15px;font-weight:620;white-space:nowrap}
+.progress li:not(:last-child) {flex:1}
+.progress li:not(:last-child)::after {content:'';flex:1;height:1px;background:#24457847;margin-left:4px}
+.progress span {justify-content:center;width:29px;height:29px;border-radius:50%;background:#ffffff9c;font-size:14px}
+.progress li.past span {--ui-ink:#fff;background:var(--navy);color:white}
+.progress [aria-current] {font-weight:780;color:#102744}
+.progress [aria-current] span {box-shadow:0 0 0 4px #ffffff61}
+.main .panel {
+  --transmission:.58;
+  --ui-background:rgb(255 255 255 / .30);
+  --ui-control:#94a9c1;
+  --glass-radius:34px;
+  --ui-secondary:#394f6e;
+  padding:clamp(32px,4vw,48px);
+  background-image:linear-gradient(120deg,#ffffff59,#fdfdff2e);
+  text-align:left;
+}
+.overline {gap:9px;color:#244a7e;font-size:15px;font-weight:720;margin-bottom:14px}
+.overline::before {content:'';width:8px;height:8px;border-radius:50%;background:var(--orange)}
+.main .panel h1 {font-size:clamp(30px,4.5vw,43px);letter-spacing:-.055em;line-height:1.23;margin:0;font-weight:770;color:var(--ink-blue);text-wrap:balance}
+.panel h1:focus {outline:none}
+.main .lede, .main .advice p, .account p {margin:12px 0 0;color:#344c68;font-size:17px;line-height:1.65}
+.main .context {margin:0 0 8px;color:var(--navy);font-weight:650}
+.pair,.fields,.stack,.metrics {display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));margin:28px 0 0}
+.main .pick {
+  padding:20px;
+  min-height:110px;
+  border-radius:20px;
+  background:rgb(255 255 255 / .57);
+  border:1px solid rgb(63 100 151 / .22);
+  color:var(--ink-blue);
+  font-size:17px;
+  line-height:1.42;
+  letter-spacing:-.032em;
+  gap:14px;
+  text-align:left;
+  cursor:pointer;
+  font-weight:670;
+  transition:transform .2s,border-color .2s,background-color .2s;
+}
+.main .pick[aria-pressed=true] {border-color:var(--blue);box-shadow:inset 0 0 0 .6px var(--blue);background:#f1f8ffcf}
+.pick img {width:clamp(60px,7vw,81px);height:auto;aspect-ratio:1;object-fit:contain;flex:none;filter:drop-shadow(0 5px 5px #2572b520)}
+.main .pick i {margin-left:auto;justify-content:center;border-radius:50%;width:21px;height:21px;background:#fff8;border:1px solid #69809d;flex:none}
+.main .pick[aria-pressed=true] i {background:var(--blue);border-color:transparent;color:white}
+.main .pick strong {font-size:clamp(17px,2vw,20px);font-weight:740;letter-spacing:-.042em;display:block}
+.main .pick small,.main .note,.main .actions small {font-size:14px;font-weight:500;line-height:1.55;color:#425973;letter-spacing:-.025em}
+.main .pick small {display:block;margin-top:4px}
+.main .glyph {width:44px;height:44px;border-radius:15px;background:#e0edfc;color:var(--blue);justify-content:center;flex:none}
+.stack {grid-template-columns:1fr;gap:10px}
+.main .stack .pick {justify-content:space-between;border-radius:16px;min-height:64px;padding:16px 22px}
+.stack svg {flex:none;color:var(--blue)}
+.fields label {display:block;color:var(--ink-blue);font-weight:670;font-size:16px;line-height:1.4;min-width:0}
+.fields label:only-child {grid-column:1/-1}
+.fields em {--ui-accent:#4f647d;font-size:13px;color:#4f647d;font-weight:530;font-style:normal;margin-left:5px}
+.main .fields input {
+  background:rgb(255 255 255 / .79);
+  border:1px solid #899db88c;
+  border-radius:14px;
+  width:100%;
+  margin:8px 0 0;
+  min-height:53px;
+  padding:12px 16px;
+  color:var(--ink-blue);
+  font-size:16px;
+  font-weight:530;
+  letter-spacing:-.02em;
+}
+.main .fields input::placeholder {color:#5e738b;opacity:1;font-weight:420}
+.amount {display:block;position:relative}
+.main .amount input {padding-right:42px}
+.amount span {position:absolute;right:16px;bottom:16px;color:var(--slate);line-height:21px}
+.main .note {display:block;margin:12px 0 0}
+.main .error {--ui-secondary:#972e13;font-size:15px;font-weight:620;color:#972e13;margin-top:12px}
+.main .actions {
+  border-top:1px solid #49617e35;
+  margin-top:28px;
+  padding-top:22px;
+  gap:12px;
+  flex-wrap:wrap;
+  justify-content:space-between;
+}
+.main .actions small {gap:6px}
+.main .primary,.main .quiet,.main .secondary {
+  align-self:center;justify-content:center;gap:10px;
+  border:0;text-decoration:none;padding:0 24px;min-height:54px;border-radius:99px;
+  letter-spacing:-.03em;font-weight:720;font-size:17px;
+  background:linear-gradient(165deg,#ffb678,#ff9856 64%,#ff8d46);
+  color:#182b43;box-shadow:0 6px 16px -7px #ac522a59,inset 0 1px 2px #fff9;
+  cursor:pointer;transition:transform .2s,background-color .2s;
+}
+.main .primary {margin-left:auto}
+.main .secondary {background:#ffffff80;box-shadow:none;border:1px solid #647b9980}
+.main .quiet {color:#2a4667;min-height:44px;font-weight:620;background:transparent;box-shadow:none;padding:0;font-size:15px;gap:5px}
+.main > .quiet {margin:12px auto 0;color:#162f50;text-decoration:underline;text-underline-offset:4px}
+.metrics div {background:#ffffff90;border:1px solid #fff;border-radius:18px;padding:20px}
+.metrics div:only-child {grid-column:1/-1}
+.metrics dt,.details dt {color:#415973;font-size:15px;font-weight:590}
+.metrics dd {--ui-ink:var(--blue);font-size:clamp(26px,4vw,36px);color:var(--blue);font-weight:770;letter-spacing:-.04em;line-height:1.35;margin:6px 0 0}
+.details {display:grid;gap:12px;margin:24px 0 0}
+.details div {display:grid;grid-template-columns:100px 1fr;font-size:16px;align-items:baseline}
+.details dd {margin:0;color:var(--ink-blue);font-weight:640}
+.advice {margin-top:20px;background:#e4f0fbc4;padding:22px 24px;border-radius:18px;border:1px solid #fff9}
+.advice strong {font-size:19px;line-height:1.45;color:var(--navy);letter-spacing:-.035em}
+.main .advice p {margin-top:5px;font-size:16px}
+.account {margin-top:10px;border-top:1px solid #23548626;color:var(--navy)}
+.account summary {list-style:none;padding-top:8px;min-height:48px;font-size:16px;font-weight:700;cursor:pointer;justify-content:space-between;gap:10px}
+.account summary::-webkit-details-marker {display:none}
+.account[open] summary svg {transform:rotate(180deg)}
+.account p {margin-top:6px;font-size:15px}
+.account a {gap:4px;font-size:15px;font-weight:670;margin-top:12px;text-decoration:underline;text-underline-offset:4px}
+.main :is(input,button,summary,a):focus-visible {outline:3px solid #205a9d;outline-offset:4px}
+@media (hover:hover) {
+  .main :is(.pick,.secondary,.primary):hover {transform:translateY(-3px);border-color:#3972b3}
+  .main .quiet:hover {text-decoration:underline;text-underline-offset:4px}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .panel {animation:appear .26s ease-out}
+  @keyframes appear {from {opacity:0;transform:translateY(7px)}to {opacity:1;transform:translateY(0)}}
+}
+@media (max-width:850px) {
+  :global(.profit-tool) main.main {width:calc(100% - 36px)}
+  .main .pick {padding:15px;gap:10px}
+  .main .pick strong {font-size:17px}
+}
+@media (max-width:740px) {
+  :global(.profit-tool) main.main {width:min(560px,calc(100% - 28px));padding:26px 0 54px}
+  .main .panel {--glass-radius:25px;padding:26px 20px}
+  .main .panel h1 {font-size:clamp(26px,6vw,32px);text-wrap:balance}
+  .main .progress {gap:6px;margin:0 4px 20px}
+  .progress li {gap:5px;font-size:13px}
+  .progress span {width:23px;height:23px;font-size:12px}
+  .progress li:not(:last-child)::after {margin-left:0}
+  .overline {font-size:13px;margin-bottom:10px}
+  .main .lede {font-size:15px;margin-top:10px}
+  .pair,.fields,.metrics {grid-template-columns:1fr;margin-top:20px;gap:10px}
+  .fields {gap:14px}
+  .fields label {font-size:15px}
+  .main .fields input {min-height:49px;margin-top:6px;padding:10px 12px}
+  .main .amount input {padding-right:38px}
+  .amount span {bottom:14px}
+  .main .pick {min-height:78px;padding:12px 14px;gap:12px;border-radius:16px}
+  .pick img {width:56px}
+  .main .pick small {margin-top:2px}
+  .main .pick small,.main .note,.main .actions small {font-size:13px}
+  .main .stack .pick {padding:14px;font-size:16px}
+  .main .actions {margin-top:20px;padding-top:16px;gap:8px}
+  .main .actions small {font-size:13px}
+  .main .primary,.main .secondary {font-size:16px;padding:0 18px;min-height:50px;gap:6px}
+  .actions:has(.secondary) .primary,.actions:has(.secondary) .secondary {width:100%}
+  .actions:has(.secondary) .quiet {order:3;margin:auto}
+  .metrics div,.advice {padding:15px}
+  .advice strong {font-size:17px}
+  .main .advice p {font-size:15px}
+  .details div {display:block}
+  .details dt {font-size:14px}
+  .details dd {margin-top:3px}
+}
+@media (max-width:420px) {
+  .main .progress {margin-inline:0;gap:4px}
+  .progress li {font-size:12px;gap:4px}
+  .progress span {width:21px;height:21px}
+  .main .panel {padding:23px 17px}
+  .main .actions:has(.primary) small {width:100%;max-width:none;justify-content:center}
+  .main .actions small {max-width:70%;text-align:right}
+  .main .actions small + .primary {width:100%}
+  .main .pick {gap:9px;padding:12px}
+  .main .pick strong {font-size:16px}
+}
+@media (max-width:359px) {
+  .progress li {flex-direction:column;flex:1}
+  .progress li:not(:last-child)::after {display:none}
+  .main .pick img {width:44px}
+  .main .pick strong {font-size:15px}
+  .main .panel {padding-inline:14px}
+}

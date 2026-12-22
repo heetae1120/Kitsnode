@@ -7,7 +7,7 @@ export function ToolsHeader({active}:{active:ToolId|'ads'}){
  return <header className="tool-topbar shared-tools-header">
   <BrandHomeLink className="tool-brand"/>
   <span className="shared-tools-note">브랜드의 다음을<br/>함께 만듭니다.</span>
-  <PublicCategories active={active==='survey'?'about':active}/>
+  <PublicCategories active={active}/>
   <MemberMenu/>
  </header>;
 }

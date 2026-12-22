@@ -89,8 +89,9 @@ test('stage is page-scoped, nonpersonal, and detected from the actual nested DOM
   assert.equal(validPreviewStage('/tools/', 'choice'), true);
   assert.equal(validPreviewStage('/tools/player/', 'choice'), false);
   assert.equal(validPreviewStage('/tools/', 'survey-7'), false);
-  assert.equal(validPreviewStage('/tools/survey/', 'survey-7'), true);
-  assert.equal(validPreviewStage('/tools/survey/', 'survey-8'), false);
+  assert.equal(validPreviewStage('/tools/survey/', 'survey-4'), true);
+  assert.equal(validPreviewStage('/tools/survey/', 'survey-5'), false);
+  assert.equal(validPreviewStage('/tools/about/', 'survey-0'), false);
   assert.equal(validPreviewStage('/tools/about/', 'report'), false);
   assert.equal(validPreviewStage('/tools/', { phone: 'private' }), false);
   assert.equal(validPreviewStage('/tools/', undefined), true);

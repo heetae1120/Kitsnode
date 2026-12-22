@@ -20,8 +20,8 @@
 | `/tools/style/` | BUSINESS STYLE 나의 사업 스타일 찾기 (운영 스타일 설문 20문항, 선택 서비스) | `src/components/style/`, `src/lib/business-style.ts` |
 | `/tools/keywords/` | 네이버 키워드 검색량 도구 | `src/lib/naver-keywords.ts` |
 | `/tools/market/` | 사업 진단 입력 | `src/components/business-intake.tsx` |
-| `/tools/about/` | 소개와 설문(`#survey`) | `src/components/about-gallery-hero.tsx` |
-| `/tools/survey/` | `/tools/about/#survey`로 이동 | |
+| `/tools/about/` | 브랜드 소개 (기존 `#survey` 링크는 설문으로 이동) | `src/components/about-gallery-hero.tsx` |
+| `/tools/survey/` | 비회원 브랜드 설문 (판매 상황 → 고민 → 맞춤 질문 → 점검 결과). 새 진단으로 이동할 때만 상품명과 스타터 판매가를 같은 탭에서 10분간 한 번 전달합니다. 상담 서버 미연결 시 요약 복사를 제공합니다. | `src/components/quick-survey.tsx` |
 | `/privacy/2026-11-23/`, `/terms/2026-11-23/` | 현재 개인정보 처리방침·이용약관 | |
 | `/privacy/`, `/terms/`, 이전 날짜 경로 | 이전 버전 보존용 | |
 
