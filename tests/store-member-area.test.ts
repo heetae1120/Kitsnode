@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PublicCategories, SURVEY_HREF } from "../src/components/public-categories";
 import { EXAMPLE_AD_ROWS, exampleRows, formatAdValue, groupAdPerformance, summarizeAdPerformance, type AdPerformanceRow } from "../src/lib/store-ad-performance";
 import { storeLinks } from "../src/lib/store-navigation";
 import { toolLinks } from "../src/lib/tool-navigation";
@@ -59,9 +62,16 @@ test("public tool headers share the hero categories and omit the member-only adv
   for (const file of ["tools-header.tsx", "agency/agency-home.tsx", "diagnosis-header.tsx"]) {
     assert.match(readFileSync("src/components/" + file, "utf8"), /<PublicCategories\b/);
   }
-  const categories = readFileSync("src/components/public-categories.tsx", "utf8");
-  assert.doesNotMatch(categories, /href:'\/store\/ads\/'/);
-  assert.doesNotMatch(categories, /href:'\/tools\/survey\/'/);
+  assert.equal(SURVEY_HREF, "/tools/survey/");
+  const home = renderToStaticMarkup(createElement(PublicCategories, { home: true }));
+  const survey = renderToStaticMarkup(createElement(PublicCategories, { active: "survey" }));
+  for (const markup of [home, survey]) {
+    assert.doesNotMatch(markup, /\/store\/ads|>소개<|#what-we-do/);
+    assert.match(markup, /href="[^"]*\/tools\/survey\/?"[^>]*>설문<\/a>/);
+  }
+  assert.match(home, /href="#diagnosis">상품 진단<\/a>/);
+  assert.match(survey, /href="[^"]*\/tools\/?"[^>]*>상품 진단<\/a>/);
+  assert.match(survey, /<a [^>]*aria-current="page"[^>]*>설문<\/a>/);
 });
 test("member pages cannot accept credentials or fabricate authentication", () => {
   const pages = readFileSync("src/components/store/store-pages.tsx", "utf8");

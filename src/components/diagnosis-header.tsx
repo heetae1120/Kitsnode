@@ -7,7 +7,7 @@ import {PublicCategories} from './public-categories';
 import {memberBrowserClient} from '@/lib/member-browser-client';
 import {saveMemberReturn} from '@/lib/member-return';
 
-export function DiagnosisHeader({mode,onChoose,active='profit'}:{mode?:'starter'|'player'|'style';onChoose?:()=>void;active?:'profit'|'keywords'}){
+export function DiagnosisHeader({mode,onChoose,active='profit'}:{mode?:'starter'|'player'|'style';onChoose?:()=>void;active?:'profit'|'keywords'|'survey'}){
  const [signedIn,setSignedIn]=useState<boolean|null>(null);
  useEffect(()=>{
   const client=memberBrowserClient();
