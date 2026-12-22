@@ -150,7 +150,7 @@ body:has(.handoff[open]) {overflow:hidden}
 .handoff::backdrop {background:rgb(13 32 60 / .42);backdrop-filter:blur(8px)}
 .handoffTop,.handoffValues div {display:flex;justify-content:space-between;align-items:center;gap:12px}
 .main .handoffTop .overline {margin:0}
-.main .handoffTop .quiet {min-width:44px;margin-right:-8px}
+.main .handoffTop .quiet {min-width:44px;justify-content:flex-end}
 .main .handoff h2 {margin:10px 0 0;font-size:clamp(24px,6vw,30px);font-weight:760;letter-spacing:-.05em;line-height:1.25;color:var(--ui-ink)}
 .main .handoffValues {margin:22px 0 0;padding:4px 18px;background:#ffffffbf;border:1px solid white;border-radius:16px}
 .handoffValues div {padding:12px 0;align-items:baseline;line-height:1.5}
