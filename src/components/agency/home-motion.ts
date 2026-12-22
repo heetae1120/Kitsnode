@@ -184,6 +184,9 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   function measure() {
     dirty = false;
     const before = ranges;
+    // Expanding a FAQ changes the last scene's height, not the viewport.
+    // Do not pull the reader to the new page bottom when they open an answer.
+    const viewportChanged = w !== document.documentElement.clientWidth || h !== window.innerHeight;
     w = document.documentElement.clientWidth;
     h = window.innerHeight;
     max = Math.max(1, document.documentElement.scrollHeight - h);
@@ -193,7 +196,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     ranges = sc.map((section, i) =>
       sceneRange(section, geometry(content[i]), h, headHeight, max, i === sections.length - 1),
     );
-    if (navigator.maxTouchPoints && before.length && !modal.open && !zoomed()) {
+    if (viewportChanged && navigator.maxTouchPoints && before.length && !modal.open && !zoomed()) {
       // Keep the intended scene when a browser bar retracts or the phone rotates.
       const old = anchor?.target ?? lastScrollY;
       const next = resizedSceneStop(before, ranges, old);

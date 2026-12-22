@@ -561,10 +561,6 @@ html:has([data-kn-home]) {
   height: 44px;
 }
 .kn-home footer.frame {
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
   border-top: 1px solid #26476e30;
   display: flex;
   align-items: center;
