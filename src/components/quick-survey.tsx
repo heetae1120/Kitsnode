@@ -258,7 +258,7 @@ export function QuickSurvey() {
                 setError('');
                 handoffDialog.current?.showModal();
               }}>{diagnosis}로 이어가기 <ArrowRight size={18}/></button>
-            <button type="button" className={styles.secondary} onClick={()=>move(4)}>상담 내용 확인 <ArrowUpRight size={17}/></button>
+            <button type="button" className={styles.secondary} onClick={()=>move(4)}>상담신청하러 가기 <ArrowUpRight size={17}/></button>
           </div>
           {['ads','buy','search','product'].includes(goal) && <QuickSurveyKeyword item={item}/>}
           {ads && <details className={styles.account}><summary>광고 계정으로 더 확인할 수 있는 항목 <ChevronDown size={18}/></summary>
