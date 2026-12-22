@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, ChartNoAxesCombined, Check,
   ChevronDown, ChevronRight, Fingerprint, MousePointerClick, PackageOpen, Search, Wallet,
@@ -10,7 +11,7 @@ import {
   concerns, prompts, emptyAmounts, surveyTotals, storeLink, itemIsSafe,
   type Amounts, type Field, type Goal, type Stage,
 } from '@/lib/quick-survey';
-import { saveSurveyHandoff } from '@/lib/quick-survey-handoff';
+import { clearSurveyHandoff, saveSurveyHandoff, surveyHandoffFields } from '@/lib/quick-survey-handoff';
 import { useDraftPreviewStage } from '@/lib/draft-preview-stage';
 import { DiagnosisHeader } from './diagnosis-header';
 import { QuickSurveyContact } from './quick-survey-contact';
@@ -69,6 +70,8 @@ function MoneyReport({totals, ads}: {totals: ReturnType<typeof surveyTotals>; ad
 }
 
 export function QuickSurvey() {
+  const router = useRouter();
+  const handoffDialog = useRef<HTMLDialogElement>(null);
   const [current, setCurrent] = useState(0);
   const [stage, setStage] = useState<Stage>('sell');
   const [store, setStore] = useState('');
@@ -93,12 +96,31 @@ export function QuickSurvey() {
   const url = link ? new URL(link) : null;
   const storeName = url && (/^(smartstore|brand)\.naver\.com$/.test(url.hostname) && url.pathname.split('/')[1] || url.hostname);
   const label = [storeName, item.trim()].filter(Boolean).join(' · ');
+  const diagnosis = prep ? '스타터' : '플레이어';
+  const destination = '/tools/' + mode + '/';
+  const handoff = step === 3 && !preview ? surveyHandoffFields(mode, item, totals.price) : null;
+
+  function continueDiagnosis(useValues: boolean) {
+    if (useValues) {
+      if (!handoff || !saveSurveyHandoff(mode, handoff.item, handoff.price ?? null)) {
+        setError('이 브라우저에서 입력값을 옮길 수 없어요. 직접 입력하기를 선택해 주세요.');
+        return;
+      }
+    } else if (!preview) {
+      clearSurveyHandoff();
+    }
+    handoffDialog.current?.close();
+    router.push(destination);
+  }
 
   function move(next: number) {
     setError('');
     setCurrent(next);
   }
-  const back = () => move(Math.max(0, step-1));
+  const back = () => {
+    if (handoffDialog.current?.open) return handoffDialog.current.close();
+    move(Math.max(0, step-1));
+  };
   useDiagnosisBack(step > 0, back, !preview);
   const last = useRef(step);
   useEffect(() => {
@@ -229,9 +251,13 @@ export function QuickSurvey() {
             <div className={styles.advice}><strong>먼저 할 일</strong><p>{answer[2]}</p></div>
           </> : <MoneyReport totals={totals} ads={ads}/>}
           <div className={styles.actions}>{previous}
-            <Link className={styles.primary} href={'/tools/'+mode+'/'} onNavigate={()=>{
-              if (!preview) saveSurveyHandoff(mode,item.trim(),totals.price);
-            }}>{prep ? '스타터' : '플레이어'}로 이어가기 <ArrowRight size={18}/></Link>
+            <button className={styles.primary} type="button" aria-haspopup={handoff ? 'dialog' : undefined}
+              onClick={()=>{
+                if (!handoff) return continueDiagnosis(false);
+                clearSurveyHandoff();
+                setError('');
+                handoffDialog.current?.showModal();
+              }}>{diagnosis}로 이어가기 <ArrowRight size={18}/></button>
             <button type="button" className={styles.secondary} onClick={()=>move(4)}>상담 내용 확인 <ArrowUpRight size={17}/></button>
           </div>
           {['ads','buy','search','product'].includes(goal) && <QuickSurveyKeyword item={item}/>}
@@ -242,6 +268,24 @@ export function QuickSurvey() {
         </>}
         {step === 4 && <QuickSurveyContact stage={stage} store={link} item={item} concern={concern} answer={answer?.[0] || ''} onBack={back}/>}
       </section>
+      {handoff && <dialog ref={handoffDialog} className={styles.handoff}
+        aria-labelledby="handoff-title" aria-describedby="handoff-note">
+        <div className={styles.handoffTop}>
+          <span className={styles.overline}>{diagnosis} · {prep ? '첫 판매 준비' : '사업 성장 진단'}</span>
+          <button type="button" className={styles.quiet} onClick={()=>handoffDialog.current?.close()}>취소</button>
+        </div>
+        <h2 id="handoff-title">설문에 입력한 값을<br/>그대로 사용할까요?</h2>
+        <dl className={styles.handoffValues}>
+          {handoff.item && <div><dt>{prep ? '상품명' : '대표 상품 또는 업종'}</dt><dd>{handoff.item}</dd></div>}
+          {handoff.price !== undefined && <div><dt>예상 판매가</dt><dd>{won(handoff.price)}</dd></div>}
+        </dl>
+        <p id="handoff-note">새 진단에 위 항목만 미리 채워요. 저장한 진단을 이어가면 기존 답변이 유지돼요.</p>
+        {feedback}
+        <div className={styles.handoffButtons}>
+          <button type="button" className={styles.primary} onClick={()=>continueDiagnosis(true)}>입력값 사용하기 <ArrowRight size={18}/></button>
+          <button type="button" className={styles.secondary} onClick={()=>continueDiagnosis(false)}>직접 입력하기</button>
+        </div>
+      </dialog>}
       {step === 3 && <button className={styles.quiet} type="button" onClick={()=>{
         confirmed.current = {store:'',item:''};
         setStore('');setItem('');setSelected(null);setStage('sell');setDetail(-1);setAmounts(emptyAmounts);move(0);

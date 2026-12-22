@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { ArrowLeft, CheckCircle2, Copy } from 'lucide-react';
 import { consultationEndpoint } from '@/lib/consultation-api';
 import styles from './quick-survey-contact.module.css';
@@ -61,13 +62,14 @@ export function QuickSurveyContact({ stage, store, item, concern, answer, onBack
     async function check() {
       try {
         const url = new URL(consultationEndpoint(), window.location.href);
-        url.searchParams.set('mode', 'config');
-        // Only the HTTP status is needed. Do not read or persist the admin client configuration.
+        url.searchParams.set('mode', 'health');
+        // The readiness check queries the table without reading any submissions.
         const response = await fetch(url, {
           method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
           referrerPolicy: 'no-referrer', signal: controller.signal,
         });
-        if (active) setAvailability(response.status === 200 ? 'ready' : 'unavailable');
+        const status = response.ok ? await response.json() : null;
+        if (active) setAvailability(status?.ready === true ? 'ready' : 'unavailable');
       } catch {
         if (active) setAvailability('unavailable');
       } finally {
@@ -215,11 +217,13 @@ export function QuickSurveyContact({ stage, store, item, concern, answer, onBack
       <fieldset disabled={busy} className={styles.agreements}>
         <label><input type="checkbox" checked={consent} required onChange={e => setConsent(e.target.checked)} />
           개인정보 수집·이용 동의 (필수)</label>
-        <p>상호명, 이름과 직급, 연락처는 상담 안내와 신청 관리에 사용하며 목적 달성 시 삭제합니다. 동의를 거부하면 상담 신청이 제한됩니다.</p>
+        <p>상호명, 이름·직급, 연락처는 상담 접수와 연락에만 사용해요. 동의하지 않으면 신청할 수 없어요.</p>
+        <p>신청 정보는 Supabase(일본 도쿄)에 저장하며 상담 목적을 달성하면 담당자가 삭제해요. 마케팅에 사용하지 않아요.{' '}
+          <Link href="/privacy/2026-11-23/#consultation" target="_blank" rel="noopener noreferrer"><u>처리 안내 보기 (새 창)</u></Link></p>
         <label><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} />
           설문 요약을 상담 담당자에게 공유 (선택)</label>
         <p>{sharedText}</p>
-        <p>동의하면 위 요약을 상담 준비에 사용한 뒤 삭제합니다. 금액과 주문 수는 보내지 않아요.</p>
+        <p>선택하면 위 내용만 상담 준비용으로 함께 보내요. 계산에 입력한 금액과 주문 수는 제외해요. 공유하지 않아도 신청할 수 있어요.</p>
       </fieldset>
       {error && <p role="alert">{error}</p>}
       {uncertain && <>
