@@ -146,11 +146,10 @@ html body:has(.page) :global(.kn-colophon) a:focus-visible {
 
 .motif {
   position: absolute;
-  right: calc(var(--pad) * .7);
-  top: calc(var(--pad) * .64);
-  width: 29%;
-  max-width: 154px;
-  color: var(--navy);
+  right: 2.5%;
+  top: 3%;
+  width: min(39%, 204px);
+  height: auto;
   pointer-events: none;
 }
 
@@ -164,7 +163,7 @@ html body:has(.page) :global(.kn-colophon) a:focus-visible {
 
 .description {
   --ui-ink: var(--slate);
-  width: 65%;
+  width: 61%;
   max-width: 29ch;
   margin: 16px 0 30px;
   font-size: clamp(16px, 1.2vw, 18px);
@@ -255,7 +254,7 @@ body:has(.page) :global(.kn-colophon) nav a:hover { text-decoration: underline; 
   .services { grid-template-columns: 1fr; gap: 16px; }
   .glass { border-radius: 26px; --pad: 26px; }
   .service { min-height: 255px; }
-  .motif { max-width: 115px; }
+  .motif { width: min(36%, 166px); top: 6%; }
   .action { padding-top: 14px; font-size: 16px; }
   .arrow { width: 42px; height: 42px; }
   .survey { margin-top: 16px; }
@@ -283,8 +282,7 @@ body:has(.page) :global(.kn-colophon) nav a:hover { text-decoration: underline; 
   .dots { flex-basis: 100%; }
   .details { text-wrap: pretty; }
   .main h1 { font-size: clamp(32px, 8.9vw, 42px); }
-  .motif { width: 25%; right: 16px; top: 21px; }
-  .description { width: 74%; }
+  .description { width: 66%; }
   body:has(.page) :global(.kn-colophon) nav { gap: 0 18px; }
   body:has(.page) :global(.kn-colophon) nav a { display: inline-flex; align-items: center; min-height: 44px; }
 }
