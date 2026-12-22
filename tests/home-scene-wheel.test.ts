@@ -60,3 +60,22 @@ test('a genuinely tall section stays readable at high zoom, including on the way
   assert.equal(wheelTarget(ranges, 1400, -1, 360), 1040);
   assert.equal(wheelTarget(ranges, 500, -1, 360), 0);
 });
+
+test('the final scene lands on the invitation first and reaches the FAQ and footer in both directions', () => {
+  const header = 64;
+  const height = 720;
+  const start = 3280;
+  const page = (height - header) * 0.85;
+  for (const extra of [460, 1020]) {
+    const final = sceneRange(
+      { y: start, h: height + extra }, { y: start, h: 635 }, height, header, start + extra, true,
+    );
+    const all = [...scenes.slice(0, -1), final];
+    assert.equal(wheelTarget(all, scenes[3].start, 1, page), start);
+    const first = wheelTarget(all, start, 1, page);
+    assert.equal(first, start + Math.min(extra, page));
+    assert.equal(wheelTarget(all, first, 1, page), start + extra);
+    assert.equal(wheelTarget(all, first, -1, page), start);
+    assert.equal(wheelTarget(all, start, -1, page), scenes[3].start);
+  }
+});

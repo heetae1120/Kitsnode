@@ -1,0 +1,328 @@
+/* The invitation, FAQ and policy links share the fifth scene. */
+.kn-home #diagnosis {
+  display: block;
+  place-items: normal;
+  padding: 0;
+}
+.kn-home .invitation {
+  min-height: min(84svh, 1000px);
+  padding-block: calc(var(--head) + clamp(22px, 5svh, 64px)) clamp(44px, 7.6svh, 100px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(20px, 4svh, 54px);
+}
+.kn-home .partnerStory {
+  display: grid;
+  grid-template-columns: 52% 48%;
+  align-items: center;
+  width: 100%;
+}
+.kn-home .partnerStory .growthChart {
+  grid-row: 1;
+  width: min(100%, 71svh);
+}
+.kn-home .partnerCopy h2 {
+  font-size: clamp(2.05rem, 4.35vw, 4.35rem);
+  line-height: 1.21;
+}
+.kn-home .partnerCopy em {
+  color: #195ab1;
+}
+.kn-home .partnerCopy p {
+  margin-top: clamp(18px, 3.4svh, 36px);
+  color: var(--body);
+  font-size: clamp(1rem, 1.49vw, 1.48rem);
+  line-height: 1.65;
+  letter-spacing: -0.035em;
+  text-wrap: pretty;
+}
+.kn-home .partnerCopy p + p {
+  margin-top: 0.8em;
+}
+.kn-home .partnerCopy strong {
+  color: var(--ink);
+  font-weight: 720;
+}
+.kn-home .diagnosisCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85em;
+  font-size: clamp(1.6875rem, 2.175vw, 2.175rem);
+  width: min(100%, 15em);
+  min-height: 3.4em;
+  line-height: 1.4;
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  padding: 0.55em 1.25em;
+  border-radius: 99px;
+  color: #182b43;
+  background: linear-gradient(165deg, #ffb678, #ff9856 64%, #ff8d46);
+  box-shadow: inset 0 1px 1px #ffead1, inset 0 -1px 1px #c9561b45, 0 9px 25px -10px #db60136b;
+  scroll-margin-top: calc(var(--head) + 12px);
+}
+.kn-home .diagnosisCta svg {
+  width: 1.14em;
+  height: 1.14em;
+}
+.kn-home .partnerFaq {
+  scroll-margin-top: var(--head);
+  padding: clamp(42px, 6.5svh, 84px) 0 clamp(58px, 9svh, 115px);
+  background: linear-gradient(180deg, #ffffff78, #f2f8ff4a 60%, transparent);
+  border-top: 1px solid #ffffffc9;
+}
+.kn-home .partnerFaq .frame {
+  max-width: 1200px;
+}
+.kn-home .partnerFaq h3 {
+  font-size: clamp(2.25rem, 4vw, 3.75rem);
+  text-align: center;
+  letter-spacing: -0.045em;
+  margin-bottom: clamp(26px, 4svh, 44px);
+}
+.kn-home .faqTopics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 8px;
+}
+.kn-home .faqTopics label {
+  position: relative;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.kn-home .faqTopics input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  scroll-margin-top: calc(var(--head) + 16px);
+}
+.kn-home .faqTopics label span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0.55em 1.18em;
+  font-size: clamp(0.95rem, 1.2vw, 1.125rem);
+  font-weight: 640;
+  border: 1px solid #3759833b;
+  border-radius: 99px;
+  background: #ffffff5e;
+  color: #344f70;
+}
+.kn-home .faqTopics input:checked + span {
+  background: var(--ink);
+  color: white;
+  border-color: var(--ink);
+}
+.kn-home .faqTopics input:focus-visible + span,
+.kn-home .faqItems summary:focus-visible {
+  outline: 3px solid #1353aa;
+  outline-offset: 2px;
+}
+.kn-home .faqItems {
+  order: 1;
+  width: 100%;
+  border-top: 1px solid #25487288;
+  --question-indent: 2.2em;
+  font-size: clamp(1.04rem, 1.5vw, 1.36rem);
+}
+.kn-home .faqTopics label:not(:has(input:checked)) + .faqItems {
+  display: none;
+}
+.kn-home .faqItems details {
+  border-bottom: 1px solid #25487240;
+}
+.kn-home .faqItems summary {
+  display: grid;
+  grid-template-columns: var(--question-indent) 1fr auto;
+  align-items: center;
+  padding: 1.16em 0.6em;
+  list-style: none;
+  font-weight: 650;
+  cursor: pointer;
+  touch-action: manipulation;
+  scroll-margin-top: calc(var(--head) + 8px);
+}
+.kn-home .faqItems summary::-webkit-details-marker {
+  display: none;
+}
+.kn-home .faqItems summary span {
+  font-weight: 760;
+  color: #1c61bc;
+  align-self: start;
+}
+.kn-home .faqItems summary svg {
+  width: 1.14em;
+  height: 1.14em;
+  margin-left: 0.75em;
+  color: #385777;
+}
+.kn-home .faqItems details[open] svg {
+  transform: rotate(180deg);
+}
+.kn-home .faqItems details[open] summary {
+  color: #154f9c;
+}
+.kn-home .faqItems p {
+  padding: 0 calc((var(--question-indent) + 0.6em) / 0.92) 1.28em;
+  max-width: 52em;
+  color: var(--body);
+  font-size: 0.92em;
+  font-weight: 470;
+  line-height: 1.72;
+  text-wrap: pretty;
+}
+.kn-home #diagnosis footer {
+  max-width: 1200px;
+  padding-block: 28px calc(28px + env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+}
+@media (hover: hover) and (pointer: fine) {
+  .kn-home .faqItems summary:hover {
+    color: #1556a9;
+  }
+  .kn-home .faqTopics label:hover input:not(:checked) + span {
+    background: #ffffffcf;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kn-home .diagnosisCta,
+  .kn-home .diagnosisCta svg,
+  .kn-home .faqItems summary svg {
+    transition: transform 180ms var(--ease);
+  }
+  .kn-home .diagnosisCta:active {
+    transform: scale(0.98);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .kn-home .diagnosisCta:hover svg {
+    transform: translateX(4px);
+  }
+}
+@media (max-width: 1024px) {
+  .kn-home .partnerCopy p br {
+    display: none;
+  }
+}
+@media (max-width: 539px), (max-width: 740px) and (min-height: 521px), (max-width: 960px) and (orientation: portrait) {
+  .kn-home .invitation {
+    padding-block: calc(var(--head) + clamp(24px, 4svh, 50px)) clamp(40px, 6svh, 66px);
+    gap: clamp(16px, 2.4svh, 32px);
+  }
+  .kn-home .partnerStory {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(18px, 3svh, 36px);
+    text-align: center;
+  }
+  .kn-home .partnerStory .growthChart {
+    width: min(100%, 44svh, 490px);
+  }
+  .kn-home .partnerCopy h2 {
+    font-size: clamp(1.82rem, 8.42vw, 3.4rem);
+  }
+  .kn-home .partnerCopy p {
+    max-width: 26em;
+    margin: 1.05em auto 0;
+    line-height: 1.53;
+    font-size: clamp(0.94rem, 3.94vw, 1.22rem);
+    text-wrap: balance;
+  }
+  .kn-home .partnerCopy strong {
+    white-space: nowrap;
+  }
+  .kn-home .partnerCopy p + p {
+    margin-top: 0.55em;
+  }
+  .kn-home .diagnosisCta {
+    width: min(100%, 22.5rem);
+    min-height: 5.5rem;
+    font-size: clamp(1.5rem, 6.8vw, 1.8rem);
+  }
+}
+@media (max-width: 740px), (max-width: 960px) and (orientation: portrait) {
+  .kn-home .partnerFaq {
+    padding-block: 36px 48px;
+  }
+  .kn-home .faqTopics {
+    gap: 16px 5px;
+  }
+  .kn-home .faqTopics label span {
+    padding-inline: 0.78em;
+    font-size: clamp(0.81rem, 3.6vw, 1rem);
+    letter-spacing: -0.04em;
+  }
+  .kn-home .faqItems {
+    --question-indent: 1.65em;
+    font-size: 1rem;
+  }
+  .kn-home .faqItems summary {
+    text-wrap: pretty;
+    padding: 1.09em 0;
+  }
+  .kn-home .faqItems p {
+    padding-inline: 0;
+    font-size: 0.94rem;
+  }
+}
+@media (max-width: 530px) {
+  .kn-home .faqTopics label {
+    flex: 1 0 auto;
+  }
+  .kn-home .faqTopics label span {
+    padding-inline: 0.38em;
+  }
+}
+@media (max-width: 355px) {
+  .kn-home .faqTopics label {
+    flex-basis: 42%;
+  }
+  .kn-home .faqTopics {
+    row-gap: 8px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 610px) {
+  .kn-home .invitation {
+    padding-top: calc(var(--head) + 16px);
+    gap: 10px;
+  }
+  .kn-home .partnerStory {
+    gap: 12px;
+  }
+  .kn-home .partnerStory .growthChart {
+    width: 38svh;
+    max-width: 100%;
+  }
+}
+@media (min-width: 540px) and (orientation: landscape) and (max-height: 520px) {
+  .kn-home .invitation {
+    gap: 10px;
+    padding-block: calc(var(--head) + 12px) 28px;
+  }
+  .kn-home .partnerStory {
+    grid-template-columns: 57% 43%;
+  }
+  .kn-home .partnerStory .growthChart {
+    width: min(100%, 58svh);
+  }
+  .kn-home .partnerCopy h2 {
+    font-size: clamp(1.45rem, 4.3vw, 2.1rem);
+  }
+  .kn-home .partnerCopy p {
+    font-size: clamp(0.875rem, 2vw, 1rem);
+    margin-top: 0.6em;
+    line-height: 1.45;
+  }
+  .kn-home .diagnosisCta {
+    width: min(100%, 21.25rem);
+    min-height: 4.125rem;
+    font-size: 1.45rem;
+  }
+}

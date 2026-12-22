@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { Layers, User } from 'lucide-react';
+import { ArrowRight, Layers, User } from 'lucide-react';
 import { BrandWordmark } from '../brand-wordmark';
 import { PublicCategories } from '../public-categories';
+import { PartnerFaq } from './partner-faq';
 import { GrowthChart } from './growth-chart';
 import { OrderProfit } from './order-profit';
 import { ProfitVisuals } from './profit-visuals';
@@ -11,6 +12,7 @@ import { ServiceGallery } from './service-gallery';
 import { MotionLayer } from './motion-layer';
 import './agency.css';
 import './business-scenes.css';
+import './partnership.css';
 
 const media = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/kn-motion/';
 
@@ -177,42 +179,32 @@ function Responsibilities() {
 function DiagnosisInvitation() {
   return (
     <section className="scene business" id="diagnosis" aria-labelledby="finalTitle">
-      <div className="frame proof">
-        <div className="proofText">
-          <p className="eyebrow">소형 전자제품 브랜드 운영 사례</p>
-          <h2 id="finalTitle">
-            첫 판매 후 4년 만에
-            <br />
-            최고 연 매출{' '}
-            <em>
-              <strong>130</strong>억 원
-            </em>
-          </h2>
-          <p className="intro">
-            제품 기획부터 광고 운영까지, <br />한 브랜드를 직접 키우며 만든 결과입니다.
-          </p>
+      <div className="frame invitation">
+        <div className="partnerStory">
+          <div className="partnerCopy">
+            <h2 id="finalTitle">
+              대표님의 브랜드를
+              <br />
+              <em>함께 키우고 싶습니다.</em>
+            </h2>
+            <p>
+              소형 전자제품 브랜드를 직접 운영해{' '}
+              <br />
+              첫 판매 후 4년 만에 <strong>최고 연 매출 130억 원</strong>을 기록했습니다.
+            </p>
+            <p>
+              이제 대표님의 파트너로서 어떤 상품에 힘을 싣고{' '}
+              <br />
+              어디에 광고비를 써야 이익이 남을지 함께 찾겠습니다.
+            </p>
+          </div>
+          <GrowthChart />
         </div>
-        <GrowthChart />
-        <div className="bottom">
-          <dl>
-            <div>
-              <dt>누적 판매량</dt>
-              <dd>
-                130만 개<sup>+</sup>
-              </dd>
-            </div>
-            <div>
-              <dt>네이버 누적 리뷰</dt>
-              <dd>
-                20만 건<sup>+</sup>
-              </dd>
-            </div>
-          </dl>
-          <Link className="cta" href="/tools/">
-            진단하러 가기
-          </Link>
-        </div>
+        <Link className="diagnosisCta" href="/tools/">
+          진단하러 가기 <ArrowRight aria-hidden="true" />
+        </Link>
       </div>
+      <PartnerFaq />
       <footer className="frame">
         <a href="#home" className="logo">
           <BrandWordmark />
