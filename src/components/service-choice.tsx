@@ -4,54 +4,24 @@ import { ArrowUpRight } from 'lucide-react';
 import { DiagnosisHeader } from '@/components/diagnosis-header';
 import styles from './service-choice.module.css';
 
+const media = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/kn-motion/';
+
 const services = [
   {
     href: '/tools/start/',
     name: '스타터',
     description: '첫 판매에 필요한 예산과 예상 이익을 계산해요.',
     action: '첫 판매 준비',
-    motif: 'start',
+    motif: 'choice-starter.webp',
   },
   {
     href: '/tools/player/',
     name: '플레이어',
     description: '운영 방식부터 수익성, 광고 효율까지 사업의 다음 성장 조건을 진단해요.',
     action: '사업 성장 진단',
-    motif: 'expand',
+    motif: 'choice-player.webp',
   },
 ] as const;
-
-function ServiceMotif({ kind }: { kind: (typeof services)[number]['motif'] }) {
-  const start = kind === 'start';
-  const pearl = `pearl-${kind}`;
-  return (
-    <svg className={styles.motif} viewBox="0 0 180 180" fill="none" aria-hidden="true">
-      <defs>
-        <radialGradient id={pearl} cx="32%" cy="24%" r="80%">
-          <stop stopColor="var(--ivory)" />
-          <stop offset=".25" stopColor="var(--apricot)" />
-          <stop offset=".75" stopColor="var(--orange)" />
-          <stop offset="1" stopColor="var(--ember)" />
-        </radialGradient>
-      </defs>
-      <g stroke="currentColor" strokeWidth="1.25">
-        {start ? (
-          <g transform="rotate(-42 90 90)">
-            {Array.from({ length: 9 }, (_, i) => (
-              <ellipse key={i} cx={30 + 13 * i} cy="90" rx={7 + i * 2.35} ry={13 + i * 6.2} />
-            ))}
-            <path d="M14 90H169" />
-          </g>
-        ) : (
-          Array.from({ length: 10 }, (_, i) => (
-            <ellipse key={i} cx="90" cy="90" rx="77" ry="31" transform={`rotate(${i * 18} 90 90)`} />
-          ))
-        )}
-      </g>
-      <circle cx={start ? 45 : 90} cy={start ? 130 : 90} r="15" fill={`url(#${pearl})`} />
-    </svg>
-  );
-}
 
 export function ServiceChoice({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   return (
@@ -77,7 +47,7 @@ export function ServiceChoice({ headingRef }: { headingRef?: Ref<HTMLHeadingElem
         <div className={styles.services}>
           {services.map(service => (
             <Link key={service.href} href={service.href} className={`kn-glass ${styles.glass} ${styles.service}`}>
-              <ServiceMotif kind={service.motif} />
+              <img className={styles.motif} src={media + service.motif} width={600} height={600} alt="" />
               <span className={styles.name}>{service.name}</span>
               <span className={styles.description}>{service.description}</span>
               <span className={styles.action}>
