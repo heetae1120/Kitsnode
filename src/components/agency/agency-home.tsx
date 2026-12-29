@@ -112,7 +112,6 @@ function Responsibilities() {
             <br />
             <em>키츠노드가 운영합니다.</em>
           </h2>
-          <p>한 건에 얼마를 남길지부터, 어느 검색어에 광고비를 쓸지까지.</p>
         </div>
         <div className="rolesMap">
           <div className="bridge" aria-hidden="true">
