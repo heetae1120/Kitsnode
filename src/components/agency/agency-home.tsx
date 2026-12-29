@@ -34,19 +34,11 @@ function Opening() {
         </div>
         <div className="sculpt" aria-hidden="true">
           <div className="floor"></div>
-          <div className="satellite">
-            <img alt="" src={media + 'satellite.webp?v=k1'} fetchPriority="high" width="320" height="320" />
-          </div>
-          <svg className="orbitTrack back" viewBox="0 0 448 560">
-            <path />
-          </svg>
+          <div className="satellite" />
           <div className="letter">
             <img src={media + 'sign.webp?v=k1'} fetchPriority="high" width="960" height="1200" alt="" />
             <canvas width="688" height="860"></canvas>
           </div>
-          <svg className="orbitTrack front" viewBox="0 0 448 560">
-            <path />
-          </svg>
         </div>
       </div>
     </section>
@@ -66,35 +58,19 @@ function Questions() {
             <div className="art">
               <img src={media + 'box.webp'} alt="" width="800" height="800" />
             </div>
-            <div className="issueText">
-              <h3>
-                이 상품, <br />
-                시작해도 될까요?
-              </h3>
-              <p>얼마에 팔아야 하고, 몇 개를 팔아야 본전을 찾을지 막막합니다.</p>
-            </div>
+            <h3>이 상품, <br />시작해도 될까요?</h3>
           </article>
           <article className="issue glass">
             <div className="art">
               <img src={media + 'lens.webp'} width="800" height="800" alt="" />
             </div>
-            <div className="issueText">
-              <h3>
-                광고비를 <br />더 써야 할까요?
-              </h3>
-              <p>광고를 누르는 사람은 늘었는데 주문은 제자리입니다.</p>
-            </div>
+            <h3>광고비를 <br />더 써야 할까요?</h3>
           </article>
           <article className="issue glass">
             <div className="art">
               <img src={media + 'bars.webp'} width="800" height="800" alt="" />
             </div>
-            <div className="issueText">
-              <h3>
-                매출은 늘었는데 <br />왜 돈이 안 남을까요?
-              </h3>
-              <p>주문이 늘수록 배송비와 수수료, 광고비도 함께 늘어납니다.</p>
-            </div>
+            <h3>매출은 늘었는데 <br />왜 돈이 안 남을까요?</h3>
           </article>
         </div>
         <p className="closing">

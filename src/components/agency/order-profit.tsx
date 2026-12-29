@@ -90,16 +90,14 @@ export function OrderProfit() {
     >
       <div className="frame profit">
         <div className="story">
-          <p className="eyebrow">
-            주문 한 건의 손익<span>계산 예시</span>
-          </p>
+          <p className="eyebrow">상품 한 개 기준<span>계산 예시</span></p>
           <h2 className="orderHeadline" id="techTitle">
-            <span>대행사가 자랑하는 <b>ROAS</b>엔</span>
-            <span>이익이 빠져 있습니다.</span>
+            <span><b>5만 원</b>에 팔아도</span>
+            <span>손해가 날 수 있어요.</span>
           </h2>
           <p className="intro">
-            <span>5만 원을 팔아도 원가와 판매비를 빼면 <strong>{won(breakEven)}.</strong></span>{' '}
-            <span>광고비가 이보다 크면 팔수록 손해입니다.</span>
+            <span>원가와 판매비를 빼면 <strong>{won(breakEven)}</strong>이 남아요.</span>{' '}
+            <span>여기서 광고비도 빼야 해요.</span>
           </p>
         </div>
         <figure className="coins" aria-label="한 건당 판매가와 비용 내역" aria-live="off">
@@ -131,32 +129,32 @@ export function OrderProfit() {
           <div className="control" aria-live="off">
             <dl className="reportFigures">
               <div>
-                <dt>광고비 대비 매출 <span>ROAS</span></dt>
-                <dd>{roas.toLocaleString('ko-KR')}%</dd>
+                <dt>쓴 광고비</dt>
+                <dd>{won(spend)}</dd>
               </div>
               <div>
-                <dt>주문 한 건의 손익</dt>
+                <dt>하나 팔면</dt>
                 <dd>{won(Math.abs(margin))} <span>{outcome}</span></dd>
               </div>
             </dl>
-            <div className="barHead">
-              <span>주문당 광고비</span>
-              <strong>{won(spend)}</strong>
-            </div>
             <meter
               id="unit-spend"
               className="sr-only"
               min={0}
               max={order.maximum}
               value={spend}
-              aria-label="주문당 광고비"
+              aria-label="한 개당 광고비"
               aria-valuetext={won(spend)}
             />
             <div className="spendTrack" aria-hidden="true"><i /></div>
             <div className="scale">
               <span>0원</span>
-              <span>손익분기점 {won(breakEven)}</span>
+              <span>{won(breakEven)}이면 본전</span>
               <span>{won(order.maximum)}</span>
+            </div>
+            <div className="salesRatio">
+              <span>광고비 대비 매출 (ROAS)</span>
+              <strong>{roas.toLocaleString('ko-KR')}%</strong>
             </div>
           </div>
           <p className="fine">원가 {won(order.cost)} · 판매비 {won(order.fees)} 기준 · 고정비와 세금 제외</p>

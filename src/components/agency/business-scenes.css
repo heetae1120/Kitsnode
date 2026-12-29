@@ -214,10 +214,8 @@
 }
 .kn-home .business .reportFigures {
   display: grid;
-  grid-template-columns: 44% 56%;
+  grid-template-columns: 46% 54%;
   margin: 0 0 clamp(14px, 2.25svh, 24px);
-  padding-bottom: clamp(14px, 2.25svh, 24px);
-  border-bottom: 1px solid #5579ae33;
   text-align: left;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -248,21 +246,23 @@
 .kn-home .business .reportFigures > div + div dd {
   color: var(--change);
 }
-.kn-home .business .barHead,
+.kn-home .business .salesRatio,
 .kn-home .business .scale {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
-.kn-home .business .barHead {
-  font-size: clamp(1rem, 1.29vw, 1.25rem);
-  line-height: 1.3;
-  font-weight: 650;
+.kn-home .business .salesRatio {
+  border-top: 1px solid #5579ae33;
+  margin-top: clamp(12px, 1.9svh, 20px);
+  padding-top: clamp(12px, 1.9svh, 20px);
+  font-size: clamp(0.875rem, 1.18vw, 1.125rem);
+  line-height: 1.35;
+  color: #385371;
 }
-.kn-home .business .barHead strong {
-  font-weight: 750;
-  font-size: 1.24em;
-  letter-spacing: -0.042em;
+.kn-home .business .salesRatio strong {
+  font-weight: 710;
+  font-size: 1.1em;
   font-variant-numeric: tabular-nums;
 }
 .kn-home .business .spendTrack {
@@ -496,12 +496,6 @@
   .kn-home .business .intro {
     font-size: 1.05rem;
   }
-  .kn-home .business .reportFigures dt span {
-    display: none;
-  }
-  .kn-home .business .barHead {
-    font-size: 1rem;
-  }
   .kn-home .business .scale {
     font-size: 0.84rem;
   }
@@ -633,7 +627,6 @@
   }
   .kn-home .business .reportFigures {
     margin-bottom: 1.65svh;
-    padding-bottom: 1.65svh;
   }
   .kn-home .business .reportFigures > div + div {
     padding-left: 4vw;
@@ -644,11 +637,9 @@
   .kn-home .business .reportFigures dt {
     font-size: clamp(0.875rem, 3.65vw, 1.1rem);
   }
-  .kn-home .business .barHead {
-    font-size: clamp(1rem, 2svh, 1.22rem);
-  }
-  .kn-home .business .barHead strong {
-    font-size: 1.25em;
+  .kn-home .business .salesRatio {
+    margin-top: 1.55svh;
+    padding-top: 1.55svh;
   }
   .kn-home .business .scale {
     font-size: clamp(0.81rem, 1.65svh, 0.94rem);
@@ -782,11 +773,6 @@
   }
   .kn-home .business .pair .answer b {
     font-size: 0.89rem;
-  }
-}
-@media (max-width: 540px), (max-height: 600px) and (orientation: landscape) {
-  .kn-home .business .reportFigures dt span {
-    display: none;
   }
 }
 @media (max-width: 360px) {
@@ -932,7 +918,6 @@
   }
   .kn-home .business .reportFigures {
     margin-bottom: 1.8svh;
-    padding-bottom: 1.8svh;
   }
   .kn-home .business .reportFigures dd {
     font-size: min(3.46vw, 6.5svh);
@@ -945,12 +930,10 @@
     height: 6px;
     margin-block: 2svh;
   }
-  .kn-home .business .barHead {
-    font-size: 0.89rem;
-    line-height: 1.25;
-  }
-  .kn-home .business .barHead strong {
-    font-size: 1.14em;
+  .kn-home .business .salesRatio {
+    margin-top: 1.6svh;
+    padding-top: 1.6svh;
+    font-size: 0.81rem;
   }
   .kn-home .business .scale {
     font-size: 0.78rem;

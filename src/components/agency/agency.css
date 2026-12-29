@@ -314,6 +314,7 @@ html:has([data-kn-home]) {
 }
 .kn-home .sculpt {
   position: relative;
+  isolation: isolate;
   pointer-events: none;
   width: min(40.7vw, 68svh, 848px);
   aspect-ratio: 4/5;
@@ -332,8 +333,7 @@ html:has([data-kn-home]) {
   filter: blur(6px);
 }
 .kn-home .letter,
-.kn-home .letter > *,
-.kn-home .orbitTrack {
+.kn-home .letter > * {
   width: 100%;
   height: 100%;
   position: absolute;
@@ -349,22 +349,6 @@ html:has([data-kn-home]) {
 .kn-home .letter.painted img {
   visibility: hidden;
 }
-.kn-home .orbitTrack {
-  z-index: 3;
-  overflow: visible;
-  fill: none;
-  stroke: #fff;
-  stroke-width: 0.85;
-  stroke-opacity: 0.37;
-  filter: drop-shadow(0 1px 2px #6084bb46);
-}
-.kn-home .orbitTrack.front {
-  z-index: 6;
-  stroke-opacity: 0.5;
-}
-.kn-home .sculpt {
-  isolation: isolate;
-}
 .kn-home .satellite {
   position: absolute;
   top: 0;
@@ -376,13 +360,17 @@ html:has([data-kn-home]) {
   will-change: transform, opacity;
   visibility: hidden;
 }
-.kn-home .satellite img {
+.kn-home .satellite::before {
+  content: '';
   position: absolute;
-  top: -67.5676%;
-  left: -67.5676%;
-  width: 135.135%;
-  height: 135.135%;
-  filter: saturate(0.78) brightness(1.03);
+  inset: -50% 50% 50% -50%;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 36% 32% at 32% 24%, #ffda8a, #ffb45d80 45%, transparent),
+    radial-gradient(ellipse 60% 32% at 58% 99%, #ffcc53, transparent),
+    radial-gradient(circle at 50% 51%, transparent 58%, #a3371340 65%, #87300f99 70%),
+    linear-gradient(160deg, #ffad55, #d7470c 46%, #fa6417 73%, #ff9d3a);
+  box-shadow: inset 2px 3px 7px #ffc2679e, inset -3px -4px 9px #a6320e47;
 }
 .kn-home .issues {
   text-align: center;
@@ -409,12 +397,13 @@ html:has([data-kn-home]) {
 }
 .kn-home .issue {
   position: relative;
-  text-align: left;
+  text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  padding: clamp(18px, 2.5vw, 40px) clamp(22px, 2.7vw, 56px) clamp(28px, 3vw, 60px);
+  justify-content: center;
+  gap: clamp(18px, 3svh, 38px);
+  padding: clamp(22px, 3.5svh, 46px) 1.5vw clamp(32px, 5.1svh, 66px);
   transition:
     transform 320ms var(--ease),
     box-shadow 320ms ease,
@@ -457,7 +446,7 @@ html:has([data-kn-home]) {
 }
 .kn-home .art {
   position: relative;
-  width: min(16vw, 23svh, 274px);
+  width: min(17.5vw, 26svh, 288px);
   aspect-ratio: 1;
 }
 .kn-home .art img {
@@ -466,22 +455,10 @@ html:has([data-kn-home]) {
   object-fit: contain;
   filter: drop-shadow(0 10px 9px #4b6fa220);
 }
-.kn-home .issueText {
-  width: 100%;
-  margin-top: clamp(19px, 3svh, 52px);
-}
 .kn-home .issue h3 {
-  font-size: clamp(1.49rem, min(2.16vw, 4.45svh), 2.7rem);
+  font-size: clamp(1.15rem, min(2.22vw, 4.5svh), 2.7rem);
   line-height: 1.23;
   letter-spacing: -0.053em;
-}
-.kn-home .issue p {
-  color: #3d506b;
-  margin-top: 0.9em;
-  font-size: clamp(1rem, 1.22vw, 1.35rem);
-  letter-spacing: -0.033em;
-  line-height: 1.55;
-  text-wrap: pretty;
 }
 .kn-home .closing {
   margin: clamp(31px, 5.45svh, 68px) 0 0;
@@ -585,9 +562,6 @@ html:has([data-kn-home]) {
   }
   .kn-home .sculpt {
     left: -4%;
-  }
-  .kn-home .issue {
-    padding-inline: 2.05vw;
   }
 }
 /* Fit each scene below the fixed navigation on short laptop screens. */
@@ -697,27 +671,20 @@ html:has([data-kn-home]) {
   }
   .kn-home .issue {
     flex-direction: row;
-    gap: 3.5vw;
-    padding: clamp(12px, 2.2svh, 28px) 3.7vw clamp(12px, 2.2svh, 28px) 2.6vw;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 5vw;
+    padding: clamp(12px, 2svh, 24px) 4vw;
   }
   .kn-home .art {
     flex: none;
     width: min(24vw, 13svh, 158px);
   }
-  .kn-home .issueText {
-    margin: 0;
-  }
   .kn-home .issue h3 {
-    font-size: clamp(1.075rem, min(5.15vw, 2.7svh), 1.9rem);
+    font-size: clamp(1.075rem, min(5.55vw, 2.9svh), 1.9rem);
     text-wrap: balance;
     line-height: 1.23;
     letter-spacing: -0.047em;
-  }
-  .kn-home .issue p {
-    margin-top: 0.42em;
-    font-size: clamp(0.925rem, 2.1svh, 1rem);
-    line-height: 1.43;
-    letter-spacing: -0.042em;
   }
   .kn-home .issue:after {
     background: radial-gradient(ellipse 40% 64% at 20% 48%, #ffffffbe, transparent);
@@ -738,12 +705,6 @@ html:has([data-kn-home]) {
 @media (min-width: 540px) and (max-width: 900px) and (orientation: portrait) {
   .kn-home .issue h3 br {
     display: none;
-  }
-  .kn-home .issueText {
-    padding-right: 2.4vw;
-  }
-  .kn-home .issue p {
-    font-size: clamp(1rem, 2.15svh, 1.14rem);
   }
   .kn-home .issue h3 {
     font-size: clamp(1.25rem, 2.65svh, 1.68rem);
@@ -788,14 +749,8 @@ html:has([data-kn-home]) {
   .kn-home .sculpt {
     width: min(76vw, 35.4svh);
   }
-  .kn-home .issue h3 br {
-    display: none;
-  }
   .kn-home .issue {
     padding-block: 1.7svh;
-  }
-  .kn-home .issue p {
-    margin-top: 0.33em;
   }
 }
 @media (max-height: 690px) and (orientation: portrait) {
@@ -865,20 +820,13 @@ html:has([data-kn-home]) {
   }
   .kn-home .issue {
     padding: 2.4svh 1.7vw 3svh;
-  }
-  .kn-home .issueText {
-    margin-top: 1.4svh;
+    gap: 1.4svh;
   }
   .kn-home .art {
     width: min(12vw, 15svh);
   }
   .kn-home .issue h3 {
     font-size: clamp(0.96rem, 2.12vw, 1.45rem);
-  }
-  .kn-home .issue p {
-    margin-top: 0.44em;
-    line-height: 1.38;
-    font-size: clamp(0.81rem, 1.8vw, 1rem);
   }
   .kn-home .closing {
     font-size: clamp(0.95rem, 2vw, 1.35rem);
@@ -935,9 +883,6 @@ html body:has(.kn-home[data-kn-home]) footer.kn-colophon {
 }
 .kn-home dialog {
   margin: auto;
-}
-.kn-home .satellite img {
-  max-width: none;
 }
 .kn-home sup {
   position: static;
