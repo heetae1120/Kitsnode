@@ -6,7 +6,7 @@ if($Help){Write-Output 'update-chrome-rank-extension-windows.ps1 -ReleaseDirecto
 $script:ChromeRankUpdateFile=$PSCommandPath
 $script:ChromeRankUpdateArguments=@{ReleaseDirectory=$ReleaseDirectory;ExpectedSha256=$ExpectedSha256;SettingsDirectory=$SettingsDirectory;Apply=$Apply;ReviewedPlanSha256=$ReviewedPlanSha256}
 $support=Join-Path $PSScriptRoot 'install-chrome-rank-source-windows.ps1'
-if((Get-FileHash -LiteralPath $support -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'b5a4bcd7d0aeacd98685810924b58fc11fe326312a6ceea5a62bba1b57b97ec0'){throw 'installer_support_mismatch'}
+if((Get-FileHash -LiteralPath $support -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd38ca2eefc89343474930fd3896bf233eb171ab46cf0979d9ab20533ce88aa90'){throw 'installer_support_mismatch'}
 . $support
 
 function Get-KitsChromeExtensionUpdatePlan([string]$ReleaseDirectory,[string]$ExpectedSha256,[string]$SettingsDirectory){
@@ -34,7 +34,14 @@ function Get-KitsChromeExtensionUpdatePlan([string]$ReleaseDirectory,[string]$Ex
  # Reviewed narrow reader upgrade: recognize PMax identity without mapping it to nad-*.
  # Both copies and the exact predecessor/next bytes are pinned; unknown reader edits stay blocked.
  $reviewedReaderUpgrade=$current.version -in @('1.0.1','1.0.2') -and $next.version -ceq '1.0.3' -and $readerAsset.previousSha256 -ceq 'c61d02be323acab06e32a48b30544ed394e59e0bd6ea11a7d5e61832aea2cda5' -and $readerHash -ceq '3a5ecea199e47b1fd09b77f8a0848a3cb7be670cfe0aeacc645de4f0cd82e757'
- if($readerHash -cne $readerAsset.previousSha256 -and -not $reviewedReaderUpgrade){throw 'audited_reader_changed'}
+ # Accept exactly the reviewed list/grid reader transition. Permissions,
+ # identity and the other runtime JS assets retain their previous bytes.
+ $gridUpgrade=$current.version -ceq '1.0.7' -and $next.version -ceq '1.0.8' -and
+  $readerAsset.previousSha256 -ceq '3a5ecea199e47b1fd09b77f8a0848a3cb7be670cfe0aeacc645de4f0cd82e757' -and
+  $readerHash -ceq '6a9153aedda2de8c359063df9851f3de9ce915c11c3bf2c6f00da8f27abed7e9' -and
+  @($assets|Where-Object {$_.path -cin @('extension/background.mjs','extension/source-controller.mjs') -and $_.sha256 -cne $_.previousSha256}).Count -eq 0
+ if($next.version -ceq '1.0.8' -and $current.version -cne '1.0.8' -and -not $gridUpgrade){throw 'audited_reader_changed'}
+ if($readerHash -cne $readerAsset.previousSha256 -and -not ($reviewedReaderUpgrade -or $gridUpgrade)){throw 'audited_reader_changed'}
  $plan=[ordered]@{schemaVersion=1;operation='extension_assets_only';releaseDirectory=$p.releaseDirectory;extensionSourceReleaseSha256=$ExpectedSha256;preservedNativeReleaseSha256=$old.releaseAggregateSha256;settingsDirectory=$p.settingsDirectory;privateDirectory=$p.privateDirectory;extensionDirectory=$p.extensionDirectory;extensionId=$p.extensionId;nativeHostName=$p.nativeHostName;registeredManifest=$p.existingRegistration;priorReceiptSha256=$p.priorReceiptSha256;previousVersion=$current.version;nextVersion=$next.version;assets=$assets;preservedFiles=@($old.files|Where-Object{$_.path -cnotlike 'extension/*'}|ForEach-Object{[ordered]@{path=$_.path;sha256=$_.sha256}});journal=$journal;manualStep='Only after successful update, reload this extension once in Chrome. App restart and login are not required by this updater.'}
  return [pscustomobject]@{Plan=$plan;PlanSha256=Get-KitsChromeHash ($plan|ConvertTo-Json -Depth 10 -Compress)}
 }

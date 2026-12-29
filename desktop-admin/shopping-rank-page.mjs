@@ -24,8 +24,9 @@ export function collectShoppingAdRankDocument({expectedKeyword,expectedDevice='P
   const get=name=>anchor.getAttribute(name);
   const type=get('data-shp-contents-type'),group=get('data-shp-contents-grp'),inventory=get('data-shp-inventory'),adId=get('data-shp-contents-id');
   // Ignore organic cards even when the product ID or title matches our target.
-  if(type!=='SA_prod'&&group!=='ad'&&inventory!=='lst*A')continue;
-  if(type!=='SA_prod'||group!=='ad'||inventory!=='lst*A'||typeof adId!=='string')return fail('inconsistent_ad_markers');
+  const shoppingAdInventory=inventory==='lst*A'||inventory==='img*A';
+  if(type!=='SA_prod'&&group!=='ad'&&!shoppingAdInventory)continue;
+  if(type!=='SA_prod'||group!=='ad'||!shoppingAdInventory||typeof adId!=='string')return fail('inconsistent_ad_markers');
   // PMax uses a shopping product identity, not a Search Ads material identity.
   // Never invent a nad-* mapping or count its rank as verified target coverage.
   if(/^pmax-[1-9][0-9]{0,19}$/.test(adId))continue;

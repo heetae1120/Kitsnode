@@ -25,7 +25,14 @@ function Assert-KitsnodeInstallRecoveryLayout {
  Assert-KitsnodeInstalledRegularPath $InstallDirectory -Directory
  $root=[IO.Path]::GetFullPath($InstallDirectory);$settings=[IO.Path]::GetFullPath($SettingsDirectory)
  if($root -ceq [IO.Path]::GetPathRoot($root) -or $root.Equals($settings,[StringComparison]::OrdinalIgnoreCase) -or $root.StartsWith($settings.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase) -or $settings.StartsWith($root.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'invalid_recovery_directory'}
- foreach($entry in Get-ChildItem -LiteralPath $root -Force){if($entry.Name -cnotin @('current.json','.install.lock','releases')){throw 'partial_installation_state'}}
+ foreach($entry in Get-ChildItem -LiteralPath $root -Force){
+  if($entry.Name -cin @('current.json','.install.lock','releases')){continue}
+  if($entry.Name -cin @('open-admin.ps1','KitsnodeAdmin.ico') -or $entry.Name -cmatch '^\.install\.lock\.stale-[0-9]{8}-[0-9]{6}\.bak$'){
+   Assert-KitsnodeInstalledRegularPath $entry.FullName
+   continue
+  }
+  throw 'partial_installation_state'
+ }
  $releases=Join-Path $root 'releases';Assert-KitsnodeInstalledRegularPath $releases -Directory
  foreach($entry in Get-ChildItem -LiteralPath $releases -Force){if(-not $entry.PSIsContainer -or $entry.Name -cnotmatch '^[a-f0-9]{64}$' -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'partial_installation_state'}}
 }
