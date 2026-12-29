@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {AdvertisingProfile,ProfileScope} from './saved-advertising-profiles';
 import type {AdvertisingScheduleApi} from './profile-execution-panel';
 import {startTiming} from './operation-start-flow';
-export type Registration={kind:'saved'|'waiting'|'running'|'attention'|'stopped'|'completed'|'processing'|'unavailable';label:string;registered:boolean;nextStartAtMs:number|null;reason?:string};
+export type Registration={kind:'saved'|'waiting'|'running'|'attention'|'stopped'|'completed'|'processing'|'unavailable';label:string;registered:boolean;nextStartAtMs:number|null;updatedAtMs?:number;reason?:string};
 export type RegistrationTarget=ProfileScope&{profileId:string;revision:number};
 export const registrationKey=(x:RegistrationTarget)=>JSON.stringify([x.connectionId,x.campaignId,x.groupId,x.productId,x.profileId,x.revision]);
 const object=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
@@ -11,11 +11,12 @@ export function registrationView(value:unknown,target:RegistrationTarget,identit
  if(!object(value)||value.status!=='ready'||value.actorId!==identity.actorId||value.sessionId!==identity.sessionId||!['connectionId','campaignId','groupId','productId','profileId'].every(k=>value[k]===target[k as keyof RegistrationTarget]))return unavailable;
  if(value.record===null)return {kind:'saved',label:'설정 저장됨 · 예약 없음',registered:false,nextStartAtMs:null};
  const r=value.record;if(!object(r)||!Number.isSafeInteger(r.profileRevision)||!Number.isSafeInteger(r.updatedAtMs)||Number(r.updatedAtMs)<0||Number(r.updatedAtMs)>at||typeof r.phase!=='string')return unavailable;
- if(r.phase==='disarmed')return {kind:'stopped',label:'중지 · 예약 없음',registered:false,nextStartAtMs:null};
+ const updatedAtMs=Number(r.updatedAtMs);
+ if(r.phase==='disarmed')return {kind:'stopped',label:r.reason==='daily_budget_reached'?'일일 광고비 한도 도달 · 종료':'중지 · 예약 없음',registered:false,nextStartAtMs:null,updatedAtMs,reason:typeof r.reason==='string'?r.reason:undefined};
  if(r.profileRevision!==target.revision)return {kind:'attention',label:'설정 변경 · 예약 재확인 필요',registered:false,nextStartAtMs:null};
  if(r.phase==='hold')return {kind:'attention',label:r.reason==='session_changed'?'권한 재확인 필요':'예약 처리 확인 필요',registered:false,nextStartAtMs:null,reason:typeof r.reason==='string'?r.reason:undefined};
- if(r.phase==='running')return {kind:'running',label:'실행 등록됨',registered:true,nextStartAtMs:null};
- if(r.phase==='off_confirmed')return {kind:'waiting',label:'예약 등록됨',registered:true,nextStartAtMs:null};
+ if(r.phase==='running')return {kind:'running',label:'실행 등록됨',registered:true,nextStartAtMs:null,updatedAtMs};
+ if(r.phase==='off_confirmed')return {kind:'waiting',label:'예약 등록됨',registered:true,nextStartAtMs:null,updatedAtMs};
  if(['initializing','bootstrap_stopped','stop_sending','stopped','off_sending','campaign_on_sending','on_sending','on_confirmed','resume_sending'].includes(r.phase))return {kind:'processing',label:'운영 처리 확인 중',registered:false,nextStartAtMs:null};
  return unavailable;
 }

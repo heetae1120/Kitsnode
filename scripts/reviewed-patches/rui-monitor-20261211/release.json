@@ -1,0 +1,10 @@
+{
+  "baseRelease": "5277f9294c728e5ff01e2c7e0b15834dd0620a8895d013b09f63736368ae557d",
+  "installedRelease": "614a2fc4537b34fea720449127db82e9c3cb6b4d884709f4ce20d0a571b87dbc",
+  "scope": [
+    "runtime.cjs",
+    "operations-supervisor.cjs",
+    "rui-web-observations.cjs"
+  ],
+  "preservesOtherInstalledFiles": true
+}

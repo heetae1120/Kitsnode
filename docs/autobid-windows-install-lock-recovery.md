@@ -23,6 +23,8 @@ scripts\recover-windows-install-lock.cmd -Apply `
 
 모든 부모 경로의 junction·reparse point, 잠금의 소유자·정규 파일·단일 링크·크기를 확인한다. 알려진 JSON 형식인 설치 작업 `{schemaVersion,pid,operationId}` 또는 실행 작업 `{schemaVersion,pid,nonce,purpose:'launch'}`만 허용한다. 원본 잠금 바이트·포인터 바이트·선택한 릴리스 해시·현재 사용자·설치/설정 경로·검토 시각을 SHA256으로 결속한다. 적용 시 다시 검사하고 검증한 **동일 핸들**에 `FileDispositionInfo`를 설정하여 삭제한다. 검증 뒤 파일 경로를 다시 찾아 삭제하지 않는다. 핸들을 유지하는 동안 교체·쓰기·경로 삭제도 차단한다.
 
+설치 루트의 바탕화면 바로가기용 `open-admin.ps1`, `KitsnodeAdmin.ico`와 날짜가 붙은 이전 `.install.lock.stale-YYYYMMDD-HHMMSS.bak`는 각각 정규 파일임을 검사하고 보존한다.
+
 이 공유·삭제 방식은 [Microsoft CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew) 및 [SetFileInformationByHandle](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle)의 계약을 따른다. 입력 잠금 내용이나 원본 시스템 오류, PID·nonce·사용자 SID는 결과에 출력하지 않는다.
 
 로컬 프로세스 메타데이터에서 관리자 앱·서버·감독기가 실행 중이거나 Kitsnode 자동 시작 작업이 활성·실행·대기 상태이면 차단한다. 후보 Node/Electron/PowerShell 프로세스의 명령·실행 경로 또는 작업 상태를 확인할 수 없는 경우도 차단한다. 실제 프로그램을 임의로 강제 종료하거나 예약 작업을 자동 해제하지 않는다.

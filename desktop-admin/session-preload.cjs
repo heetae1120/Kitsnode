@@ -44,4 +44,4 @@ contextBridge.exposeInMainWorld('exposureObservations',Object.freeze({read:input
 
 contextBridge.exposeInMainWorld('campaignAdvertising',Object.freeze({request:input=>ipcRenderer.invoke('campaign-advertising:request',input)}));
 
-contextBridge.exposeInMainWorld('advertisingSchedule',Object.freeze({status:input=>ipcRenderer.invoke('advertising-schedule:status',input)}));
+contextBridge.exposeInMainWorld('advertisingSchedule',Object.freeze({status:input=>ipcRenderer.invoke('advertising-schedule:status',input),cancel:input=>ipcRenderer.invoke('advertising-schedule:cancel',input)}));

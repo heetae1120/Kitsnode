@@ -1,0 +1,28 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+const repo=fileURLToPath(new URL('../',import.meta.url));
+const dependencies=process.argv[2];
+if(!dependencies||!path.isAbsolute(dependencies))throw Error('dependency_source_required');
+const {readInstalledWindowsRelease,inspectWindowsReleaseHost}=await import(pathToFileURL(path.join(dependencies,'scripts/windows-release-install.mjs')));
+const {writeWindowsReleaseManifest,verifyWindowsRelease}=await import(pathToFileURL(path.join(dependencies,'scripts/windows-release-manifest.mjs')));
+const require=createRequire(import.meta.url),asar=require(path.join(dependencies,'desktop-admin/node_modules/@electron/asar/lib/asar.js'));
+const base=await readInstalledWindowsRelease(),task=path.join(repo,'tmp/main-keyword-web-monitor-20261216');
+await fs.mkdir(task,{recursive:true});await fs.mkdir(path.join(repo,'dist/releases'),{recursive:true});
+const output=await fs.mkdtemp(path.join(repo,'dist/releases/main-keyword-web-'));
+await fs.cp(base.releaseRoot,output,{recursive:true,force:false});
+const stage=await fs.mkdtemp(path.join(task,'asar-'));
+asar.extractAll(path.join(base.releaseRoot,'desktop/resources/app.asar'),stage);
+const native=['runtime.cjs','operations-supervisor.cjs','rui-web-observations.cjs','web-exposure-monitor.cjs'];
+for(const file of native){await fs.copyFile(path.join(repo,'desktop-admin',file),path.join(stage,file));await fs.copyFile(path.join(repo,'desktop-admin',file),path.join(output,'app/desktop-admin',file));}
+await asar.createPackage(stage,path.join(output,'desktop/resources/app.asar'));
+const old=JSON.parse(await fs.readFile(path.join(base.releaseRoot,'release-manifest.json'),'utf8'));
+const {files,aggregateSha256,...metadata}=old;
+const manifest=await writeWindowsReleaseManifest(output,{...metadata,sourcePolicy:'installed-release-plus-readonly-main-keyword-web-monitor-20261216'});
+await verifyWindowsRelease(output,{expectedSha256:manifest.aggregateSha256});
+const changed=manifest.files.filter(x=>old.files.find(y=>y.path===x.path)?.sha256!==x.sha256).map(x=>x.path).sort();
+const expected=[...native.map(p=>'app/desktop-admin/'+p),'desktop/resources/app.asar'].sort();
+if(JSON.stringify(changed)!==JSON.stringify(expected))throw Error('unexpected_release_changes');
+const result={releaseRoot:output,sha256:manifest.aggregateSha256,baseSha256:base.aggregateSha256,changed,host:await inspectWindowsReleaseHost()};
+await fs.writeFile(path.join(task,'candidate.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

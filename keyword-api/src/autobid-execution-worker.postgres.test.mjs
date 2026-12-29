@@ -12,18 +12,37 @@ import {createAutobidObservedStateProvider} from './autobid-observed-state-provi
 import {createAutobidRankObservationStore,createAutobidRankObservationReader} from './autobid-rank-observation-store.mjs';
 import {createRankCollectorSigner,createRankCollectorEnvelopeVerifier} from './autobid-rank-collector-auth.mjs';
 import {createAutobidExecutionWorkerStore} from './autobid-execution-worker-store.mjs';
+import {inspectExecutionWorkerReadiness} from './autobid-worker-readiness.mjs';
 import {fullWeekWindows} from '../../src/lib/autobid-time-windows-candidate.mjs';
 
 const url=process.env.KITS_AUTOBID_TEST_DB_URL;
 if(url&&!/^postgres(?:ql)?:\/\/[^@]+@(?:127\.0\.0\.1|localhost):\d+\/postgres$/.test(url))throw Error('isolated_local_database_required');
 const pool=url?new pg.Pool({connectionString:url,max:10}):null;
 if(pool)await assertIsolatedAutobidPool(pool);
+if(pool)await pool.query(await readFile(new URL('../../supabase/migrations/20261218090600_autobid_no_dispatch_receipt.sql',import.meta.url),'utf8'));
 const S='kitsnode_autobid_execution';
 const actor={id:'a1111111-1111-4111-8111-111111111111',sessionId:'a2222222-2222-4222-8222-222222222222'};
 const owner='a3333333-3333-4333-8333-333333333333';
 const connectionId='a4444444-4444-4444-8444-444444444444';
 const ruleId='a5555555-5555-4555-8555-555555555555';
 const check=(name,fn)=>test(name,{skip:!pool},fn);
+
+check('startup verifies exact upgraded RPC body and rejects missing receipt contract or altered body',async()=>{
+ const limited={connect:async()=>{const db=await pool.connect();await db.query('SET ROLE kitsnode_autobid_execution_worker');return {query:(...args)=>db.query(...args),release:async()=>{await db.query('RESET ROLE');db.release();}};}};
+ const inspect=required=>inspectExecutionWorkerReadiness({pool:limited,noDispatchReceiptRequired:required});
+ const upgraded=(await pool.query("SELECT pg_get_functiondef('kitsnode_autobid_admin.worker_action(uuid,text,jsonb)'::regprocedure) AS body")).rows[0].body;
+ const source=await readFile(new URL('../../supabase/migrations/20261202012142_autobid_execution_worker.sql',import.meta.url),'utf8');
+ const baseline=source.match(/CREATE FUNCTION kitsnode_autobid_admin\.worker_action\([\s\S]*?AS \$\$[\s\S]*?\$\$;/)[0].replace('CREATE FUNCTION','CREATE OR REPLACE FUNCTION');
+ try{
+  assert.equal((await inspect(true)).ready,true);
+  await pool.query(upgraded.replace('no_dispatch_receipt_v1','unreviewed_body_change'));
+  assert.equal((await inspect(true)).checks.helpers,false);
+  await pool.query(baseline);
+  assert.equal((await inspect(false)).ready,true);
+  assert.equal((await inspect(true)).checks.helpers,false);
+ }finally{await pool.query(upgraded);}
+ assert.equal((await inspect(true)).ready,true);
+});
 after(async()=>{await pool?.end();});
 beforeEach(async()=>{
   if(!pool)return;
@@ -156,7 +175,7 @@ check('provider read-only mapping and unknown write responses never permit a rep
  for(const role of ['READ_ONLY','MASTER']){
   await pool.query(`TRUNCATE ${S}.rules,kitsnode_autobid_admin.connections CASCADE;TRUNCATE ${S}.observations;`);
   const f=await fixture({role,unknownWrite:true}),runtime=createAutobidExecutionWorkerRuntime(f.dependencies);runtime.start();f.fire();await waitTicks();await runtime.stop();assert.equal(f.puts,role==='MASTER'?1:0);
-  const state=(await pool.query(`SELECT state FROM ${S}.attempts`)).rows[0]?.state;assert.equal(state,'unconfirmed');
+  const a=(await pool.query(`SELECT state,reason FROM ${S}.attempts`)).rows[0];assert.equal(a.state,role==='MASTER'?'unconfirmed':'blocked');assert.equal(a.reason,role==='MASTER'?'write_unconfirmed':'write_not_dispatched');
   await pool.query(`TRUNCATE ${S}.observations`);f.resetClock();const next=createAutobidExecutionWorkerRuntime(f.dependencies);next.start();f.fire();await waitTicks();await next.stop();assert.equal(f.puts,role==='MASTER'?1:0);
  }
 });
@@ -176,7 +195,7 @@ check('concrete GET hierarchy, daily cost, dual-device model and signed adapter 
 check('a delayed final consume acknowledgement cannot dispatch a late PUT',async()=>{
  const f=await fixture(),delayed={query:async input=>{const response=await f.workerPool.query(input);if(input.values[1]==='consume')f.advanceClock(1501);return response;}};
  const runtime=createAutobidExecutionWorkerRuntime({...f.dependencies,pool:delayed});runtime.start();f.fire();await waitTicks();await runtime.stop();assert.equal(f.puts,0);
- assert.equal((await pool.query(`SELECT state FROM ${S}.attempts WHERE rule_id=$1`,[ruleId])).rows[0].state,'unconfirmed');
+ const a=(await pool.query(`SELECT state,reason FROM ${S}.attempts WHERE rule_id=$1`,[ruleId])).rows[0];assert.equal(a.state,'blocked');assert.equal(a.reason,'write_not_dispatched');
 });
 
 check('a failed first refresh is isolated and a second healthy target still executes',async()=>{
@@ -216,3 +235,32 @@ async function mixedRuleFixture({outsideWindow=false,mutateAt=null}={}){
 check('one real SQL worker runs observed QP1000C and never-profile legacy independently with signed source/providers',async()=>{const x=await mixedRuleFixture();x.runtime.start();x.f.fire();await waitTicks();await x.runtime.stop();assert.deepEqual(x.writes.sort(),['nad-1','nad-2']);assert.deepEqual(x.estimates,['nad-2','nad-2']);assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${S}.attempts WHERE state='applied'`)).rows[0].n,2);assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${S}.attempts`)).rows[0].n,2);});
 check('saved/deleted history appearing before or after legacy consume prevents PUT without source fallback',async()=>{for(const mutateAt of ['before_consume','after_consume','observed_revision']){await pool.query(`TRUNCATE ${S}.rules,kitsnode_autobid_admin.connections CASCADE;TRUNCATE ${S}.observations;`);const x=await mixedRuleFixture({mutateAt});x.runtime.start();x.f.fire();await waitTicks();await x.runtime.stop();assert.deepEqual(x.writes,mutateAt==='observed_revision'?['nad-2']:['nad-1'],mutateAt);assert.ok(x.estimates.every(id=>id==='nad-2'),'observed failure never reaches NPLA');const blocked=mutateAt==='observed_revision'?ruleId:x.second;assert.notEqual((await pool.query(`SELECT state FROM ${S}.attempts WHERE rule_id=$1`,[blocked])).rows[0]?.state,'applied');}});
 check('outside-window legacy with expired target proof refreshes independently without starving active observed rule',async()=>{const x=await mixedRuleFixture({outsideWindow:true});await pool.query("UPDATE kitsnode_autobid_admin.product_targets SET verified_at=clock_timestamp()-interval '2 minutes',verified_until=clock_timestamp()-interval '1 second' WHERE connection_id=$1 AND product_id='nad-2'",[connectionId]);x.runtime.start();x.f.fire();await waitTicks();await x.runtime.stop();assert.deepEqual(x.writes,['nad-1']);assert.deepEqual(x.estimates,[]);assert.equal(x.refreshed.includes(x.second),true);assert.equal((await pool.query(`SELECT count(*)::int AS n FROM ${S}.attempts WHERE rule_id=$1`,[x.second])).rows[0].n,0);});
+
+check('attest_no_dispatch rejects legacy uncertain PUT and configuration role',async()=>{
+ const f=await fixture({unknownWrite:true}),runtime=createAutobidExecutionWorkerRuntime(f.dependencies);runtime.start();f.fire();await waitTicks();await runtime.stop();assert.equal(f.puts,1);
+ const a=(await pool.query(`SELECT id,state,reason FROM ${S}.attempts WHERE rule_id=$1`,[ruleId])).rows[0];assert.equal(a.state,'unconfirmed');
+ const store=createAutobidExecutionWorkerStore({enabled:true,pool:f.workerPool,trustedAdminActorId:actor.id,maxLatenessMs:599999});
+ assert.equal(await store.attestNoDispatch({ruleId,attemptId:a.id,reason:'pre_dispatch_expired'}),false);
+ assert.deepEqual((await pool.query(`SELECT id,state,reason FROM ${S}.attempts WHERE id=$1`,[a.id])).rows[0],a);
+ const db=await pool.connect();try{await db.query('SET ROLE kitsnode_autobid_config_server');await assert.rejects(db.query('SELECT kitsnode_autobid_admin.worker_action($1,$2,$3::jsonb)',[actor.id,'attest_no_dispatch',JSON.stringify({ruleId,attemptId:a.id,reason:'pre_dispatch_expired'})]));}finally{await db.query('RESET ROLE');db.release();}
+});
+check('no-dispatch attestation rejects null/unknown/extra/foreign scope without releasing the intent',async()=>{
+ const f=await fixture({role:'READ_ONLY'});let checked=false;
+ const guarded={query:async q=>{
+  if(q.values[1]==='attest_no_dispatch'){
+   checked=true;const p=JSON.parse(q.values[2]);
+   for(const input of [{...p,reason:null},{...p,reason:'unknown'},{...p,extra:true},{...p,ruleId:randomUUID()},{...p,attemptId:randomUUID()}]){
+    const denied=await f.workerPool.query({...q,values:[q.values[0],q.values[1],JSON.stringify(input)]});assert.equal(denied.rows[0].value,null);
+   }
+   const denied=await f.workerPool.query({...q,values:[randomUUID(),q.values[1],q.values[2]]});assert.equal(denied.rows[0].value,null);
+  }
+  return f.workerPool.query(q);
+ }};
+ const runtime=createAutobidExecutionWorkerRuntime({...f.dependencies,pool:guarded});runtime.start();f.fire();await waitTicks();await runtime.stop();assert.equal(f.puts,0);assert.equal(checked,true);
+ const a=(await pool.query(`SELECT state,reason FROM ${S}.attempts WHERE rule_id=$1`,[ruleId])).rows[0];assert.equal(a.state,'blocked');assert.equal(a.reason,'write_not_dispatched');
+ const obs=(await pool.query(`SELECT count(*)::int AS n FROM ${S}.observations WHERE event->>'event'='write_not_dispatched'`)).rows[0];assert.equal(obs.n,1);
+ const row=(await pool.query(`SELECT id,slot_id,rule_version FROM ${S}.attempts WHERE rule_id=$1`,[ruleId])).rows[0];
+ await pool.query(`DELETE FROM ${S}.observations WHERE event->>'event'='write_not_dispatched'`);
+ const store=createAutobidExecutionWorkerStore({enabled:true,pool:f.workerPool,trustedAdminActorId:actor.id,maxLatenessMs:599999});
+ assert.equal(await store.finish({ruleId,attemptId:row.id,slotId:row.slot_id,ruleVersion:Number(row.rule_version),status:'blocked',reason:'write_not_dispatched'}),null,'blocked label alone cannot impersonate a durable transport receipt');
+});

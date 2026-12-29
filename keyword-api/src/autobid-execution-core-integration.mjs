@@ -22,6 +22,7 @@ export function createAutobidCoreAssembly({enabled=false,store,read,estimate,ada
    const adapter=await adapterFor(Object.freeze({...x}));
    if(typeof adapter?.changeAndVerify!=='function')throw Error('adapter_unavailable');
    const response=await adapter.changeAndVerify({intentId:x.attemptId,targetId:x.productId,groupId:x.groupId,expectedBid:x.expectedBid,desiredBid:x.newBid});
+   if(response?.status==='not_dispatched'&&response.reason==='write_not_dispatched'&&response.retry==='disabled')return {status:'not_dispatched',reason:'write_not_dispatched'};
    if(response?.status!=='observed_applied'||response.previousBid!==x.expectedBid||response.appliedBid!==x.newBid||response.retry!=='disabled')return {status:'unconfirmed'};
    return {status:'accepted'};
   },

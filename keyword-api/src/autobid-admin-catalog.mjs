@@ -36,9 +36,9 @@ export function createAutobidAdminCatalog({enabled=false,verifySession,authorize
  if(onProductsVerified!==undefined&&typeof onProductsVerified!=='function')throw TypeError('invalid_dependencies');
  return async(token,input,{signal}={})=>{
   if(aborted(signal))return fail('cancelled');
-  const keys={campaigns:['action','connectionId'],groups:['action','connectionId','campaignId'],products:['action','connectionId','campaignId','groupId'],keywords:['action','connectionId','campaignId','groupId']};
+  const keys={bizmoney:['action','connectionId'],campaigns:['action','connectionId'],groups:['action','connectionId','campaignId'],products:['action','connectionId','campaignId','groupId'],keywords:['action','connectionId','campaignId','groupId']};
   let q;try{q={...input}}catch{return fail('invalid_input')}
-  if(typeof token!=='string'||!/^[A-Za-z0-9._-]{1,8192}$/.test(token)||!Object.hasOwn(keys,q.action)||!exact(q,keys[q.action])||!uuid(q.connectionId)||(q.action!=='campaigns'&&!id(q.campaignId,'cmp'))||(['products','keywords'].includes(q.action)&&!id(q.groupId,'grp')))return fail('invalid_input');
+  if(typeof token!=='string'||!/^[A-Za-z0-9._-]{1,8192}$/.test(token)||!Object.hasOwn(keys,q.action)||!exact(q,keys[q.action])||!uuid(q.connectionId)||(!['campaigns','bizmoney'].includes(q.action)&&!id(q.campaignId,'cmp'))||(['products','keywords'].includes(q.action)&&!id(q.groupId,'grp')))return fail('invalid_input');
   try{
    const verified=await waitFor(()=>verifySession(token),signal);if(!uuid(verified?.id)||!uuid(verified?.sessionId))return fail('unauthorized');
    const actor={id:verified.id,sessionId:verified.sessionId};
@@ -48,6 +48,15 @@ export function createAutobidAdminCatalog({enabled=false,verifySession,authorize
    const reader=await waitFor(()=>readerForBinding({...before},{signal}),signal);
    if(!reader||!['campaigns','adgroups','shoppingAds','keywords'].every(k=>typeof reader[k]==='function'))return fail('unavailable');
    const list=async(method,...args)=>{const r=await waitFor(()=>reader[method](...args),signal);if(!r?.ok||!Array.isArray(r.data)||r.data.length>10000)throw Error('upstream');return r.data};
+   if(q.action==='bizmoney'){
+    const balance=await waitFor(()=>reader.bizmoney(),signal);
+    if(!balance?.ok||!(Number.isFinite(balance.amount)&&Math.abs(Number(balance.amount))<=Number.MAX_SAFE_INTEGER))return fail('unavailable');
+    const verifiedAgain=await waitFor(()=>verifySession(token),signal);
+    const authorizedAgain=await waitFor(()=>authorize(request),signal);
+    if(verifiedAgain?.id!==actor.id||verifiedAgain?.sessionId!==actor.sessionId||
+       !binding(authorizedAgain,q.connectionId)||!same(before,authorizedAgain))return fail('authorization_changed');
+    return {ok:true,amount:balance.amount};
+   }
    const cmp=await list('campaigns');
    if(cmp.some(x=>!x||!id(x.nccCampaignId,'cmp')||rowCustomer(x.customerId)!==before.customerId)||!unique(cmp,'nccCampaignId'))return fail('invalid_response');
    let items;

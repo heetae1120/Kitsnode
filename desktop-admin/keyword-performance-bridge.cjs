@@ -1,5 +1,6 @@
 'use strict';
 const scopeKeys=['connectionId','campaignId','groupId','productId'];
+const maxObservationAgeMs=16*60*1000;
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const session=s=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token);
@@ -23,7 +24,7 @@ function installKeywordPerformanceBridge({enabled=false,ipcMain,webContents,getS
    if(!sender(e)||ticket!==epoch||controller.signal.aborted||!session(after)||['actorId','sessionId','token','expiresAtMs'].some(k=>after[k]!==identity[k]))return fail('unavailable');
    if(response.status!==200||data.ok!==true)return fail(['rate_limited','timeout','access_denied'].includes(data.reason)?data.reason:'unavailable');
    const seen=new Set();
-   if(!exact(data,['ok',...scopeKeys,'period','observedAtMs','limit','truncated','rows'])||scopeKeys.some(k=>data[k]!==input[k])||data.period!=='last30days'||data.limit!==1000||!Number.isSafeInteger(data.observedAtMs)||data.observedAtMs>now()||now()-data.observedAtMs>120000||!Array.isArray(data.rows)||data.rows.length>1000||data.truncated!==(data.rows.length===1000)||data.rows.some(row=>!exact(row,['keyword','impressions','clicks','cost','directConversionRate'])||typeof row.keyword!=='string'||!row.keyword.trim()||row.keyword.length>100||/[\u0000-\u001f\u007f]/.test(row.keyword)||seen.has(row.keyword)||!seen.add(row.keyword)||!['impressions','clicks','cost'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)||!(row.directConversionRate===null||typeof row.directConversionRate==='number'&&Number.isFinite(row.directConversionRate)&&row.directConversionRate>=0)))return fail('invalid_response');
+   if(!exact(data,['ok',...scopeKeys,'period','observedAtMs','limit','truncated','rows'])||scopeKeys.some(k=>data[k]!==input[k])||data.period!=='last30days'||data.limit!==1000||!Number.isSafeInteger(data.observedAtMs)||data.observedAtMs>now()||now()-data.observedAtMs>maxObservationAgeMs||!Array.isArray(data.rows)||data.rows.length>1000||data.truncated!==(data.rows.length===1000)||data.rows.some(row=>!exact(row,['keyword','impressions','clicks','cost','directConversionRate'])||typeof row.keyword!=='string'||!row.keyword.trim()||row.keyword.length>100||/[\u0000-\u001f\u007f]/.test(row.keyword)||seen.has(row.keyword)||!seen.add(row.keyword)||!['impressions','clicks','cost'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0)||!(row.directConversionRate===null||typeof row.directConversionRate==='number'&&Number.isFinite(row.directConversionRate)&&row.directConversionRate>=0)))return fail('invalid_response');
    return {status:'ready',actorId:identity.actorId,sessionId:identity.sessionId,...input,period:data.period,observedAtMs:data.observedAtMs,truncated:data.truncated,rows:data.rows};
   }catch{return fail(controller.signal.aborted?'timeout':'unavailable');}
   finally{clearTimeout(timer);controller.abort();controllers.delete(controller);pending.delete(key);}

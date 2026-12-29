@@ -14,9 +14,14 @@ const matches=(a,b)=>validBinding(a)&&bindingKeys.every(key=>a[key]===b[key]);
 export function fingerprintPerformanceBinding(value){if(!validBinding(value))throw Error('invalid_binding');return createHash('sha256').update(JSON.stringify(snapshot(value))).digest('hex');}
 const unavailable=reason=>({ok:false,status:'unavailable',reason});
 
+function dailyRow(result,binding,date,minimumObservedAt,checked){
+ if(!result||result.source!=='naver_searchad_stats'||result.kind!=='daily'||result.binding?.customerId!==binding.customerId||result.binding?.targetId!==binding.productId||result.binding?.date!==date||!['observed','no_data'].includes(result.status)||!Number.isSafeInteger(result.observedAtMs)||result.observedAtMs<minimumObservedAt||result.observedAtMs>checked||result.currency!=='KRW'||result.vatIncluded!==true||result.budgetEligible!==false||result.coverage!=='unverified'||result.dataThroughMs!==null)return null;
+ return reportSchema.makeDailyPerformanceRow({date,status:result.status,observedAtMs:result.observedAtMs,...(result.status==='observed'?{impressions:result.metrics?.impressions,clicks:result.metrics?.clicks,cost:result.metrics?.spendWon,conversions:result.allConversions?.count??null,conversionRevenue:result.allConversions?.revenue??null}:{})});
+}
+
 /** One bounded report for a server-authorized shopping product. No scheduler,
  * storage, bidding, delivery or external call is created implicitly. */
-export function createAutobidPerformanceReportService({enabled=false,resolveTarget,readerForTarget,history,dailyReportsEnabled=false,now=Date.now,timeoutMs=30000}={}){
+export function createAutobidPerformanceReportService({enabled=false,resolveTarget,readerForTarget,history,dailyCache,dailyReportsEnabled=false,now=Date.now,timeoutMs=30000}={}){
  if(enabled!==true)return async()=>({ok:false,status:'disabled'});
  if(typeof dailyReportsEnabled!=='boolean'||![resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||history!==undefined&&(!history||![history.readDays,history.saveDay].every(fn=>typeof fn==='function'))||timeoutMs!==null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000))throw TypeError('invalid_dependencies');
  return async input=>{
@@ -53,19 +58,33 @@ export function createAutobidPerformanceReportService({enabled=false,resolveTarg
     if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
    }
    if(until>=liveCutoff||dailyReportsEnabled){reader=await call(()=>readerForTarget(binding,{actor,signal}));if(typeof reader?.readHourly!=='function')return unavailable('unavailable');}
-   const dailyRows=[];
+   const dailyRows=[], settledCutoff=new Date(Date.parse(today+'T00:00:00Z')-DAY).toISOString().slice(0,10);
+   let cacheAccess;
    if(dailyReportsEnabled&&typeof reader?.readDaily==='function'){
     for(let offset=0;offset<count;offset++){
      const date=new Date(Date.parse(since+'T00:00:00Z')+offset*DAY).toISOString().slice(0,10);
      if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
-     let result;try{result=await call(()=>reader.readDaily({targetId:productId,date}));}catch{if(signal.aborted)throw Error('cancelled');result={status:'unavailable',reason:'network_error'};}
+     const key=dailyCache&&date<settledCutoff?['daily-v1',actor.id,...Object.values(binding),date]:null;
+     const checkedAt=now(),stored=key?dailyCache.read(key,checkedAt):null;
+     const savedRow=stored?.status==='observed'?dailyRow(stored,binding,date,Date.parse(date+'T00:00:00Z')+2*DAY-KST,checkedAt):null;
+     if(savedRow&&cacheAccess===undefined&&typeof reader.verifyCachedRead==='function'){
+      cacheAccess=await call(()=>reader.verifyCachedRead());
+      if(cacheAccess?.reason==='access_denied')return unavailable('access_denied');
+     }
+     if(savedRow&&cacheAccess?.status==='ready'){
+      dailyRows.push(savedRow);
+      continue;
+     }
+     let result;
+     try{result=await call(()=>reader.readDaily({targetId:productId,date}));}
+     catch{if(signal.aborted)throw Error('cancelled');result={status:'unavailable',reason:'network_error'};}
      if(!matches(await call(()=>resolveTarget(request)),binding))return unavailable('access_denied');
      if(result?.reason==='access_denied')return unavailable('access_denied');
      if(result?.status==='unavailable'){dailyRows.push(reportSchema.makeDailyPerformanceRow({date,status:'unavailable',reason:['network_error','rate_limited','upstream_error','outside_horizon'].includes(result.reason)?result.reason:'unavailable'}));continue;}
      const checked=now();
-     if(!result||result.source!=='naver_searchad_stats'||result.kind!=='daily'||result.binding?.customerId!==binding.customerId||result.binding?.targetId!==productId||result.binding?.date!==date||!['observed','no_data'].includes(result.status)||!Number.isSafeInteger(result.observedAtMs)||result.observedAtMs<start||result.observedAtMs>checked||result.currency!=='KRW'||result.vatIncluded!==true||result.budgetEligible!==false||result.coverage!=='unverified'||result.dataThroughMs!==null)return unavailable('invalid_response');
-     const row=reportSchema.makeDailyPerformanceRow({date,status:result.status,observedAtMs:result.observedAtMs,...(result.status==='observed'?{impressions:result.metrics?.impressions,clicks:result.metrics?.clicks,cost:result.metrics?.spendWon,conversions:result.allConversions?.count??null,conversionRevenue:result.allConversions?.revenue??null}:{})});
+     const row=dailyRow(result,binding,date,start,checked);
      if(!row)return unavailable('invalid_response');dailyRows.push(row);
+     if(key&&result.status==='observed')dailyCache.save(key,result,checked,7*DAY);
     }
    }
    const observations=[],sources=[];let halted=false,lastClock=start;

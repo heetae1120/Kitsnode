@@ -43,6 +43,7 @@ if ($hasDatabaseCaPath) {
 $processInfo.Environment['KITS_ADMIN_RETENTION_ENABLED'] = 'false'
 . (Join-Path $PSScriptRoot 'admin-performance-settings.ps1')
 Set-KitsnodePerformanceEnvironment -ProcessInfo $processInfo -Settings $settings
+$processInfo.Environment['KITS_ADMIN_PERFORMANCE_CACHE'] = Join-Path $SettingsDirectory 'performance-cache/observations.sqlite3'
 if ($settings.rankObservationsEnabled -eq $true) {
   $rankIsChrome=$processInfo.Environment['KITS_ADMIN_RANK_COLLECTOR_SOURCE'] -ceq 'chrome-existing-pc-v1'
   $rankField=if($rankIsChrome){'chromeRankCollectorSecret'}else{'rankCollectorSecret'}

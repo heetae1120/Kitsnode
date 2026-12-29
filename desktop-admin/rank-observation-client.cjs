@@ -12,7 +12,8 @@ const validScope=x=>exact(x,scopeKeys)&&uuid(x.connectionId)&&id(x.campaignId,'c
 const validProfile=p=>object(p)&&uuid(p.id)&&whole(p.revision,1)&&typeof p.representativeKeyword==='string'&&p.representativeKeyword===p.representativeKeyword.trim().normalize('NFC')&&p.representativeKeyword.length>0&&p.representativeKeyword.length<=100&&!/[\u0000-\u001f\u007f]/.test(p.representativeKeyword);
 const sessionOK=(s,time)=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&whole(s.expiresAtMs,time+1,8640000000000000);
 const sessionStamp=s=>[s.actorId,s.sessionId,s.expiresAtMs,createHash('sha256').update(s.token).digest('hex')].join(':');
-const reasons=new Set(['disabled','profile_not_selected','unsupported_context','rule_not_prepared','rule_profile_mismatch','collector_rate_limit','challenge_unavailable','source_unavailable','context_changed','timeout','invalid_response','untrusted_capture','challenge_used','signing_unavailable','write_result_unknown','disposed']);
+const reasons=new Set(['disabled','profile_not_selected','unsupported_context','rule_not_prepared','rule_profile_mismatch','collector_rate_limit','challenge_unavailable','source_unavailable','context_changed','timeout','invalid_response','untrusted_capture','challenge_used','signing_unavailable','insufficient_coverage','write_result_unknown','disposed']);
+const ingestRejections=new Set(['rule_not_prepared','rule_profile_mismatch','challenge_unavailable']);
 const fail=(reason='source_unavailable')=>Object.freeze({ok:false,status:'not_published',reason:reasons.has(reason)?reason:'source_unavailable'});
 const defaultLoadAuth=async()=>import('./rank-collector-auth.mjs');
 
@@ -34,7 +35,9 @@ function createRankObservationClient({enabled=false,getSession,transport,serverO
    const response=await step(transport(serverOrigin+'/api/autobid-rank-observations',{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:serialized,redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal}));
    const reader=response?.body?.getReader();if(!reader)throw Error('invalid_response');let size=0;const chunks=[];
    try{for(;;){const part=await step(reader.read());if(part.done)break;size+=part.value.byteLength;if(size>131072)throw Error('invalid_response');chunks.push(part.value);}}finally{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}}
-   const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));if(response.status!==200||value?.ok!==true)throw Error(reasons.has(value?.reason)?value.reason:'source_unavailable');return value;
+   const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
+   if(body.action==='ingest'&&response.status===409&&exact(value,['ok','reason'])&&value.ok===false&&ingestRejections.has(value.reason))return value;
+   if(response.status!==200||value?.ok!==true)throw Error(reasons.has(value?.reason)?value.reason:'source_unavailable');return value;
   }
   try{return await task({step,request,signal:controller.signal});}catch(error){return fail(error?.message);}finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abort);controller.abort();controllers.delete(controller);}
  }
@@ -73,10 +76,14 @@ function createRankObservationClient({enabled=false,getSession,transport,serverO
   proof.used=true;
   return run(async({step,request,signal})=>{
    const before=await sessionAt(step,proof.stamp),auth=await step(loadAuth());if(typeof auth?.createRankCollectorSigner!=='function'||typeof auth?.validRankCollectorCapture!=='function'||!auth.validRankCollectorCapture(capture))throw Error('untrusted_capture');
+   // The server can prove absence only in a contiguous prefix, while an exact
+   // ad ID is positive evidence even when the prefix starts after rank one.
+   if(capture.searchedThroughRank===0&&!capture.ads.some(ad=>ad.adId===challenge.productId))return fail('insufficient_coverage');
    const signer=auth.createRankCollectorSigner({collectorId,getSecret:id=>step(getSecret(id)),ownsSnapshot:collector.ownsSnapshot,now});const signed=await step(signer.sign({challenge,capture}));if(signed?.ok!==true)throw Error('signing_unavailable');
    await sessionAt(step,proof.stamp);if(signal.aborted||disposed)throw Error('context_changed');
    let response;try{response=await request({action:'ingest',challenge,capture,signature:signed.signature},before);}catch(error){throw Error(['disposed','context_changed'].includes(error?.message)?error.message:'write_result_unknown');}
    await sessionAt(step,proof.stamp);
+   if(response.ok===false)return fail(response.reason);
    if(!exact(response,['ok','observationId','profileId','profileRevision','observedAtMs','status','execution'])||response.execution!=='disabled'||response.observationId!==challenge.id||response.profileId!==challenge.profileId||response.profileRevision!==challenge.profileRevision||response.observedAtMs!==capture.observedAtMs||!['observed','not_found'].includes(response.status))throw Error('write_result_unknown');
    return Object.freeze({ok:true,status:'published',observationId:response.observationId});
   });

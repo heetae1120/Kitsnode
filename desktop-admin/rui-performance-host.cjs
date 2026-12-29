@@ -2,7 +2,7 @@
 // Local authenticated request queue. Reuses the native generation, validation,
 // two scope checks and atomic export; never exposes credentials or ad writes.
 const fs=require('node:fs/promises'),path=require('node:path');
-const {createHmac,createHash,timingSafeEqual}=require('node:crypto');
+const {randomUUID,createHmac,createHash,timingSafeEqual}=require('node:crypto');
 const {installPerformanceReportBridge}=require('./performance-report-bridge.cjs');
 const {createNativePerformanceReportExport}=require('./performance-report-export.cjs');
 const uuid=x=>typeof x==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x);
@@ -11,6 +11,37 @@ async function regular(file,limit){const s=await fs.lstat(file);if(!s.isFile()||
 async function directory(root){const s=await fs.lstat(root);if(!s.isDirectory()||s.isSymbolicLink()||path.resolve(await fs.realpath(root)).toLowerCase()!==path.resolve(root).toLowerCase())throw Error('invalid_directory');}
 function createRuiPerformanceHost({configPath,ownerWindow,...options}){
  let stopped=false,busy=false,timer,activeRequest,config;
+ // Send only the fixed failure category, timestamp and an opaque event ID.
+ // A normal sign-out or a refresh in progress is not a session incident.
+ let incident=null,recoverySince=null,lastPublished=null;
+ const unsubscribe=options.subscribeSession?.(event=>{
+  if(event?.kind==='refresh_failed'&&!incident){
+   incident={eventId:randomUUID(),occurredAt:Date.now(),reason:'refresh_failed'};
+  }
+ });
+ async function publishSessionStatus(authenticated){
+  const now=Date.now();
+  if(!authenticated&&options.recoveryStatus?.().status==='recovery_required'){
+   recoverySince??=now;
+   if(!incident&&now-recoverySince>=30000){
+    incident={eventId:randomUUID(),occurredAt:recoverySince,reason:'recovery_required'};
+   }
+  }else recoverySince=null;
+  if(!incident)return;
+  const state=authenticated?'restored':'pending';
+  const fingerprint=incident.eventId+':'+state;
+  if(fingerprint!==lastPublished){
+   const payload=JSON.stringify({version:1,...incident,state,observedAt:now});
+   const target=path.join(config.queueRoot,'session-alert.json');
+   const temporary=target+'.'+randomUUID()+'.tmp';
+   try{
+    await fs.writeFile(temporary,JSON.stringify({payload,mac:sign(config.key,payload)}),{flag:'wx',mode:0o600});
+    await fs.rename(temporary,target);
+    lastPublished=fingerprint;
+   }finally{await fs.unlink(temporary).catch(()=>{});}
+  }
+  if(authenticated)incident=null;
+ }
  const handlers=new Map();
  const exporter=createNativePerformanceReportExport({enabled:true,ownerWindow,dialog:{showSaveDialog:async()=>{
   if(!activeRequest||stopped||activeRequest.expiresAt<Date.now())return {canceled:true};
@@ -27,6 +58,8 @@ function createRuiPerformanceHost({configPath,ownerWindow,...options}){
    await directory(config.queueRoot);
    const identity=await options.getSession();
    await fs.writeFile(path.join(config.queueRoot,'host.json'),JSON.stringify({checkedAt:Date.now(),authenticated:identity?.actorId===config.actorId,actorId:identity?.actorId??null,sessionId:identity?.sessionId??null}));
+   try{await publishSessionStatus(identity?.actorId===config.actorId);}
+   catch{/* A reporting failure must never block existing requests. */}
    const names=(await fs.readdir(config.queueRoot)).filter(n=>/^[a-f0-9-]{36}\.request\.json$/.test(n)).sort();
    if(names.length>100)throw Error('request_limit');
    for(const name of names){
@@ -61,6 +94,6 @@ function createRuiPerformanceHost({configPath,ownerWindow,...options}){
   }catch{/* Disabled/missing configuration must never affect normal advertising. */}
   finally{busy=false;}
  }
- return {runOnce,start(){timer=setInterval(()=>void runOnce(),3000);timer.unref?.();void runOnce();},stop(){stopped=true;clearInterval(timer);dispose();}};
+ return {runOnce,start(){timer=setInterval(()=>void runOnce(),3000);timer.unref?.();void runOnce();},stop(){stopped=true;clearInterval(timer);unsubscribe?.();dispose();}};
 }
 module.exports={createRuiPerformanceHost,sign};

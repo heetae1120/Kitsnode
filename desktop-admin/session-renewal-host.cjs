@@ -11,7 +11,7 @@ function createSessionRenewalHost({getSession,refreshSession,now=Date.now,setTim
    const session=getSession();if(!active||ticket!==generation)return;
    // A sleep may cross expiry. Lifecycle may renew only its own explicitly
    // expired credential; unknown/clock-quarantined credentials stay blocked.
-   if(!session||Number.isSafeInteger(session.expiresAtMs)&&session.expiresAtMs-t<=120000)await refreshSession();
+   if(!session||Number.isSafeInteger(session.expiresAtMs)&&session.expiresAtMs-t<=240000)await refreshSession();
   }catch{}finally{busy=false;if(ticket===generation)schedule()}
  }
  return Object.freeze({start(){if(active)return false;active=true;generation++;schedule();return true},stop(){if(!active)return;active=false;generation++;if(timer!==null)clearTimeoutFn(timer);timer=null},tick});

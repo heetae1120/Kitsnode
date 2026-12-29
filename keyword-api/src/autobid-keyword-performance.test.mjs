@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {createKeywordPerformanceHttp,parseKeywordPerformance} from './autobid-keyword-performance.mjs';
+import {openPerformanceCache} from './autobid-performance-cache.mjs';
 const {installKeywordPerformanceBridge}=createRequire(import.meta.url)('../../desktop-admin/keyword-performance-bridge.cjs');
 const at=Date.now(),actor={id:'11111111-1111-4111-8111-111111111111',sessionId:'22222222-2222-4222-8222-222222222222',expiresAtMs:at+60000},scope={connectionId:'33333333-3333-4333-8333-333333333333',campaignId:'cmp-one',groupId:'grp-one',productId:'nad-one'},generation='44444444-4444-4444-8444-444444444444';
 const binding={ownerId:generation,...scope,customerId:'123',adAccountId:'456',connectionRevision:1,delegationGeneration:generation,authorityGeneration:generation};
@@ -35,4 +39,30 @@ test('empty provider report is a verified empty result; rate limit remains an er
  const empty=fixture();empty.options.fetcher;const f=fixture({fetcher:async(url)=>new URL(url).pathname==='/ad-accounts'?Response.json({content:[{adAccountNo:456,roleName:'READ_ONLY',adAccount:{masterCustomerId:123}}],last:true}):Response.json([])});
  const response=await f.send();assert.equal(response.status,200);assert.deepEqual((await response.json()).rows,[]);
  const limited=fixture({allowRequest:async()=>false});assert.equal((await limited.send()).status,429);assert.equal(limited.calls.length,0);
+});
+
+test('saved search terms survive restart while provider account access is rechecked',async t=>{
+ const directory=mkdtempSync(path.join(tmpdir(),'keyword-cache-'));
+ const filename=path.join(directory,'terms.sqlite');
+ const start=Date.parse('2026-12-23T01:00:00Z');
+ let clock=start;
+ const options={now:()=>clock,verifySession:async()=>({...actor,expiresAtMs:start+3600000})};
+ let cache=openPerformanceCache(filename);
+ try{
+  const first=fixture({...options,cache});
+  assert.equal((await first.send()).status,200);
+  assert.equal(first.calls.filter(call=>call.url.pathname==='/stats').length,1);
+ }finally{cache.close();}
+ cache=openPerformanceCache(filename);t.after(()=>{cache.close();rmSync(directory,{recursive:true,force:true});});
+ clock+=5*60000;
+ const repeat=fixture({...options,cache});
+ const cached=await repeat.send();
+ assert.equal(cached.status,200);
+ assert.equal((await cached.json()).observedAtMs,start);
+ assert.deepEqual(repeat.calls.map(call=>call.url.pathname),['/ad-accounts']);
+ const revoked=fixture({...options,cache,resolveTarget:async()=>null});
+ assert.equal((await revoked.send()).status,403);
+ clock=start+15*60000;
+ assert.equal((await repeat.send()).status,200);
+ assert.equal(repeat.calls.filter(call=>call.url.pathname==='/stats').length,1);
 });

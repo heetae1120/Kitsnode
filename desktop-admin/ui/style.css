@@ -71,3 +71,273 @@ main[data-workspace-view=bidding] .product-performance-report{display:none}
 .operation-start-dialog dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid #e5eaf0; }
 .operation-start-dialog dd { margin: 0; }
 .operation-start-dialog button { margin: 8px 8px 0 0; }
+.layout>nav,.sidebar-login{background:#193027;color:#edf8ef}
+.layout>nav .menu-label,.layout>nav .scope-note,.layout>nav small{color:#c4d8ca}
+.layout>nav .menu-items button{color:#edf8ef}.layout>nav .menu-items button[aria-current=page]{background:#345843;color:#fff}
+.sidebar-login{border-color:#426454}.sidebar-login input{color:#172a22}
+/* Shared desktop shell, including the signed-out view. */
+html:root {
+  --ink:#192944;
+  --quiet:#51647e;
+  --paper:#fff;
+  --canvas:#f1f4f8;
+  --navy:#142643;
+  --line:#d6dfeb;
+  --primary:#2059d6;
+  --primary-hover:#1748af;
+  --accent:#087461;
+  --tint:#edf4ff;
+  font:16px/1.52 "Pretendard","Malgun Gothic",sans-serif;
+  color:var(--ink);
+  background:var(--canvas);
+  font-variant-numeric:tabular-nums;
+}
+body .app-header {display:none}
+body .layout {
+  display:grid;
+  height:100dvh;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr);
+  background:var(--canvas);
+  color:var(--ink);
+}
+body .layout>nav {
+  display:flex;
+  align-items:center;
+  flex-flow:row wrap;
+  gap:10px 24px;
+  background:var(--navy);
+  color:white;
+  padding:10px 3%;
+  border:0;
+  min-height:66px;
+  height:auto;
+  overflow:visible;
+}
+body .layout>nav::before {
+  content:'키츠노드';
+  font-size:22px;
+  font-weight:850;
+  letter-spacing:-.05em;
+}
+body .layout>nav .menu-items {display:flex;align-items:center;gap:6px;flex:1 1 auto;overflow:auto}
+body .layout>nav .menu-items button {
+  color:#c8d5e9;
+  width:auto;
+  padding:11px 16px;
+  margin:0;
+  border:0;
+  border-bottom:3px solid transparent;
+  background:transparent;
+  border-radius:0;
+  font-size:17px;
+  font-weight:650;
+  white-space:nowrap;
+}
+body .layout>nav .menu-items button:hover {background:#233b60;color:white}
+body .layout>nav .menu-items button[aria-current=page] {background:transparent;border-bottom-color:#7ddfbe;color:#fff}
+body .layout>nav .sidebar-login {padding:0;background:transparent;min-width:0;margin:0;border:0}
+#admin-login .admin-login-compact:has(.login-account) {
+  display:flex;gap:16px;align-items:center;background:none;color:white;margin:0;padding:0;
+}
+#admin-login .login-account {color:#e1edff!important;font-size:16px;overflow-wrap:anywhere}
+#admin-login .login-advertiser{font-size:15px;color:#b9d6ff}
+#admin-login .admin-login-compact:has(.login-account) button {
+  border:1px solid #617693;border-radius:9px;background:#283e60;color:#fff;
+  font-size:15px;white-space:nowrap;width:auto;min-height:40px;padding:8px 15px
+}
+body:has(#admin-login form) .layout>nav .menu-items,
+body:has(#admin-login form) #main-workspace {display:none}
+body:has(#admin-login form) .layout>nav {position:relative;padding-block:18px}
+body:has(#admin-login form) .sidebar-login {
+  position:fixed;inset:68px 0 0;
+  display:grid;place-items:safe center;
+  background:var(--canvas);overflow:auto;
+  padding:32px 18px;z-index:10;max-width:none
+}
+body:has(#admin-login form) #admin-login {width:min(440px,100%)}
+body #admin-login .admin-login-compact:has(form) {
+  display:block;
+  padding:36px;
+  color:var(--ink);
+  background:white;
+  border:1px solid var(--line);
+  border-radius:18px;
+  box-shadow:0 12px 42px #1125440d;
+}
+body #admin-login .admin-login-compact h2{font-size:26px;color:var(--ink);margin:0 0 25px}
+body #admin-login .admin-login-compact form{display:grid;gap:20px}
+body #admin-login .admin-login-compact label{font-size:16px;color:#394e6b;display:grid;gap:8px}
+body #admin-login .admin-login-compact input{width:100%;min-height:48px;padding:10px 14px;font-size:17px;background:white;border-radius:9px;border:1px solid #bccbde;color:var(--ink)}
+body #admin-login .admin-login-compact:has(form) button{padding:12px 20px;font-size:17px;border-radius:9px}
+body #admin-login .admin-login-compact form button[type=submit]{background:var(--primary);color:white;border:0;min-height:50px;margin-top:4px}
+body #admin-login .admin-login-compact form button[type=submit]:hover{background:var(--primary-hover)}
+body #admin-login .admin-login-compact:has(form) p{color:#8f392c;font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+body #main-workspace {
+  min-width:0;
+  min-height:0;
+  height:auto;
+  overflow:auto;
+  padding:22px 3% 38px;
+  scrollbar-gutter:stable;
+  color:var(--ink);
+  background:var(--canvas);
+}
+body #main-workspace .workspace-topbar{display:flex;align-items:flex-start;flex-wrap:wrap;gap:14px;margin:0 0 18px}
+body #main-workspace #advertiser-connection{flex:1 1 720px;min-width:0}
+body #main-workspace .operations-account-bar {
+  display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;
+  background:white;color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 22px;
+}
+body #main-workspace .operations-account-bar strong{font-size:19px}
+body #main-workspace .account-bizmoney {margin-left:auto;flex-wrap:wrap;max-width:100%}
+body #main-workspace .account-bizmoney strong {color:var(--primary);font-size:19px}
+body #main-workspace .account-bizmoney small{font-size:14px;color:var(--quiet)}
+body #main-workspace .account-bizmoney button{padding:4px 10px;min-width:40px;font-size:21px;min-height:40px}
+body #main-workspace :is(h1,h2){color:var(--ink);font-size:25px;line-height:1.38}
+body #main-workspace :is(h3,h4,legend){font-size:19px;line-height:1.45}
+body #main-workspace :is(label,select,input,textarea,button){font-family:inherit;font-size:16px}
+body #main-workspace :is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea) {
+  min-height:42px;color:var(--ink);border:1px solid #c5d1e2;background-color:white;border-radius:8px;
+}
+body #main-workspace :is(input[type=checkbox],input[type=radio]) {width:18px;height:18px;accent-color:var(--primary)}
+body #main-workspace :is(button,summary){font-weight:650}
+body #main-workspace :is(button,select):enabled,body #main-workspace summary{cursor:pointer}
+body :is(button,input,select,textarea,summary):focus-visible {outline:3px solid #75a5ff;outline-offset:2px}
+body #main-workspace :is(.board-primary,.primary,button[type=submit]):not(:disabled){background:var(--primary);border-color:var(--primary);color:white}
+body #main-workspace :is(.board-primary,.primary,button[type=submit]):enabled:hover{background:var(--primary-hover)}
+body #main-workspace :is(button,input,select):disabled{cursor:not-allowed;opacity:.65}
+body #main-workspace :is(label,td,th,p,small,summary,dt,dd){font-size:max(15px, .95rem)}
+body #main-workspace :is(.calendar-group-name,.operation-status,.board-state,.calendar-caption){font-size:14px;line-height:1.45}
+body #main-workspace .operations-calendar-compact :is(td,th){font-size:15px;padding:10px 8px}
+body #main-workspace .operations-calendar-compact .calendar-board-table{min-width:820px}
+body #main-workspace .operations-calendar-compact thead th{background:#f0f4fb;color:#334869}
+body #main-workspace .operations-calendar-compact thead .is-today{color:#184ebf;background:#deebff}
+body #main-workspace .workspace-heading h2{font-size:26px}
+body #main-workspace .board-card{background:white;border-radius:14px;border-color:var(--line)}
+body #main-workspace .board-card>header{color:var(--ink)}
+body #main-workspace .workspace-top-actions button{font-size:16px;padding:10px 14px;min-height:42px}
+body #main-workspace .connection-management summary{font-size:16px}
+@media(max-width:1000px){
+  body .layout>nav {gap:6px 16px}
+  body .layout>nav .menu-items button{padding:9px 11px}
+  body #main-workspace{padding:16px}
+  body #main-workspace .account-bizmoney{margin-left:0}
+}
+@media(max-width:720px){
+  body .layout>nav .menu-items{order:3;flex-basis:100%}
+  body .layout>nav .sidebar-login{margin-left:auto}
+  body #admin-login .login-advertiser{display:none}
+  body #admin-login .admin-login-compact:has(form){padding:24px}
+}
+/* Calendar, product, report and dialog surfaces share one palette. */
+html:root {
+  --board-bg:var(--canvas);
+  --board-ink:var(--ink);
+  --board-green:var(--primary);
+  --board-muted:var(--quiet);
+  --board-border:var(--line);
+}
+body #main-workspace .workspace-topbar {background:transparent;border:0;box-shadow:none;padding:0}
+body #main-workspace .operations-account-bar>div>small {display:block;font-size:15px;color:var(--quiet)}
+body #main-workspace .operations-account-bar>.account-bizmoney>small{display:inline}
+body #main-workspace .operations-account-bar>.account-bizmoney strong{color:var(--primary)}
+body #main-workspace .operations-account-bar label {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+body #main-workspace .operations-account-bar select {width:auto;max-width:min(360px,100%)}
+body #main-workspace .operations-account-bar :is(details,summary){font-size:16px}
+body #main-workspace .workspace-top-actions {display:flex;flex-wrap:wrap;gap:8px}
+body #main-workspace .workspace-top-actions button:not(.board-primary) {background:white;color:var(--ink);border:1px solid #c4d1e1;border-radius:9px}
+body #main-workspace :is(.operation-start-dialog,.wc-dialog,dialog[open]){color:var(--ink);border:1px solid var(--line);border-radius:16px;background:white;box-shadow:0 20px 80px #14264326}
+body #main-workspace dialog::backdrop{background:#0f22495c}
+body #main-workspace :is(.attached-bid-hint,.attached-bid-fields label span,.product-details-metrics dt,.calendar-group-name,.board-empty,.operations-calendar-toolbar small,.schedule-summary small){font-size:15px}
+body #main-workspace .operations-calendar-compact .calendar-board-table td>button {font-size:15px;line-height:1.45}
+body #main-workspace :is(button,input,select,textarea):focus-visible{outline:3px solid #78aaff;outline-offset:2px}
+body #main-workspace .operations-calendar-compact .board-state {font-size:14px;padding:4px 7px}
+body #main-workspace .operations-calendar-compact .calendar-group-name {font-size:15px}
+body #main-workspace :is(.board-card,.operations-account-bar,.wc-card){border-radius:14px}
+body #main-workspace .wc-dialog :is(p,dd,dt,section){font-size:16px}
+body .layout :is(button,input,select,textarea){font-variant-numeric:tabular-nums}
+body .layout button:not([hidden]){transition:background-color .12s,border-color .12s}
+body .layout button[hidden]{display:none!important}
+body #main-workspace .production-board .calendar-board-status button[aria-pressed=true],
+body #main-workspace .board-card button[aria-selected=true] {
+  border-color:var(--primary);background:var(--tint);color:#144593
+}
+body #main-workspace .board-card :is(p,small,dt,dd,th,td,summary,.board-product-link,.operation-status),
+body #main-workspace .board-switches p {font-size:15px;line-height:1.5}
+body #main-workspace .board-switches dl div{background:#f0f4fb;color:var(--ink)}
+body #main-workspace .wc {font-size:16px}
+body #main-workspace .wc :is(.wc-actions button,.wc-toolbar button){min-height:42px}
+body #main-workspace .wc :is(.wc-scroll th button,.wc-scroll td button){font-size:15px}
+body #main-workspace .wc :is(.wc-scroll th small,.wc-toolbar small,.wc-top small,.wc-fields label span){font-size:14px}
+body #main-workspace .account-bizmoney{white-space:normal!important}
+body #main-workspace .account-bizmoney strong{overflow-wrap:anywhere}
+body #main-workspace #advertiser-connection:empty {display:none}
+body #main-workspace :is(.board-primary,.wc-actions .board-primary):enabled{min-height:46px;font-size:17px}
+/* The main scroller ends above the action bar, even when its text wraps. */
+body #main-workspace:has(.wc-save-area) {
+  height:calc(100% - var(--save-area,78px));
+  align-self:start;
+  scroll-padding-block:14px 20px;
+  padding-bottom:24px;
+}
+body #main-workspace .wc footer.wc-save-area {
+  position:fixed;inset:auto 0 0;z-index:12;
+  margin:0;display:flex;gap:12px;align-items:center;flex-wrap:nowrap;
+  padding:12px 3%;min-height:72px;
+  background:#fff;border-top:1px solid #d7e1ef;
+  box-shadow:0 -5px 16px #182d4a0a;
+}
+body #main-workspace .wc .wc-save-area span{
+  flex:1;line-height:1.5;max-height:4.5em;min-width:0;overflow:auto;
+  text-align:left;font-size:16px;color:#415571;overflow-wrap:anywhere;
+}
+body #main-workspace .wc .wc-save-area button {
+  display:inline-flex;align-items:center;justify-content:center;
+  margin:0;padding:10px 20px;min-height:46px;line-height:1.4;border-radius:9px;
+}
+body #main-workspace .wc :is(.wc-views,.wc-counts){display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+body #main-workspace .wc .wc-views{margin:0 0 18px;border-bottom:1px solid var(--line)}
+body #main-workspace .wc .wc-views button{
+  border:0;background:transparent;border-bottom:3px solid transparent;
+  border-radius:0;padding:10px 13px;color:var(--quiet);font-size:18px
+}
+body #main-workspace .wc .wc-views button[aria-pressed=true] {border-color:var(--primary);color:var(--primary)}
+body #main-workspace .wc .wc-counts{margin:0 0 16px}
+body #main-workspace .wc .wc-counts button{padding:8px 14px;border-radius:9px;color:#425672}
+body #main-workspace .wc .wc-counts button[aria-pressed=true]{color:#154bb6;background:var(--tint);border-color:#92b8fa}
+body #main-workspace .wc .wc-counts b{margin-left:5px;font-variant-numeric:tabular-nums}
+body #main-workspace .wc .wc-phase{display:inline-block;padding:2px 7px;margin:4px 0 0;font-size:14px;border-radius:6px;background:#eff3f8;color:#475b76}
+body #main-workspace .wc .wc-phase-running{color:#04694e;background:#daf5e9}
+body #main-workspace .wc .wc-phase-waiting{color:#154eba;background:#e4eeff}
+body #main-workspace .wc .wc-phase-attention{color:#8a4308;background:#fff0d6}
+body #main-workspace .wc .wc-editor-layout{align-items:start;gap:20px}
+body #main-workspace .wc .wc-editor-layout h4{margin:0 0 12px;min-height:30px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px}
+body #main-workspace .wc .wc-editor .wc-fields label{line-height:1.45;text-align:left;gap:6px}
+body #main-workspace .wc .wc-editor .wc-fields :is(input,select){min-height:44px;line-height:1.4;padding:8px 12px;min-width:0;width:100%}
+body #main-workspace .wc .wc-editor input[type=number]{text-align:right}
+body #main-workspace .wc .wc-editor .wc-period :is(input[type=date],input[type=time]){text-align:center}
+body #main-workspace .wc .wc-scroll td{vertical-align:middle;text-align:center}
+body #main-workspace .wc .wc-scroll thead th:not(:first-child){text-align:center}
+body #main-workspace .wc .wc-scroll th small{line-height:1.45;margin-top:3px}
+body #main-workspace .wc .wc-scroll button.wc-filled span {font-weight:700;text-align:center}
+body #main-workspace .wc .wc-scroll tr.wc-active th{box-shadow:inset 3px 0 var(--primary)}
+body #main-workspace .wc .wc-scroll :is(button,td,th){font-variant-numeric:tabular-nums}
+body #main-workspace .wc dialog:not([open]){display:none}
+body #main-workspace .wc .operations-calendar :is(h3,h4){margin:0 0 10px}
+body #main-workspace .wc .operations-calendar :is(button,summary){white-space:normal}
+body #main-workspace .wc .operations-calendar button.board-primary{color:white}
+body #main-workspace .wc .operations-calendar .board-month{overflow:auto}
+body #main-workspace .wc .operations-calendar .board-columns{min-width:0}
+body #main-workspace .wc .operations-calendar .board-card{overflow:auto;min-width:0}
+body #main-workspace .wc .operations-calendar .board-month button{font-size:15px;text-align:left}
+@media(max-width:860px){
+ body #main-workspace .wc footer.wc-save-area{gap:8px;padding:10px 14px;flex-wrap:wrap}
+ body #main-workspace .wc footer.wc-save-area span{flex-basis:100%;max-height:3em;font-size:14px}
+ body #main-workspace .wc footer.wc-save-area button{flex:1;padding:9px 10px}
+ body #main-workspace .wc .operations-calendar .board-columns{grid-template-columns:minmax(0,1fr)}
+}
+body #main-workspace .wc .wc-scroll th small{display:flex;align-items:center;gap:6px;line-height:1.3;font-size:14px;overflow:hidden;white-space:nowrap}
+body #main-workspace .wc .wc-scroll th button>.wc-label{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:nowrap}
+body #main-workspace .wc .wc-scroll th .wc-phase{order:-1;flex:none;margin:0;padding:2px 6px;font-size:13px}
+body #main-workspace .wc .wc-scroll tbody th div>button{line-height:1.38;min-height:60px;display:block;min-width:0}

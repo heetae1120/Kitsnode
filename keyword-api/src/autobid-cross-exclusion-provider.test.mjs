@@ -97,3 +97,32 @@ test('unknown write result is never replayed and reports partial/unknown status'
 test('uncertain consume is a durable unknown fence without PUT',async()=>{
  const f=fixture({consumeThrows:true}),{request}=await f.prepare();assert.equal((await f.provider.apply(request)).status,'unconfirmed');assert.equal(f.getState(),'unknown');assert.equal(f.calls.filter(c=>c.method==='PUT').length,0);
 });
+
+test('one direct exclusion preserves manual metadata and existing cross entries and verifies the remote list again',async()=>{
+ const f=fixture();
+ f.targets.get('grp-a').target=[{keyword:'수동제외',type:2,date:123},{keyword:'미니보조배터리',type:1,date:124}];
+ f.targets.get('grp-b').target=[{keyword:'수동제외',type:2,date:123},{keyword:'리큐엠',type:1,date:125}];
+ const {request,plan}=await f.prepare();
+ plan.groups[0].managedRows=[{keyword:'미니보조배터리',matchType:'EXACT'}];
+ plan.groups[1].managedRows=[{keyword:'리큐엠',matchType:'EXACT'}];
+ plan.groups[0].directAdd={keyword:'새로 제외',matchType:'EXACT'};
+ request.planHash=crossExclusionPlanHash(plan);
+ const result=await f.provider.apply(request);
+ assert.equal(result.status,'observed_applied',JSON.stringify(result));
+ assert.equal(result.writeCount,1);
+ const index=f.calls.findIndex(call=>call.method==='PUT');
+ assert.deepEqual(JSON.parse(f.calls[index].body).target,[
+  {keyword:'수동제외',type:2,date:123},{keyword:'미니보조배터리',type:1,date:124},{keyword:'새로 제외',type:1}
+ ]);
+ assert.ok(f.calls.slice(index+1).some(call=>new URL(call.url).pathname==='/ncc/targets'));
+ assert.deepEqual(f.targets.get('grp-b').target,[{keyword:'수동제외',type:2,date:123},{keyword:'리큐엠',type:1,date:125}]);
+ assert.equal(f.getState(),'applied');
+});
+
+test('direct exclusion refuses incidental cross changes and never writes them',async()=>{
+ const f=fixture(),{request,plan}=await f.prepare();
+ plan.groups[0].directAdd={keyword:'새로 제외',matchType:'EXACT'};
+ request.planHash=crossExclusionPlanHash(plan);
+ assert.equal((await f.provider.apply(request)).reason,'invalid_plan');
+ assert.equal(f.calls.filter(call=>call.method==='PUT').length,0);
+});

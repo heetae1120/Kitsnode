@@ -16,6 +16,17 @@ test('cross boundary defaults OFF and rejects foreign origins and client-supplie
 test('prepared review has only allowed fields and authenticated server actor',async()=>{
  const f=fixture(),response=await f.handle(request());assert.equal(response.status,200);assert.deepEqual(await response.json(),review);assert.deepEqual(f.calls[0].actor,actor);assert.equal(f.calls[0].groups[0].productId,'nad-one');
 });
+test('direct review accepts one exact group and a normalized keyword without allowing caller-supplied rows',async()=>{
+ const received=[],f=fixture({store:{prepare_direct:async input=>{received.push(input);return review;}}});
+ const direct={...prepare,action:'prepare_direct',anchorGroupId:'grp-one',keyword:'직접제외'};
+ for(const requestBody of [{...direct,anchorGroupId:'grp-two'},{...direct,keyword:' 직접제외'},{...direct,remove:[]},{...direct,groups:[...direct.groups,{groupId:'grp-two',productId:'nad-two'}]}]){
+  assert.equal((await f.handle(request(requestBody))).status,400);
+ }
+ assert.equal(received.length,0);
+ assert.equal((await f.handle(request(direct))).status,200);
+ assert.deepEqual(received[0].actor,actor);
+ assert.equal(received[0].keyword,'직접제외');
+});
 test('confirm requires exact plan hash/version and apply remains independently disabled',async()=>{
  const f=fixture(),base={...scope,planId:review.planId,planVersion:review.planVersion,planHash:review.planHash,operationId:uuid(7)};
  assert.equal((await f.handle(request({action:'confirm',...base,planHash:'x'}))).status,400);

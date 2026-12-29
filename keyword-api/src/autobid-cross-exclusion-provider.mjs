@@ -29,6 +29,8 @@ export function crossExclusionPlanHash(plan){
  for(const g of plan.groups){
   if(!id(g?.groupId,'grp')||!uuid(g.profileId)||!Number.isSafeInteger(g.profileRevision)||g.profileRevision<1||!text(g.representativeKeyword)||!id(g.expectedTargetId,'tgt')||!hex(g.expectedSnapshotFingerprint)||!Number.isSafeInteger(g.ownershipRevision)||g.ownershipRevision<0||g.ownershipVerified!==true||!validRows(g.managedRows)||!validRows(g.desiredManaged)||g.desiredManaged.some(r=>r.matchType!=='EXACT'))return null;
  }
+ const direct=plan.groups.filter(g=>Object.hasOwn(g,'directAdd'));
+ if(direct.length>1||direct.some(g=>!validRows([g.directAdd])||g.directAdd.matchType!=='EXACT'||termKey(g.directAdd)===termKey({keyword:g.representativeKeyword,type:1})))return null;
  if(new Set(plan.groups.map(g=>g.groupId)).size!==plan.groups.length)return null;
  return hash(plan);
 }
@@ -96,7 +98,8 @@ export function createNaverCrossExclusionProvider({enabled=false,writeEnabled=fa
    if(g.managedRows.some(r=>!s.rows.some(p=>termKey(p)===termKey(r))))return failure('blocked','ownership_unverified');
    const managed=new Set(g.managedRows.map(termKey)),manual=s.rows.filter(r=>!managed.has(termKey(r)));
    const own={keyword:g.representativeKeyword,type:1};if(manual.some(r=>r.type===1?termKey(r)===termKey(own):g.representativeKeyword.normalize('NFC').toUpperCase().includes(r.keyword.normalize('NFC').toUpperCase())))return failure('blocked','representative_excluded_manually');
-   const desired=g.desiredManaged.map(r=>({keyword:r.keyword,type:1}));
+   if(g.directAdd&&s.rows.some(r=>termKey(r)===termKey(g.directAdd)))return failure('blocked','snapshot_changed');
+   const desired=[...g.desiredManaged,...(g.directAdd?[g.directAdd]:[])].map(r=>({keyword:r.keyword,type:1}));
    const union=[...s.rows,...desired.filter(r=>!s.rows.some(p=>termKey(p)===termKey(r)))];
    const final=[...manual,...desired.filter(r=>!manual.some(p=>termKey(p)===termKey(r))).map(r=>s.rows.find(p=>termKey(p)===termKey(r))??r)];
    if(union.length>70||final.length>70)return failure('blocked','intermediate_exclusion_limit');
@@ -104,6 +107,8 @@ export function createNaverCrossExclusionProvider({enabled=false,writeEnabled=fa
    if(rowHash(s.rows)!==rowHash(union))steps.push({stepId:`add:${g.groupId}`,groupId:g.groupId,targetId:s.targetId,phase:'add',expectedRowsHash:rowHash(s.rows),desiredRowsHash:rowHash(union)});
    if(rowHash(union)!==rowHash(final))steps.push({stepId:`remove:${g.groupId}`,groupId:g.groupId,targetId:s.targetId,phase:'remove',expectedRowsHash:rowHash(union),desiredRowsHash:rowHash(final)});
   }
+  const target=groups.find(g=>g.directAdd);
+  if(target&&(steps.length!==1||steps[0].phase!=='add'||steps[0].groupId!==target.groupId))return failure('blocked','invalid_plan');
   steps.sort((a,b)=>(a.phase==='add'?0:1)-(b.phase==='add'?0:1));
   const context={actor:{...input.actor},connectionId:input.connectionId,campaignId:input.campaignId,operationId:input.operationId,planId:input.planId,planVersion:input.planVersion,planHash:input.planHash};
   let reserved=false,inFlight=null,anyConsumed=false;

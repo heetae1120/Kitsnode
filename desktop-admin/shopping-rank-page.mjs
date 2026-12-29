@@ -25,7 +25,11 @@ export function collectShoppingAdRankDocument({expectedKeyword,expectedDevice='P
   const type=get('data-shp-contents-type'),group=get('data-shp-contents-grp'),inventory=get('data-shp-inventory'),adId=get('data-shp-contents-id');
   // Ignore organic cards even when the product ID or title matches our target.
   if(type!=='SA_prod'&&group!=='ad'&&inventory!=='lst*A')continue;
-  if(type!=='SA_prod'||group!=='ad'||inventory!=='lst*A'||typeof adId!=='string'||!/^nad-[A-Za-z0-9-]{1,100}$/.test(adId))return fail('inconsistent_ad_markers');
+  if(type!=='SA_prod'||group!=='ad'||inventory!=='lst*A'||typeof adId!=='string')return fail('inconsistent_ad_markers');
+  // PMax uses a shopping product identity, not a Search Ads material identity.
+  // Never invent a nad-* mapping or count its rank as verified target coverage.
+  if(/^pmax-[1-9][0-9]{0,19}$/.test(adId))continue;
+  if(!/^nad-[A-Za-z0-9-]{1,100}$/.test(adId))return fail('inconsistent_ad_markers');
   if(typeof anchor.getBoundingClientRect!=='function')return fail('visibility_unverified');
   const rect=anchor.getBoundingClientRect();if(!Number.isFinite(rect.width)||!Number.isFinite(rect.height))return fail('visibility_unverified');
   if(rect.width<=0||rect.height<=0)continue;

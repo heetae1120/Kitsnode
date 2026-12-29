@@ -79,6 +79,9 @@ export function createAutobidExecutionCore({enabled=false,store,read,plan,write,
   try{
    if(!inWindow()||await verifyAuthority({claim:c,phase:'before_write'})!==true||!inWindow()||await verifyEstimateBasis({claim:c,snapshot:second,proposal,phase:'before_write'})!==true||!inWindow()||await verifyFinalBidLimit({claim:c,snapshot:second,proposal,phase:'before_write'})!==true||!inWindow())return await finish('unconfirmed','authority_changed_after_intent');
    const response=await write({customerId:c.customerId,campaignId:c.campaignId,groupId:c.groupId,productId:c.productId,expectedBid:second.bid,newBid:proposal.bid,...intention});
+   // Only the trusted worker adapter may issue this after aborting all late
+   // continuations and durably recording that no PUT transport was invoked.
+   if(response?.status==='not_dispatched'&&response.reason==='write_not_dispatched')return await finish('blocked','write_not_dispatched');
    if(response?.status!=='accepted')return await finish('unconfirmed','write_unconfirmed');
   }catch{return await finish('unconfirmed','write_unconfirmed')}
   try{const after=await read(c);if(!validSnapshot(after)||after.bid!==proposal.bid)return await finish('unconfirmed','verification_mismatch')}catch{return await finish('unconfirmed','verification_unavailable')}

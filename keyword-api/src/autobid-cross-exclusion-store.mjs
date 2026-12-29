@@ -29,8 +29,9 @@ function deriveSteps(plan,snapshots){
  const steps=[];
  for(const g of plan.groups){
   const initial=snapshots[g.groupId],owned=new Set(g.managedRows.map(rowKey)),manual=initial.filter(r=>!owned.has(rowKey(r)));
-  const union=[...initial,...g.desiredManaged.filter(r=>!initial.some(p=>rowKey(p)===rowKey(r)))];
-  const final=[...manual,...g.desiredManaged.filter(r=>!manual.some(p=>rowKey(p)===rowKey(r)))];
+  const desired=[...g.desiredManaged,...(g.directAdd?[g.directAdd]:[])];
+  const union=[...initial,...desired.filter(r=>!initial.some(p=>rowKey(p)===rowKey(r)))];
+  const final=[...manual,...desired.filter(r=>!manual.some(p=>rowKey(p)===rowKey(r)))];
   if(union.length>70||final.length>70)throw Error('exclusion_limit');
   if(rowHash(initial)!==rowHash(union))steps.push({stepId:`add:${g.groupId}`,groupId:g.groupId,targetId:g.expectedTargetId,phase:'add',expectedRowsHash:rowHash(initial),desiredRowsHash:rowHash(union),desiredRows:union});
   if(rowHash(union)!==rowHash(final))steps.push({stepId:`remove:${g.groupId}`,groupId:g.groupId,targetId:g.expectedTargetId,phase:'remove',expectedRowsHash:rowHash(union),desiredRowsHash:rowHash(final),desiredRows:final});
@@ -93,8 +94,10 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
  }
  const present=row=>({ok:true,status:row.state==='prepared'?'review_required':row.state,planId:row.id,planVersion:Number(row.version),planHash:row.plan_hash,expiresAtMs:Number(row.expires_at_ms),groups:row.review});
  const read=async submitted=>{const x=copy(submitted);if(!x||!uuid(x.planId))return fail('invalid_input');return await transaction(x,'read',async db=>{const row=await planRow(db,x);return row?present(row):fail('not_found');})??fail('unavailable');};
- const prepare=async (submitted,preview=false)=>{
+ const prepare=async (submitted,preview=false,direct=false)=>{
   const x=copy(submitted);if(!x||!uuid(x.operationId)||!validGroups(x.groups))return fail('invalid_input');
+  const directKeyword=direct?x.keyword:null;
+  if(direct&&(!text(directKeyword)||directKeyword.normalize('NFC')!==directKeyword||x.groups.length!==1||x.anchorGroupId!==x.groups[0].groupId))return fail('invalid_input');
   // Proofs are reused only within this one prepare/preview and exact binding.
   const classified=new Map();let classificationBinding=null;
   const classifiedProof=(groups,binding)=>{
@@ -118,7 +121,7 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
    const anchor=identities.find(g=>g.groupId===x.anchorGroupId);if(!anchor)return fail('profiles_unavailable');
    x.groups=identities.filter(g=>g.shoppingProductId===anchor.shoppingProductId).map(({groupId,productId})=>({groupId,productId}));
   }
-  const requestHash=hash({groups:x.groups,connectionId:x.connectionId,campaignId:x.campaignId});
+  const requestHash=hash({groups:x.groups,connectionId:x.connectionId,campaignId:x.campaignId,...(direct?{directKeyword,anchorGroupId:x.anchorGroupId}:{})});
   const initial=await transaction(x,'write',async(db,c)=>{
    const old=(await db.query('SELECT * FROM kitsnode_autobid_admin.cross_exclusion_plans WHERE prepare_operation_id=$1 FOR UPDATE',[x.operationId])).rows[0];if(old)return old.actor_id===x.actor.id&&old.session_id===x.actor.sessionId&&old.connection_id===x.connectionId&&old.campaign_id===x.campaignId&&old.request_hash===requestHash?{replayed:present(old)}:fail('operation_conflict');
    const current=await profiles(db,c,x,x.groups),selectedPeers=await selectedMembership(db,x);if(!current||!selectedPeers)return fail('profiles_unavailable');const owned={};for(const g of x.groups){const own=await ownership(db,c,x,g.groupId);owned[g.groupId]=own?{targetId:own.target_id,revision:Number(own.revision),rows:own.managed_rows}:null;}return {ok:true,profiles:current,binding:baseBinding(c),owned,selectedPeers};
@@ -151,6 +154,16 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
   }
   const planned=planCrossExclusions({groups:planningGroups,assignments});if(planned.ok!==true||planned.status!=='ready_for_review')return {...fail('planning_conflict'),conflicts:planned.conflicts??[]};
   for(const g of groupsForPlan)g.desiredManaged=planned.plans.find(p=>p.scope.groupId===g.groupId).desired.map(r=>({keyword:r.keyword,matchType:'EXACT'}));
+  if(direct){
+   const target=groupsForPlan.find(g=>g.groupId===x.anchorGroupId);
+   const directAdd={keyword:directKeyword,matchType:'EXACT'};
+   if(rowKey(directAdd)===rowKey({keyword:target.representativeKeyword,matchType:'EXACT'}))return fail('direct_conflict');
+   if(snapshots[target.groupId].some(r=>rowKey(r)===rowKey(directAdd)))return fail('direct_existing');
+   // A direct request may add exactly one row. Do not use it to repair or
+   // alter the existing cross-exclusion plan for this cohort.
+   if(planned.plans.some(p=>p.add.length||p.remove.length))return fail('cross_plan_pending');
+   target.directAdd=directAdd;
+  }
   return await transaction(x,'write',async(db,c)=>{
    if(!same(initial.binding,baseBinding(c))||!same(initial.profiles,await profiles(db,c,x,x.groups))||!same(initial.selectedPeers,await selectedMembership(db,x)))return fail('state_changed');
    const nowMs=now();if(proof.verifiedUntilMs<=nowMs)return fail('cohort_unverified');
@@ -159,7 +172,12 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
    const version=Number((await db.query('SELECT coalesce(max(version),0)+1 AS next FROM kitsnode_autobid_admin.cross_exclusion_plans WHERE connection_id=$1 AND campaign_id=$2',[x.connectionId,x.campaignId])).rows[0].next);
    const plan={id:randomUUID(),version,connectionId:x.connectionId,campaignId:x.campaignId,confirmed:true,productCohortVerified:true,shoppingProductId:proof.shoppingProductId,groups:groupsForPlan};const planHash=crossExclusionPlanHash(plan);if(!planHash)return fail('invalid_plan');
    try{deriveSteps(plan,snapshots);}catch{return fail('intermediate_exclusion_limit');}
-   const review=planned.plans.map(p=>({groupId:p.scope.groupId,profileId:p.profileId,profileRevision:p.profileRevision,profileName:initial.profiles.find(g=>g.groupId===p.scope.groupId).name,representativeKeyword:groupsForPlan.find(g=>g.groupId===p.scope.groupId).representativeKeyword,add:p.add.map(r=>({keyword:r.keyword,matchType:r.matchType})),remove:p.remove.map(r=>({keyword:r.keyword,matchType:r.matchType})),preserve:p.preserve.map(r=>({keyword:r.keyword,matchType:r.matchType}))}));
+   const review=planned.plans.map(p=>{
+    const g=groupsForPlan.find(g=>g.groupId===p.scope.groupId);
+    const reviewRows=rows=>rows.map(r=>({keyword:r.keyword,matchType:r.matchType}));
+    return {groupId:p.scope.groupId,profileId:p.profileId,profileRevision:p.profileRevision,profileName:initial.profiles.find(g=>g.groupId===p.scope.groupId).name,representativeKeyword:g.representativeKeyword,
+     add:g.directAdd?[g.directAdd]:reviewRows(p.add),remove:reviewRows(p.remove),preserve:direct?snapshots[g.groupId]:reviewRows(p.preserve)};
+   });
    const row=(await db.query("INSERT INTO kitsnode_autobid_admin.cross_exclusion_plans(id,version,actor_id,session_id,connection_id,campaign_id,prepare_operation_id,request_hash,plan_hash,plan,snapshots,bindings,review,cohort_proof,state,expires_at_ms) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14::jsonb,'prepared',$15) RETURNING *",[plan.id,version,x.actor.id,x.actor.sessionId,x.connectionId,x.campaignId,x.operationId,requestHash,planHash,json(plan),json(snapshots),json(bindings),json(review),json({shoppingProductId:proof.shoppingProductId,verifiedUntilMs:proof.verifiedUntilMs,selectedPeers:initial.selectedPeers}),Math.min(nowMs+planTtlMs,proof.verifiedUntilMs)])).rows[0];return present(row);
   })??fail('unavailable');
  };
@@ -180,7 +198,7 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
    const own=await ownership(db,c,x,peer.groupId),manual=row.snapshots[peer.groupId].filter(r=>!peer.managedRows.some(o=>rowKey(o)===rowKey(r))),desired=peer.desiredManaged.filter(r=>!manual.some(m=>rowKey(m)===rowKey(r)));
    if(!own||own.target_id!==peer.expectedTargetId||Number(own.revision)!==peer.ownershipRevision+(row.applied_counts[peer.groupId]??0)||rowHash(own.managed_rows)!==rowHash(desired))return null;ownState.push({groupId:peer.groupId,revision:Number(own.revision),rows:own.managed_rows});
   }
-  const initial=row.snapshots[g.groupId],manual=initial.filter(r=>!g.managedRows.some(o=>rowKey(o)===rowKey(r))),final=[...manual,...g.desiredManaged.filter(r=>!manual.some(m=>rowKey(m)===rowKey(r)))],profile=overview.items.find(p=>p.id===g.profileId);
+  const initial=row.snapshots[g.groupId],manual=initial.filter(r=>!g.managedRows.some(o=>rowKey(o)===rowKey(r))),final=[...manual,...g.desiredManaged.filter(r=>!manual.some(m=>rowKey(m)===rowKey(r))),...(g.directAdd?[g.directAdd]:[])],profile=overview.items.find(p=>p.id===g.profileId);
   return {row,group:g,profile,binding:baseBinding(c),ownState,finalHash:rowHash(final),signature:hash({planId:row.id,planHash:row.plan_hash,operationId:row.applied_operation_id,binding:baseBinding(c),ownState,profiles:row.plan.groups.map(g=>({id:g.profileId,revision:g.profileRevision,keyword:g.representativeKeyword}))})};
  }
  const verifyAppliedProfile=async submitted=>{
@@ -240,7 +258,7 @@ export function createAutobidCrossExclusionStore({enabled=false,pool,trustedAdmi
   }
   return await transaction(x,'read',async(db,c)=>same(initial.binding,baseBinding(c))&&same(initial.profiles,await profiles(db,c,x,x.groups,true))?{ok:true,status:'inspection',observedAtMs:now(),groups}:fail('state_changed'))??fail('unavailable');
  };
- return Object.freeze({inspect,preview:submitted=>prepare(submitted,true),prepare,confirm,read,resolvePlan,resolveBinding,verifyAppliedProfile,journal:Object.freeze(journal)});
+ return Object.freeze({inspect,preview:submitted=>prepare(submitted,true),prepare_direct:submitted=>prepare(submitted,false,true),prepare,confirm,read,resolvePlan,resolveBinding,verifyAppliedProfile,journal:Object.freeze(journal)});
 }
 
 const numeric=x=>typeof x==='string'&&/^[1-9][0-9]{0,19}$/.test(x);

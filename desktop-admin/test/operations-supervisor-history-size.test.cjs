@@ -30,3 +30,22 @@ test('an over-recovery-bound history remains untouched and produces a diagnostic
 test('invalid history JSON is preserved without replacing it with empty successful history',async t=>{
  const f=await fixture(t);await fs.writeFile(f.file,'{not valid');assert.equal((await f.host.runNow()).state,'attention');assert.equal(await fs.readFile(f.file,'utf8'),'{not valid');
 });
+const {repairOperationsHistory}=require('../operations-history-repair.cjs');
+test('standalone recovery preserves exact backup bytes, ordered events, stable segments and is idempotent',async t=>{
+ const f=await fixture(t),options={root:f.root,actorId:f.actorId,connectionId:f.connectionId,date:'2026-12-17'};
+ f.history.events=Array.from({length:8},(_,i)=>({observedAtMs:i,digest:String(i),products:[],pad:'x'.repeat(600000)}));const bytes=body(f.history);await fs.writeFile(f.file,bytes);
+ const dry=await repairOperationsHistory(options);assert.equal(dry.changed,true);assert.equal(dry.applied,false);assert.equal(await fs.readFile(f.file,'utf8'),bytes);
+ const r=await repairOperationsHistory({...options,apply:true,expectedSha256:dry.originalSha256});assert.equal(r.applied,true);
+ assert.equal(await fs.readFile(path.join(f.folder,'복구백업','2026-12-17-'+r.originalSha256+'.json'),'utf8'),bytes);
+ const names=(await fs.readdir(f.folder)).filter(n=>/^2026-12-17-[a-f0-9]{64}\.json$/.test(n)),chunks=await Promise.all(names.map(async n=>JSON.parse(await fs.readFile(path.join(f.folder,n),'utf8'))));
+ chunks.sort((a,b)=>a.events[0].observedAtMs-b.events[0].observedAtMs);const tail=JSON.parse(await fs.readFile(f.file,'utf8'));
+ assert.deepEqual([...chunks.flatMap(c=>c.events),...tail.events],f.history.events);assert.equal(tail.events.length,1);
+ assert.equal((await repairOperationsHistory({...options,apply:true})).changed,false);assert.equal((await f.host.runNow()).state,'ready');
+});
+test('standalone recovery rejects stale CAS and foreign identity without overwriting the live file',async t=>{
+ const f=await fixture(t),options={root:f.root,actorId:f.actorId,connectionId:f.connectionId,date:'2026-12-17',apply:true};
+ f.history.events=Array.from({length:8},(_,i)=>({observedAtMs:i,pad:'x'.repeat(600000)}));await fs.writeFile(f.file,body(f.history));
+ await assert.rejects(repairOperationsHistory({...options,expectedSha256:'a'.repeat(64)}),/history_changed/);
+ const changed=body({...f.history,events:f.history.events.slice(-1)});await assert.rejects(repairOperationsHistory({...options,beforeCommit:()=>fs.writeFile(f.file,changed)}),/history_changed/);assert.equal(await fs.readFile(f.file,'utf8'),changed);
+ await fs.writeFile(f.file,body({...f.history,actorId:randomUUID()}));const foreign=await fs.readFile(f.file,'utf8');await assert.rejects(repairOperationsHistory(options),/history_identity_invalid/);assert.equal(await fs.readFile(f.file,'utf8'),foreign);
+});

@@ -216,13 +216,13 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
     },
     listCollectionTargets({actor}={}){return transaction(actor,async(client,actor)=>{
       const registry=await lockAdministrator(client,actor,trustedAdminActorId);if(!registry)return null;
-      const rows=(await client.query(`SELECT c.*,d.product_id,t.campaign_id,t.group_id
-        FROM kitsnode_autobid_admin.product_drafts d JOIN kitsnode_autobid_admin.connections c ON c.id=d.connection_id
-        JOIN kitsnode_autobid_admin.product_targets t ON t.connection_id=c.id AND t.product_id=d.product_id
+      const rows=(await client.query(`SELECT c.*,t.product_id,t.campaign_id,t.group_id
+        FROM kitsnode_autobid_admin.product_targets t JOIN kitsnode_autobid_admin.connections c ON c.id=t.connection_id
+
         WHERE c.active AND c.read_allowed AND c.delegation_expires_at>clock_timestamp()
           AND d.generation=c.delegation_generation AND t.active AND t.connection_generation=c.connection_generation AND t.delegation_generation=c.delegation_generation
           AND kitsnode_autobid_admin.subject_health(c.owner_id) AND NOT kitsnode_autobid_admin.lifecycle_blocked(c.owner_id)
-        ORDER BY c.id,d.product_id LIMIT 1001`)).rows;
+        ORDER BY c.id,t.product_id LIMIT 1001`)).rows;
       if(rows.length>1000)return null;
       return {ok:true,targets:rows.map(row=>({...binding({...row,authority_generation:authorityGeneration(registry)}),adAccountId:row.ad_account_id,productId:row.product_id,campaignId:row.campaign_id,groupId:row.group_id}))};
     });},
@@ -232,8 +232,8 @@ export function createAutobidAdminPostgresStore({enabled=false,pool,trustedAdmin
         const c=await guard(client,actor,submitted.connectionId,'read');if(!c)return null;
         const currentBinding={...binding(c),adAccountId:c.ad_account_id,productId:submitted.productId,campaignId:submitted.campaignId,groupId:submitted.groupId};
         if(fingerprintPerformanceBinding(currentBinding)!==fingerprintPerformanceBinding(submitted))return null;
-        const managed=(await client.query(`SELECT 1 FROM kitsnode_autobid_admin.product_drafts d JOIN kitsnode_autobid_admin.product_targets t USING(connection_id,product_id)
-          WHERE d.connection_id=$1 AND d.product_id=$2 AND d.generation=$3 AND t.active AND t.connection_generation=$4 AND t.delegation_generation=$3 AND t.campaign_id=$5 AND t.group_id=$6 FOR SHARE OF d,t`,[c.id,submitted.productId,c.delegation_generation,c.connection_generation,submitted.campaignId,submitted.groupId])).rows.length===1;
+        const managed=(await client.query(`SELECT 1 FROM kitsnode_autobid_admin.product_targets t
+          WHERE t.connection_id=$1 AND t.product_id=$2 AND d.generation=$3 AND t.active AND t.connection_generation=$4 AND t.delegation_generation=$3 AND t.campaign_id=$5 AND t.group_id=$6 FOR SHARE OF t`,[c.id,submitted.productId,c.delegation_generation,c.connection_generation,submitted.campaignId,submitted.groupId])).rows.length===1;
         if(!managed)return null;
         const row=(await client.query(`SELECT NOT(count(*)=7 AND min(observed_at_ms)>=extract(epoch FROM clock_timestamp()-interval '1 hour')*1000) AS due
           FROM kitsnode_autobid_admin.performance_days WHERE connection_id=$1 AND product_id=$2 AND binding_fingerprint=$3

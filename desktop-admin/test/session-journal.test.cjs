@@ -80,3 +80,26 @@ test('abrupt child process exit leaves the flushed issuance marker blocking a ne
  const journal=f.open();let signIns=0;const lifecycle=createSessionLifecycle({enabled:true,journal,provider:{...provider(),signIn:async()=>{signIns++;return session}},now:()=>100});
  assert.equal(journal.read().kind,'login');assert.deepEqual(await lifecycle.login(),{status:'unavailable'});assert.equal(signIns,0);journal.close();
 });
+
+test('shutdown reconciles one active session after an unconfirmed logout only with exact absence proof',async t=>{
+ for(const absent of [true,false]){
+  const f=fixture(t),journal=f.open();
+  let checked=0;
+  const lifecycle=createSessionLifecycle({
+   enabled:true,journal,now:()=>100,
+   provider:{...provider(),revoke:async()=>false},
+   confirmJournalRevoked:async record=>{
+    checked++;
+    assert.deepEqual(record,journal.read());
+    assert.equal(record.kind,'active');
+    return absent;
+   }
+  });
+  assert.equal((await lifecycle.login()).status,'authenticated');
+  const record=journal.read();
+  assert.deepEqual(await lifecycle.shutdown(),{status:'signed_out',revocation:absent?'confirmed':'unconfirmed'});
+  assert.equal(checked,1);
+  assert.deepEqual(journal.read(),absent?null:record);
+  journal.close();
+ }
+});

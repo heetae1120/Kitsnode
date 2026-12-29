@@ -34,11 +34,18 @@ test('explicit stop while reconnect is pending cancels connection intent and lat
 
 test('known PMax cards do not block nad material detection or fabricate contiguous coverage',async()=>{
  const {collectShoppingAdRankDocument:reader}=await import(require('node:url').pathToFileURL(path.join(extension,'ad-rank-page.mjs')).href);
- const card=(id,rank)=>({getBoundingClientRect:()=>({width:100,height:20}),getAttribute:k=>({'data-shp-contents-id':id,'data-shp-contents-type':'SA_prod','data-shp-contents-grp':'ad','data-shp-inventory':'lst*A','data-shp-contents-rank':String(rank+1),'data-shp-contents-dtl':JSON.stringify([{key:'nv_mid',value:String(100+rank)},{key:'ad_expose_order',value:String(rank)}])}[k]??null)});
+ const card=(id,rank,inventory='lst*A')=>({getBoundingClientRect:()=>({width:100,height:20}),getAttribute:k=>({'data-shp-contents-id':id,'data-shp-contents-type':'SA_prod','data-shp-contents-grp':'ad','data-shp-inventory':inventory,'data-shp-contents-rank':String(rank+1),'data-shp-contents-dtl':JSON.stringify([{key:'nv_mid',value:String(100+rank)},{key:'ad_expose_order',value:String(rank)}])}[k]??null)});
  let nodes=[card('pmax-123',1),card('nad-owned-target',8)];const context={URL,Date,navigator:{userAgent:'Chrome Windows'},location:{href:'https://search.shopping.naver.com/search/all?query=fixture'},document:{body:{innerText:'fixture'},querySelectorAll:()=>nodes}};
  const run=()=>vm.runInNewContext('('+reader.toString()+')({expectedKeyword:"fixture"})',context);
  const good=run();assert.equal(good.ok,true);assert.equal(good.ads.length,1);assert.equal(good.ads[0].rank,8);assert.equal(good.ads[0].adId,'nad-owned-target');assert.equal(good.searchedThroughRank,0);
  nodes=[card('pmax-invalid',1),card('nad-owned-target',8)];assert.equal(run().reason,'inconsistent_ad_markers');
+ nodes=[card('nad-first',1,'img*A'),card('pmax-123',2,'img*A'),card('nad-owned-target',3,'img*A')];
+ const grid=run();assert.equal(grid.ok,true);assert.equal(grid.searchedThroughRank,1);
+ assert.equal(JSON.stringify(grid.ads.map(row=>[row.adId,row.rank])),JSON.stringify([['nad-first',1],['nad-owned-target',3]]));
+ nodes=[card('nad-first',1,'other*A')];assert.equal(run().reason,'inconsistent_ad_markers');
+ nodes=[card('bad-id',1,'img*A')];assert.equal(run().reason,'inconsistent_ad_markers');
+ nodes=[card('nad-first',0,'img*A')];assert.equal(run().reason,'invalid_ad_metadata');
+ nodes=[card('nad-first',1,'img*A'),card('nad-duplicate',1,'img*A')];assert.equal(run().reason,'conflicting_ad_rank');
 });
 
 test('scrolling accumulates lazy lower ads even when earlier cards leave the rendered DOM',async()=>{
@@ -77,8 +84,8 @@ test('restriction discovered lower on the page invalidates accumulated absence w
  assert.equal(sent[0].result.reason,'access_restricted');assert.equal(depth,1);assert.equal(f.calls.filter(x=>x[0]==='create').length,1);assert.equal(f.calls.filter(x=>x[0]==='update').length,0);await c.dispose();
 });
 
-test('manifest pins its exact ID with only shopping host, scripting and native messaging; reader matches audited source',async()=>{
- const m=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8')),bytes=Buffer.from(m.key,'base64'),id=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,32).replace(/[0-9a-f]/g,c=>String.fromCharCode(97+parseInt(c,16)));assert.equal(id,p.extensionId);assert.deepEqual(m.permissions,['scripting','nativeMessaging']);assert.deepEqual(m.host_permissions,['https://search.shopping.naver.com/*']);assert.equal(m.content_scripts,undefined);assert.equal(m.externally_connectable,undefined);assert.equal(await fs.readFile(path.join(extension,'ad-rank-page.mjs'),'utf8'),await fs.readFile(path.resolve(extension,'../shopping-capture/ad-rank-page.mjs'),'utf8'));
+test('manifest pins exact identity and shopping host with scoped recovery storage/alarms; reader matches audited source',async()=>{
+ const m=JSON.parse(await fs.readFile(path.join(extension,'manifest.json'),'utf8')),bytes=Buffer.from(m.key,'base64'),id=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,32).replace(/[0-9a-f]/g,c=>String.fromCharCode(97+parseInt(c,16)));assert.equal(id,p.extensionId);assert.deepEqual(m.permissions,['scripting','nativeMessaging','storage','alarms']);assert.deepEqual(m.host_permissions,['https://search.shopping.naver.com/*']);assert.equal(m.content_scripts,undefined);assert.equal(m.externally_connectable,undefined);assert.equal(await fs.readFile(path.join(extension,'ad-rank-page.mjs'),'utf8'),await fs.readFile(path.resolve(extension,'../shopping-capture/ad-rank-page.mjs'),'utf8'));
 });
 test('bounded little-endian framing handles split messages and rejects oversized, invalid UTF8 or incomplete input',()=>{
  let messages=[],errors=0;const d=p.createFrameDecoder({onMessage:x=>messages.push(x),onError:()=>errors++}),frame=p.encodeFrame({v:1,type:'ready'});for(const b of frame)d.push(Buffer.from([b]));assert.deepEqual(messages,[{v:1,type:'ready'}]);d.push(Buffer.concat([frame,frame]));assert.equal(messages.length,3);const bad=Buffer.alloc(4);bad.writeUInt32LE(p.MAX_FRAME_BYTES+1);d.push(bad);assert.equal(errors,1);d.push(frame);assert.equal(messages.length,3);assert.throws(()=>p.encodeFrame({html:'X'.repeat(p.MAX_FRAME_BYTES)}));
@@ -152,4 +159,62 @@ test('real Chromium32-uppercase-hex document token succeeds while RFC UUID, zero
 
 test('document token format cannot replace a request RFC UUID or weaken current request/context binding',async()=>{
  const {createChromeRankSourceController}=await import(require('node:url').pathToFileURL(path.join(extension,'source-controller.mjs')).href),messages=event(),disconnects=event(),sent=[],port={onMessage:messages,onDisconnect:disconnects,postMessage:x=>sent.push(x),disconnect(){disconnects.emit();}},f=fakeChrome({connectNative:()=>port}),c=createChromeRankSourceController({sleep:async()=>{},chrome:f.chrome,now:()=>NOW});c.start();messages.emit({v:1,type:'ready'});messages.emit({...request(),requestId:'0123456789ABCDEF5A5A5A5AA5A5A5A5'});await new Promise(r=>setImmediate(r));assert.equal(c.status().active,false);assert.equal(sent.length,0);assert.equal(f.calls.some(x=>x[0]==='create'),false);await c.dispose();
+});
+
+test('native reconnect survives more than twelve losses, caps delay and explicit stop cancels it',async()=>{
+ const {createChromeRankSourceController}=await import(require('node:url').pathToFileURL(path.join(extension,'source-controller.mjs')).href);
+ const ports=[],timers=new Map(),intents=[];let seq=0;
+ const f=fakeChrome({connectNative:()=>{const port={onMessage:event(),onDisconnect:event(),disconnect(){this.onDisconnect.emit();}};ports.push(port);return port;}});
+ const c=createChromeRankSourceController({chrome:f.chrome,onIntentChange:x=>intents.push(x),setTimer:(fn,delay)=>{timers.set(++seq,{fn,delay});return seq;},clearTimer:id=>timers.delete(id)});
+ c.start();
+ for(let i=0;i<100;i++){
+  ports.at(-1).onDisconnect.emit();await new Promise(setImmediate);
+  assert.equal(timers.size,1);const retry=[...timers.values()][0];assert.ok(retry.delay>=2000&&retry.delay<=60000);if(i>=5)assert.equal(retry.delay,60000);
+  const count=ports.length;c.start();assert.equal(ports.length,count,'alarm cannot bypass a pending backoff');
+  timers.clear();retry.fn();
+ }
+ assert.equal(ports.length,101);assert.equal(c.status().desired,true);assert.deepEqual(intents,[true]);
+ ports.at(-1).onMessage.emit({v:1,type:'ready'});assert.equal(c.status().ready,true);
+ await c.stop();assert.deepEqual(intents,[true,false]);assert.equal(timers.size,0);assert.equal(f.calls.some(x=>x[0]==='create'),false);await c.dispose();
+});
+
+test('durable enabled preference restores after worker/browser restart; stop survives restart and alarms',async()=>{
+ const {installChromeRankBackground,RECONNECT_ALARM,RECONNECT_KEY}=await import(require('node:url').pathToFileURL(path.join(extension,'background.mjs')).href);
+ const stored={},alarms=new Map(),clicked=event(),alarm=event(),startup=event(),installed=event(),ports=[];
+ const f=fakeChrome({connectNative:()=>{const p={onMessage:event(),onDisconnect:event(),disconnect(){this.onDisconnect.emit();}};ports.push(p);return p;}});
+ f.chrome.action.onClicked=clicked;f.chrome.runtime.onStartup=startup;f.chrome.runtime.onInstalled=installed;
+ f.chrome.storage={local:{get:async key=>({[key]:stored[key]}),set:async x=>Object.assign(stored,x)}};
+ f.chrome.alarms={onAlarm:alarm,get:async key=>alarms.get(key),create:async(key,value)=>alarms.set(key,value),clear:async key=>alarms.delete(key)};
+ let b=installChromeRankBackground({chrome:f.chrome});await b.ready;assert.equal(ports.length,0,'fresh install requires explicit connection');
+ clicked.emit();await b.settled();assert.equal(ports.length,1);assert.equal(stored[RECONNECT_KEY],true);assert.equal(alarms.get(RECONNECT_ALARM).periodInMinutes,1);
+ ports.at(-1).onMessage.emit({v:1,type:'ready'});alarm.emit({name:'foreign'});alarm.emit({name:RECONNECT_ALARM});await b.settled();assert.equal(ports.length,1,'no duplicate connected host');
+ await b.dispose();assert.equal(stored[RECONNECT_KEY],true,'worker eviction preserves intent');alarms.clear();
+ b=installChromeRankBackground({chrome:f.chrome});await b.ready;await b.settled();assert.equal(ports.length,2);assert.equal(alarms.has(RECONNECT_ALARM),true,'missing alarm recreated');
+ ports.at(-1).onMessage.emit({v:1,type:'ready'});startup.emit();installed.emit();await b.settled();assert.equal(ports.length,2);
+ clicked.emit();await b.settled();assert.equal(stored[RECONNECT_KEY],false);assert.equal(alarms.has(RECONNECT_ALARM),false);
+ alarm.emit({name:RECONNECT_ALARM});await b.settled();assert.equal(ports.length,2,'queued alarm cannot undo a manual stop');await b.dispose();
+ b=installChromeRankBackground({chrome:f.chrome});await b.ready;assert.equal(ports.length,2,'manual stop persists across browser restart');assert.equal(f.calls.some(x=>x[0]==='create'),false);await b.dispose();
+});
+
+test('actual native pipe reconnects to recreated program endpoint after an extended absence',{skip:process.platform!=='win32'},async t=>{
+ const {createChromeRankSourceController}=await import(require('node:url').pathToFileURL(path.join(extension,'source-controller.mjs')).href);
+ const folder=await temporary(t),endpointFile=path.join(folder,'endpoint.json'),tasks=[],timers=new Map();let seq=0,collector;
+ const f=fakeChrome({connectNative:()=>{
+  const stdin=new PassThrough(),stdout=new PassThrough();let closed=false;
+  const port={onMessage:event(),onDisconnect:event(),postMessage:x=>stdin.write(p.encodeFrame(x)),disconnect(){if(closed)return;closed=true;stdin.end();this.onDisconnect.emit();}};
+  const decoder=p.createFrameDecoder({onMessage:x=>port.onMessage.emit(x),onError:()=>port.disconnect()});stdout.on('data',decoder.push);
+  tasks.push(runChromeRankNativeHost({origin:allowedOrigin,endpointFile,stdin,stdout}).finally(()=>port.disconnect()));return port;
+ }});
+ const c=createChromeRankSourceController({chrome:f.chrome,now:()=>NOW,sleep:async()=>{},setTimer:(fn,delay)=>{timers.set(++seq,{fn,delay});return seq;},clearTimer:id=>timers.delete(id)});
+ t.after(async()=>{await c.dispose();collector?.dispose();await Promise.all(tasks);});
+ c.start();await until(()=>timers.size===1);
+ const retry=()=>{const r=[...timers.values()][0];assert.ok(r);timers.clear();r.fn();};
+ // Simulated long downtime spans 20 failed native launches, beyond old cutoff.
+ for(let i=0;i<20;i++){retry();await until(()=>timers.size===1);}
+ collector=createChromeRankCollector({enabled:true,endpointFile,now:()=>NOW});assert.equal(await collector.ready,true);retry();await until(()=>c.status().ready);
+ assert.equal((await collector.observe({keyword:'합성 A',device:'PC',surface:'SHOPPING_SEARCH'})).ok,true);
+ collector.dispose();await until(()=>timers.size===1);await until(()=>!require('node:fs').existsSync(endpointFile));
+ collector=createChromeRankCollector({enabled:true,endpointFile,now:()=>NOW});assert.equal(await collector.ready,true);retry();await until(()=>c.status().ready);
+ assert.equal((await collector.observe({keyword:'합성 A',device:'PC',surface:'SHOPPING_SEARCH'})).ok,true);
+ assert.equal(f.tabs.has(999),true);assert.equal(f.calls.filter(x=>x[0]==='create').length,2);
 });

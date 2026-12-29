@@ -17,7 +17,7 @@ const draft=x=>{
  if(!x.windows.every(w=>exact(w,fields)&&fields.every(k=>Number.isInteger(w[k]))&&w.day>=0&&w.day<=6&&w.startMinute>=0&&w.startMinute<1440&&w.endMinute>w.startMinute&&w.endMinute<=1440&&w.pcRank>=1&&w.pcRank<=3&&w.mobileRank>=1&&w.mobileRank<=4&&bid(w.maxBid)&&w.maxBid>=x.minBid&&w.maxBid<=x.maxBid))return false;
  return !x.windows.some((a,i)=>x.windows.some((b,j)=>i<j&&a.day===b.day&&a.startMinute<b.endMinute&&b.startMinute<a.endMinute));
 };
-function validCatalog(input){const fields={campaigns:['action','connectionId'],groups:['action','connectionId','campaignId'],products:['action','connectionId','campaignId','groupId'],keywords:['action','connectionId','campaignId','groupId']};return Object.hasOwn(fields,input?.action)&&exact(input,fields[input.action])&&uuid(input.connectionId)&&(input.action==='campaigns'||id(input.campaignId,'cmp'))&&(!['products','keywords'].includes(input.action)||id(input.groupId,'grp'));}
+function validCatalog(input){const fields={bizmoney:['action','connectionId'],campaigns:['action','connectionId'],groups:['action','connectionId','campaignId'],products:['action','connectionId','campaignId','groupId'],keywords:['action','connectionId','campaignId','groupId']};return Object.hasOwn(fields,input?.action)&&exact(input,fields[input.action])&&uuid(input.connectionId)&&(['campaigns','bizmoney'].includes(input.action)||id(input.campaignId,'cmp'))&&(!['products','keywords'].includes(input.action)||id(input.groupId,'grp'));}
 function validItems(items,action){
  if(!Array.isArray(items)||items.length>1000)return false;
  const prefix={campaigns:'cmp',groups:'grp',products:'nad',keywords:'nkw'}[action];
@@ -34,8 +34,8 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
  if(enabled!==true)return()=>{};
  if(typeof ipcMain?.handle!=='function'||typeof ipcMain?.removeHandler!=='function'||!webContents||![getSession,subscribeSession,transport].every(f=>typeof f==='function'))throw Error('invalid_configuration');
  for(const value of [serverOrigin,requestOrigin]){let u;try{u=new URL(value)}catch{throw Error('invalid_configuration')}if(u.protocol!=='https:'||u.origin!==value||u.username||u.password)throw Error('invalid_configuration')}
- let active=true,epoch=0,lastSessionKey,catalogController;const proofs=new Map(),reads=new Map(),writes=new Set(),channels=[],targetScopes=new Map();
- const invalidate=()=>{epoch++;lastSessionKey=undefined;catalogController?.abort();catalogController=undefined;proofs.clear();reads.clear()};
+ let active=true,epoch=0,lastSessionKey,catalogController,balanceController;const proofs=new Map(),reads=new Map(),writes=new Set(),channels=[],targetScopes=new Map();
+ const invalidate=()=>{epoch++;lastSessionKey=undefined;catalogController?.abort();catalogController=undefined;balanceController?.abort();balanceController=undefined;proofs.clear();reads.clear()};
  const unsubscribe=subscribeSession(invalidate);if(typeof unsubscribe!=='function')throw Error('invalid_configuration');
  const senderOK=e=>active&&e?.sender===webContents&&e.senderFrame===webContents.mainFrame&&e.senderFrame?.url==='kitsadmin://ui/index.html'&&!webContents.isDestroyed();
  const request=async(session,path,body,signal)=>transport(serverOrigin+path,{method:'POST',headers:{origin:requestOrigin,authorization:`Bearer ${session.token}`,'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',credentials:'omit',cache:'no-store',signal:path==='/api/admin/catalog'?(catalogTimeoutMs===null?signal:AbortSignal.any([signal,AbortSignal.timeout(catalogTimeoutMs)])):AbortSignal.timeout(10000)});
@@ -50,7 +50,14 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
   if(read){if(reads.size>=100&&!reads.has(key))return unavailable();readTicket=Symbol();reads.set(key,readTicket);proofs.delete(key)}
   if(save){proof=proofs.get(key);proofs.delete(key);reads.delete(key);if(!proof)return unavailable();writes.add(key)}
   const controller=catalog?new AbortController():null;
-  if(controller){catalogController?.abort();catalogController=controller;}
+  // A background balance refresh must not cancel the product hierarchy read.
+  if(controller&&input.action==='bizmoney'){
+   balanceController?.abort();
+   balanceController=controller;
+  }else if(controller){
+   catalogController?.abort();
+   catalogController=controller;
+  }
   try{
    const current=await getSession();if(!senderOK(event)||!validSession(current)){invalidate();return unavailable()}
    const session={actorId:current.actorId,sessionId:current.sessionId,token:current.token};const tokenDigest=createHash('sha256').update(session.token).digest('hex'),sessionKey=`${session.actorId}:${session.sessionId}:${tokenDigest}`;
@@ -66,6 +73,10 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
    if(save&&response.status===409)return exact(data,['ok','reason'])&&data.ok===false&&data.reason==='version_conflict'?{status:'conflict'}:unavailable();
    if(response.status!==200)return unavailable();
    if(list)return exact(data,['ok','items'])&&data.ok===true&&Array.isArray(data.items)&&data.items.length<=1000&&new Set(data.items.map(x=>x.productId)).size===data.items.length&&data.items.every(x=>exact(x,['productId','campaignId','groupId','settings'])&&id(x.productId,'nad')&&nullable(v=>id(v,'cmp'),x.campaignId)&&nullable(v=>id(v,'grp'),x.groupId)&&(x.settings===null||draft(x.settings)))?{status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,items:data.items}:unavailable();
+   if(catalog&&input.action==='bizmoney'){
+    if(!exact(data,['ok','amount'])||data.ok!==true||!(Number.isFinite(data.amount)&&Math.abs(Number(data.amount))<=Number.MAX_SAFE_INTEGER))return unavailable();
+    return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,amount:data.amount};
+   }
    if(catalog){if(!exact(data,['ok','items','complete'])||data.ok!==true||data.complete!=='unknown'||!validItems(data.items,input.action))return unavailable();if(input.action==='products'){for(const item of data.items){if(targetScopes.size>=1000)targetScopes.clear();targetScopes.set(`${input.connectionId}:${item.id}`,{connectionId:input.connectionId,campaignId:input.campaignId,groupId:input.groupId,productId:item.id});}}return {status:'ready',actorId:session.actorId,sessionId:session.sessionId,connectionId:input.connectionId,items:data.items,complete:'unknown'};}
    if(read&&exact(data,['ok','mode','execution','budgetEnforced','generation','revision','settings'])&&data.ok===true&&data.mode==='draft_only'&&data.execution==='disabled'&&data.budgetEnforced===false&&uuid(data.generation)&&revision(data.revision)&&(data.settings===null||draft(data.settings))&&reads.get(key)===readTicket&&!writes.has(key)){
     if(proofs.size>=100&&!proofs.has(key))proofs.delete(proofs.keys().next().value);proofs.set(key,{actorId:session.actorId,sessionId:session.sessionId,tokenDigest,generation:data.generation,revision:data.revision});
@@ -73,7 +84,7 @@ function installProductDataBridge({enabled=false,ipcMain,webContents,getSession,
    }
    if(save&&exact(data,['ok','mode','execution','budgetEnforced','revision','replayed'])&&data.ok===true&&data.mode==='draft_only'&&data.execution==='disabled'&&data.budgetEnforced===false&&data.revision===input.expectedRevision+1&&typeof data.replayed==='boolean')return {status:'saved',revision:data.revision};
    return unavailable();
-  }catch{return unavailable()}finally{if(controller&&catalogController===controller)catalogController=undefined;if(read&&reads.get(key)===readTicket)reads.delete(key);if(save)writes.delete(key)}
+  }catch{return unavailable()}finally{if(controller&&catalogController===controller)catalogController=undefined;if(controller&&balanceController===controller)balanceController=undefined;if(read&&reads.get(key)===readTicket)reads.delete(key);if(save)writes.delete(key)}
  };
  try{for(const [channel,action] of [['admin-catalog:read','catalog'],['product-drafts:list','list'],['product-drafts:read','read'],['product-drafts:save','save']]){ipcMain.handle(channel,handle(action));channels.push(channel)}}catch(error){active=false;try{unsubscribe()}catch{}for(const channel of channels)ipcMain.removeHandler(channel);throw error}
  return()=>{if(!active)return;active=false;invalidate();try{unsubscribe()}catch{}for(const channel of channels)ipcMain.removeHandler(channel)};

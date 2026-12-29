@@ -20,10 +20,10 @@ import {validateReleasePath,regularSource,inventory,inventoryDigest,verifyWindow
 export {validateReleasePath,regularSource,inventory,inventoryDigest} from './windows-release-manifest.mjs';
 export const chromeRankExtensionFiles=Object.freeze(['manifest.json','background.mjs','source-controller.mjs','ad-rank-page.mjs'].map(x=>'browser-extension/chrome-rank-source/'+x));
 export function validateRuntimeSourcePath(file){validateReleasePath(file);if(chromeRankExtensionFiles.includes(file)||file==='browser-extension/shopping-capture/ad-rank-page.mjs')return file;if(!/^(?:scripts\/|keyword-api\/|src\/lib\/|supabase\/|desktop-admin\/)/.test(file)||! /\.(?:mjs|ts|cjs|ps1|cmd|cs|js|css|html|sql)$/.test(file)||/\.(?:test|spec)\./.test(file)||/\/(?:node_modules|secrets|settings|dist|tests?)\//i.test(file))throw Error('unexpected_runtime_source');return file;}
-const scripts=Object.freeze(['confirm-admin-session-absent','autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection','install-connection-authorization','update-standing-connection','update-online-enrollment','update-supervision-cloud','update-registered-overview','install-keyword-operations','manage-rule-maintenance']);
+const scripts=Object.freeze(['confirm-admin-session-absent','terminate-admin-recovery-session','autostart-health','windows-installed-launch','windows-release-install','manage-admin-settings','installed-autostart-plan','verify-windows-operations','install-managed-connection','install-connection-authorization','update-standing-connection','update-online-enrollment','update-supervision-cloud','update-registered-overview','install-keyword-operations','manage-rule-maintenance']);
 const supportScripts=Object.freeze(['update-chrome-rank-extension-windows.ps1','install-chrome-rank-source-windows.ps1','provision-rank-source-windows.ps1','install-keyword-operations-windows.ps1','install-keyword-operations-windows.cmd','update-standing-connection-windows.ps1','update-online-enrollment-windows.ps1','update-supervision-cloud-windows.ps1','update-registered-overview-windows.ps1','admin-performance-settings.ps1','admin-settings-guard.ps1','admin-settings-write-lease.ps1','manage-admin-settings-windows.ps1','manage-admin-settings-windows.cmd','autostart-job.cs',
  'confirm-journal-session-windows.ps1','read-admin-runtime-credential.ps1','read-admin-worker-credential.ps1','update-admin-naver-windows.ps1','update-admin-naver-windows.cmd','set-admin-password-windows.ps1','set-admin-password-windows.cmd','install-managed-connection-windows.ps1','install-managed-connection-windows.cmd','install-connection-authorization-windows.ps1','install-connection-authorization-windows.cmd','provision-admin-standalone-windows.ps1',
- 'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','observe-installed-reboot-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
+ 'start-admin-server-windows.ps1','run-admin-installed-windows.ps1','recover-installed-session-at-startup.ps1','manage-installed-autostart-windows.ps1','manage-installed-autostart-windows.cmd','run-installed-autostart-windows.ps1','observe-installed-reboot-windows.ps1','autostart-common.ps1','recover-windows-install-lock.ps1','recover-windows-install-lock.cmd','install-lock-recovery.cs']);
 export const immutableSql=Object.freeze([
  'keyword-api/sql/autobid-standalone-bootstrap.sql',
  ...['20261201124325_autobid_admin_persistent_store','20261201125651_autobid_persistent_execution_ledger',
@@ -127,6 +127,11 @@ export async function buildWindowsRelease({repoRoot=root,nodePath,powershellRoot
  const [desktopOutput]=await packager({dir:stageRoot,name:'KitsnodeAdmin',platform:'win32',arch:'x64',electronVersion:desktopManifest.devDependencies.electron,
   out:await mkdtemp(path.join(outputParent,'.desktop-package-')),overwrite:false,asar:true,prune:false});
  await rename(desktopOutput,path.join(releaseRoot,'desktop'));
+ const {extractFile}=desktopRequire('@electron/asar');
+ const recoveryModule='session-recovery.cjs';
+ const desktopArchive=path.join(releaseRoot,'desktop','resources','app.asar');
+ const stagedRecovery=await readFile(path.join(appRoot,'desktop-admin',recoveryModule));
+ if(!extractFile(desktopArchive,recoveryModule).equals(stagedRecovery))throw Error('session_recovery_package_mismatch');
  const packageStaging=path.dirname(desktopOutput);
  for(const temporary of [stageRoot,packageStaging]){if(path.dirname(temporary)!==outputParent||!path.basename(temporary).startsWith('.desktop-'))throw Error('unsafe_stage_cleanup');await rm(temporary,{recursive:true,force:true});}
  const files=await inventory(releaseRoot);

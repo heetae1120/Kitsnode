@@ -28,6 +28,29 @@ test('daily analysis preserves explicit zero, never claims purchase revenue and 
  const revoked=service({dailyReportsEnabled:true,resolveTarget:async()=>current,readerForTarget:async()=>({readHourly:async()=>null,readDaily:async()=>{current=null;return daily}})});assert.equal((await revoked(range)).reason,'access_denied');
 });
 
+test('reuse settled daily observations but fetch yesterday and reject revoked cached access',async()=>{
+ const entries=new Map(),dailyCache={read:key=>entries.get(JSON.stringify(key)),save:(key,value)=>entries.set(JSON.stringify(key),value)};
+ const dates=[],older='2026-11-18';
+ let access=true,reads=0;
+ const generate=service({dailyReportsEnabled:true,dailyCache,readerForTarget:async()=>({
+  readHourly:async()=>observed(),
+  verifyCachedRead:async()=>{reads++;return access?{status:'ready'}:{status:'unavailable',reason:'access_denied'};},
+  readDaily:async({date})=>{
+   dates.push(date);
+   return {...observed(date),kind:'daily',metrics:{impressions:5,clicks:1,spendWon:100},allConversions:{count:0,revenue:0}};
+  }
+ })});
+ const old={...input,since:older,until:older};
+ assert.equal((await generate(old)).report.daily.total.impressions,5);
+ assert.equal((await generate(old)).report.daily.total.impressions,5);
+ assert.equal(reads,1);
+ assert.equal((await generate(input)).ok,true);
+ assert.equal((await generate(input)).ok,true);
+ assert.deepEqual(dates,[older,date,date]);
+ access=false;
+ assert.equal((await generate(old)).reason,'access_denied');
+});
+
 test('report stays disabled without touching dependencies; bounded dates reject before reads',async()=>{
  assert.deepEqual(await createAutobidPerformanceReportService()(input),{ok:false,status:'disabled'});
  let calls=0;const generate=service({resolveTarget:async()=>{calls++;throw Error('must not call')}});

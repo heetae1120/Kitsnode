@@ -71,7 +71,7 @@ export function createDelegatedNaverReaderFactory({enabled=false, resolveConnect
         return {ok:false, code:'unavailable'};
       }
     };
-    return Object.freeze(Object.fromEntries(['campaigns', 'adgroups', 'shoppingAds', 'keywords'].map(method => [method, (...args) => read(method, args)])));
+    return Object.freeze(Object.fromEntries(['bizmoney', 'campaigns', 'adgroups', 'shoppingAds', 'keywords'].map(method => [method, (...args) => read(method, args)])));
   };
 }
 

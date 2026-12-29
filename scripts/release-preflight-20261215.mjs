@@ -1,0 +1,26 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {readInstalledWindowsRelease,inspectWindowsReleaseHost} from './windows-release-install.mjs';
+import {writeWindowsReleaseManifest,verifyWindowsRelease} from './windows-release-manifest.mjs';
+const repo=fileURLToPath(new URL('../',import.meta.url)),require=createRequire(import.meta.url),task=path.join(repo,'tmp/preflight-20261215');
+await fs.mkdir(task,{recursive:true});
+const base=await readInstalledWindowsRelease(),output=await fs.mkdtemp(path.join(repo,'dist/releases/preflight-'));
+if(base.aggregateSha256!=='ffc8488f6e4a9917a3badf48995d3501ae3785cc6185aa853eb02018ec37e3aa')throw Error('unexpected_installed_baseline');
+await fs.cp(base.releaseRoot,output,{recursive:true,force:false});
+const stage=await fs.mkdtemp(path.join(repo,'tmp/preflight-asar-')),asar=require('../desktop-admin/node_modules/@electron/asar/lib/asar.js');
+asar.extractAll(path.join(base.releaseRoot,'desktop/resources/app.asar'),stage);
+const native=['profile-preflight-bridge.cjs','profile-execution-bridge.cjs','session-preload.cjs','ui/request.bundle.js'];
+const server=['autobid-persistent-admin-service.mjs','autobid-profile-preflight.mjs','autobid-profile-preflight-http.mjs','autobid-rule-preparation-reader.mjs'];
+for(const relative of native){await fs.copyFile(path.join(repo,'desktop-admin',relative),path.join(stage,relative));await fs.copyFile(path.join(repo,'desktop-admin',relative),path.join(output,'app/desktop-admin',relative));}
+await asar.createPackage(stage,path.join(output,'desktop/resources/app.asar'));
+for(const relative of server)await fs.copyFile(path.join(repo,'keyword-api/src',relative),path.join(output,'app/keyword-api/src',relative));
+const old=JSON.parse(await fs.readFile(path.join(base.releaseRoot,'release-manifest.json'),'utf8'));
+const {files,aggregateSha256,...metadata}=old;
+const manifest=await writeWindowsReleaseManifest(output,{...metadata,sourcePolicy:'installed-release-plus-readonly-preflight-20261215'});
+await verifyWindowsRelease(output,{expectedSha256:manifest.aggregateSha256});
+const changed=manifest.files.filter(x=>old.files.find(y=>y.path===x.path)?.sha256!==x.sha256).map(x=>x.path).sort();
+if(JSON.stringify(changed)!==JSON.stringify([...native.map(p=>'app/desktop-admin/'+p),...server.map(p=>'app/keyword-api/src/'+p),'desktop/resources/app.asar'].sort()))throw Error('unexpected_release_changes');
+const result={releaseRoot:output,sha256:manifest.aggregateSha256,baseSha256:base.aggregateSha256,changed,host:await inspectWindowsReleaseHost()};
+await fs.writeFile(path.join(task,'candidate.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

@@ -57,3 +57,43 @@ test('recovery polling reconciles only an independently absent unchanged known j
   assert.equal(f.clears,mode==='absent'?1:0);assert.equal(checks,mode==='unknown'?0:1);assert.equal(signins,0);dispose();
  }
 });
+
+test('packaged exact recovery preserves a second live session and clears only after independent proof',async t=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'kits-packaged-recovery-'));
+ t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+ const scripts=path.join(directory,'app','scripts');
+ const nodeExecutable=path.join(directory,'runtime','node','node.exe');
+ const userData=path.join(directory,'user-data');
+ const journal=path.join(userData,'auth-state','session-journal.json');
+ for(const folder of [scripts,path.dirname(nodeExecutable),path.dirname(journal)])fs.mkdirSync(folder,{recursive:true});
+ fs.copyFileSync(process.execPath,nodeExecutable);
+ const otherSession='44444444-4444-4444-8444-444444444444';
+ const stateFile=path.join(scripts,'state.json');
+ fs.writeFileSync(stateFile,JSON.stringify([sessionId,otherSession]));
+ const fixtureModule=`
+import fs from 'node:fs';
+const [actorId,sessionId,operationId,journalPath]=process.argv.slice(2);
+const file=new URL('./state.json',import.meta.url);
+const sessions=JSON.parse(fs.readFileSync(file));
+if(operationId){
+ const {pending}=JSON.parse(fs.readFileSync(journalPath));
+ if(pending.kind!=='active'||pending.actorId!==actorId||pending.sessionId!==sessionId||pending.operationId!==operationId||process.env.KITS_AUTOBID_DATABASE_URL!=='fixture-owner'||process.env.KITS_ADMIN_RECOVERY_RUNTIME_DATABASE_URL!=='fixture-runtime'||!sessions.includes(sessionId))process.exit(2);
+ fs.writeFileSync(file,JSON.stringify(sessions.filter(id=>id!==sessionId)));
+}else if(process.env.KITS_AUTOBID_DATABASE_URL!=='fixture-runtime'||process.env.KITS_ADMIN_RECOVERY_DATABASE_URL){process.exit(2);}
+const absent=!JSON.parse(fs.readFileSync(file)).includes(sessionId);
+console.log(JSON.stringify({absent,actorId,sessionId}));
+process.exitCode=absent?0:1;
+`;
+ for(const name of ['confirm-admin-session-absent.mjs','terminate-admin-recovery-session.mjs'])fs.writeFileSync(path.join(scripts,name),fixtureModule);
+ const config=path.join(directory,'client.json');
+ fs.writeFileSync(config,JSON.stringify({serverOrigin:'https://api.example.invalid',requestOrigin:'https://desktop.example.invalid',supabaseOrigin:'https://example.supabase.co',trustedProjectRef:'example',publishableKey:'sb_publishable_abcdefghij',trustedAdminActorId:actorId}));
+ fs.writeFileSync(journal,JSON.stringify({version:1,pending:{actorId,sessionId,operationId,kind:'active'}}));
+ let held=false;
+ const app={isPackaged:true,requestSingleInstanceLock:()=>{assert.equal(held,false);held=true;return true},releaseSingleInstanceLock:()=>{held=false},getPath:()=>userData,exit:()=>{}};
+ const env={...process.env,KITS_ADMIN_CONFIG:config,KITS_ADMIN_RECOVERY_NODE:nodeExecutable,KITS_AUTOBID_DATABASE_URL:'fixture-runtime'};
+ const call=extra=>runSessionRecovery({app,env:{...env,...extra},write:()=>{}});
+ assert.deepEqual(await call({KITS_ADMIN_SESSION_RECOVERY:'inspect'}),{ok:false,phase:'session_not_confirmed',operationId});
+ assert.deepEqual(await call({KITS_ADMIN_SESSION_RECOVERY:'terminate',KITS_ADMIN_RECOVERY_OPERATION_ID:operationId,KITS_ADMIN_RECOVERY_DATABASE_URL:'fixture-owner'}),{ok:true,phase:'resolved'});
+ assert.deepEqual(JSON.parse(fs.readFileSync(stateFile)),[otherSession]);
+ assert.equal(JSON.parse(fs.readFileSync(journal)).pending,null);
+});

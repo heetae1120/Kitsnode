@@ -1,0 +1,37 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {readInstalledWindowsRelease} from './windows-release-install.mjs';
+import {writeWindowsReleaseManifest,verifyWindowsRelease} from './windows-release-manifest.mjs';
+const require=createRequire(import.meta.url),repo=fileURLToPath(new URL('../',import.meta.url));
+const install=await readInstalledWindowsRelease();
+if(install.aggregateSha256!=='94c2c74c5216c4d533d0a08e58f8f860174565d9670da24e75a569458168eb32')throw Error('installed_baseline_changed');
+const task=path.join(repo,'tmp/occurrence-keywords-20261210'),before=path.join(task,'before');
+const native=['advertising-schedule-host.cjs','advertising-schedule-journal.cjs','advertising-schedule-runtime.cjs','operations-supervisor.cjs','cross-exclusion-bridge.cjs'];
+const server=['autobid-cross-exclusion-store.mjs','autobid-cross-exclusion-provider.mjs','autobid-cross-exclusion-http.mjs'];
+const normalize=x=>x.replaceAll('\r\n','\n');
+for(const name of native)if(normalize(await fs.readFile(path.join(before,name),'utf8'))!==normalize(await fs.readFile(path.join(install.releaseRoot,'app/desktop-admin',name),'utf8')))throw Error('native_baseline_differs');
+for(const name of server)if(normalize(await fs.readFile(path.join(before,'keyword-api/src',name),'utf8'))!==normalize(await fs.readFile(path.join(install.releaseRoot,'app/keyword-api/src',name),'utf8')))throw Error('server_baseline_differs');
+const bundleNormalize=x=>normalize(x).replaceAll('desktop-admin/','').replaceAll('../src/','src/');
+if(bundleNormalize(await fs.readFile(path.join(task,'bundle-before.js'),'utf8'))!==bundleNormalize(await fs.readFile(path.join(install.releaseRoot,'app/desktop-admin/ui/request.bundle.js'),'utf8')))throw Error('ui_baseline_differs');
+if(normalize(await fs.readFile(path.join(before,'ui/operations-flow.css'),'utf8'))!==normalize(await fs.readFile(path.join(install.releaseRoot,'app/desktop-admin/ui/operations-flow.css'),'utf8')))throw Error('css_baseline_differs');
+const output=await fs.mkdtemp(path.join(repo,'dist/releases/occurrence-keywords-'));
+await fs.cp(install.releaseRoot,output,{recursive:true,errorOnExist:false,force:false});
+const stage=await fs.mkdtemp(path.join(repo,'tmp/occurrence-keywords-stage-'));
+const asar=require('../desktop-admin/node_modules/@electron/asar/lib/asar.js');asar.extractAll(path.join(install.releaseRoot,'desktop/resources/app.asar'),stage);
+for(const name of [...native,'schedule-occurrence-journal.cjs','ui/request.bundle.js','ui/operations-flow.css']){
+ await fs.copyFile(path.join(repo,'desktop-admin',name),path.join(stage,name));
+ await fs.copyFile(path.join(repo,'desktop-admin',name),path.join(output,'app/desktop-admin',name));
+}
+for(const name of server)await fs.copyFile(path.join(repo,'keyword-api/src',name),path.join(output,'app/keyword-api/src',name));
+await asar.createPackage(stage,path.join(output,'desktop/resources/app.asar'));
+const old=JSON.parse(await fs.readFile(path.join(install.releaseRoot,'release-manifest.json'),'utf8'));
+const {files,aggregateSha256,...metadata}=old;
+const manifest=await writeWindowsReleaseManifest(output,{...metadata,sourcePolicy:'installed-release-plus-schedule-occurrences-and-keyword-inspection'});
+await verifyWindowsRelease(output,{expectedSha256:manifest.aggregateSha256});
+const changed=manifest.files.filter(x=>old.files.find(y=>y.path===x.path)?.sha256!==x.sha256).map(x=>x.path).sort();
+const expected=[...native,'schedule-occurrence-journal.cjs','ui/request.bundle.js','ui/operations-flow.css'].map(n=>'app/desktop-admin/'+n).concat(server.map(n=>'app/keyword-api/src/'+n),'desktop/resources/app.asar').sort();
+if(JSON.stringify(changed)!==JSON.stringify(expected))throw Error('unexpected_release_changes');
+const result={releaseRoot:output,sha256:manifest.aggregateSha256,baseSha256:install.aggregateSha256,changed};
+await fs.writeFile(path.join(task,'candidate.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

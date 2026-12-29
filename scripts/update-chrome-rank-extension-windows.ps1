@@ -6,7 +6,7 @@ if($Help){Write-Output 'update-chrome-rank-extension-windows.ps1 -ReleaseDirecto
 $script:ChromeRankUpdateFile=$PSCommandPath
 $script:ChromeRankUpdateArguments=@{ReleaseDirectory=$ReleaseDirectory;ExpectedSha256=$ExpectedSha256;SettingsDirectory=$SettingsDirectory;Apply=$Apply;ReviewedPlanSha256=$ReviewedPlanSha256}
 $support=Join-Path $PSScriptRoot 'install-chrome-rank-source-windows.ps1'
-if((Get-FileHash -LiteralPath $support -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'd3f63458f245a7e487aedddb528b8271c7e8b1a859b2d957eb7143ad1d07a9a4'){throw 'installer_support_mismatch'}
+if((Get-FileHash -LiteralPath $support -Algorithm SHA256).Hash.ToLowerInvariant() -cne 'b5a4bcd7d0aeacd98685810924b58fc11fe326312a6ceea5a62bba1b57b97ec0'){throw 'installer_support_mismatch'}
 . $support
 
 function Get-KitsChromeExtensionUpdatePlan([string]$ReleaseDirectory,[string]$ExpectedSha256,[string]$SettingsDirectory){
@@ -23,7 +23,10 @@ function Get-KitsChromeExtensionUpdatePlan([string]$ReleaseDirectory,[string]$Ex
  $next=Get-Content -LiteralPath (Join-Path $p.releaseDirectory 'app/browser-extension/chrome-rank-source/manifest.json') -Raw|ConvertFrom-Json
  foreach($version in @($current.version,$next.version)){if($version -cnotmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or @($version.Split('.')|Where-Object{[int]$_ -gt 65535}).Count){throw 'invalid_extension_version'}}
  $v1=[version]$current.version;$v2=[version]$next.version
- if($v1.Major -ne $v2.Major -or $v1.Minor -ne $v2.Minor -or $v2 -lt $v1 -or ($current|Select-Object * -ExcludeProperty version|ConvertTo-Json -Depth 32 -Compress) -cne ($next|Select-Object * -ExcludeProperty version|ConvertTo-Json -Depth 32 -Compress)){throw 'extension_contract_changed'}
+ # Reviewed 1.0.6 -> 1.0.7 recovery upgrade: local boolean preference and MV3
+ # alarm wakeups only. Host access, key, native identity and reader stay pinned.
+ $reconnectUpgrade=$current.version -ceq '1.0.6' -and $next.version -ceq '1.0.7' -and ($current.permissions|ConvertTo-Json -Compress) -ceq '["scripting","nativeMessaging"]' -and ($next.permissions|ConvertTo-Json -Compress) -ceq '["scripting","nativeMessaging","storage","alarms"]' -and ($current|Select-Object * -ExcludeProperty version,permissions|ConvertTo-Json -Depth 32 -Compress) -ceq ($next|Select-Object * -ExcludeProperty version,permissions|ConvertTo-Json -Depth 32 -Compress)
+ if($v1.Major -ne $v2.Major -or $v1.Minor -ne $v2.Minor -or $v2 -lt $v1 -or (-not $reconnectUpgrade -and ($current|Select-Object * -ExcludeProperty version|ConvertTo-Json -Depth 32 -Compress) -cne ($next|Select-Object * -ExcludeProperty version|ConvertTo-Json -Depth 32 -Compress))){throw 'extension_contract_changed'}
  $reader=Join-Path $p.releaseDirectory 'app/browser-extension/shopping-capture/ad-rank-page.mjs';Assert-KitsChromeNoLinks $reader -File
  $readerHash=(Get-FileHash -LiteralPath $reader).Hash.ToLowerInvariant();$assets=@($p.assets|ForEach-Object{$a=$_;$prior=@($old.files|Where-Object{$_.path -ceq $a.path});if($prior.Count -ne 1){throw 'invalid_install_receipt'};[ordered]@{path=$a.path;source=$a.source;previousSha256=$prior[0].sha256;sha256=$a.sha256}})
  $readerAsset=@($assets|Where-Object{$_.path -ceq 'extension/ad-rank-page.mjs'})[0]

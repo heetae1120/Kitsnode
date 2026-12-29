@@ -11,6 +11,19 @@ const secret=x=>typeof x==='string'&&/^[\x21-\x7e]{1,8192}$/.test(x);
 const validBinding=x=>x&&uuid(x.ownerId)&&uuid(x.connectionId)&&uuid(x.delegationGeneration)&&uuid(x.authorityGeneration)&&numeric(x.customerId)&&numeric(x.adAccountId)&&Number.isSafeInteger(x.connectionRevision)&&x.connectionRevision>0;
 const same=(a,b)=>a&&b&&bindingKeys.every(k=>a[k]===b[k]);
 const failure=reason=>({ok:false,reason});
+const keywordCacheMs=15*60*1000;
+const koreanDay=at=>new Date(at+9*60*60*1000).toISOString().slice(0,10);
+
+function savedKeywords(cache,key,at){
+ const value=cache?.read(key,at);
+ if(!value||!Number.isSafeInteger(value.observedAtMs)||value.observedAtMs>at||at-value.observedAtMs>=keywordCacheMs||
+    !Array.isArray(value.rows)||value.rows.length>1000)return null;
+ try{
+  const rows=parseKeywordPerformance(value.rows.map(({keyword,impressions,clicks,cost,directConversionRate})=>
+    ({schKeyword:keyword,impCnt:impressions,clkCnt:clicks,salesAmt:cost,drtCrto:directConversionRate})));
+  return {rows,observedAtMs:value.observedAtMs};
+ }catch{return null;}
+}
 
 /** Same fixed last-30-days product search-term endpoint as the provider UI.
  * drtCrto is a direct conversion RATE, never a count or inferred purchases. */
@@ -35,7 +48,7 @@ export async function readNaverKeywordPerformance({apiKey,secretKey,customerId,p
  if(response.status!==200)throw Error(response.status===429?'rate_limited':'upstream_unavailable');
  return parseKeywordPerformance(await boundedJson(response));
 }
-export function createKeywordPerformanceHttp({enabled=false,origin,verifySession,verifyOperator,allowRequest,prepareTarget,resolveTarget,getOperatorCredentials,fetcher,now=Date.now}={}){
+export function createKeywordPerformanceHttp({enabled=false,origin,verifySession,verifyOperator,allowRequest,prepareTarget,resolveTarget,getOperatorCredentials,fetcher,now=Date.now,cache}={}){
  if(!enabled)return async()=>new Response(null,{status:404});
  if(![verifySession,verifyOperator,allowRequest,prepareTarget,resolveTarget,getOperatorCredentials,fetcher,now].every(x=>typeof x==='function')||new URL(origin).origin!==origin||!origin.startsWith('https://'))throw Error('invalid_configuration');
  return async request=>{
@@ -55,10 +68,14 @@ export function createKeywordPerformanceHttp({enabled=false,origin,verifySession
    const transport=(url,options)=>fetcher(url,{...options,signal});
    const mapped=await createAccountResolver({...credentials,fetcher:transport,now,includeManagerAccounts:true})(binding.adAccountId);
    if(!mapped?.ok||mapped.customerId!==binding.customerId||mapped.adAccountId!==binding.adAccountId||!['OWNER','MASTER','READ_ONLY'].includes(mapped.role)||!same(binding,await resolveTarget({actor,connectionId:input.connectionId,productId:input.productId})))return reply(403,failure('access_denied'));
-   const rows=await readNaverKeywordPerformance({...credentials,customerId:binding.customerId,productId:input.productId,fetcher:transport,signal,now});
+   const readAt=now(), day=koreanDay(readAt), key=['keywords-v1',actor.id,...Object.values(binding),day];
+   const saved=savedKeywords(cache,key,readAt);
+   const rows=saved?.rows??await readNaverKeywordPerformance({...credentials,customerId:binding.customerId,productId:input.productId,fetcher:transport,signal,now});
+   const observedAtMs=saved?.observedAtMs??now();
    const after=await verifySession(token),latest=await resolveTarget({actor,connectionId:input.connectionId,productId:input.productId});
    if(signal.aborted||!after||['id','sessionId','expiresAtMs'].some(k=>after[k]!==actor[k])||after.expiresAtMs<=now()||await verifyOperator(actor.id)!==true||!same(binding,latest))return reply(403,failure('access_denied'));
-   return reply(200,{ok:true,...input,period:'last30days',observedAtMs:now(),limit:1000,truncated:rows.length===1000,rows});
+   if(!saved&&day===koreanDay(observedAtMs))cache?.save(key,{rows,observedAtMs},observedAtMs,keywordCacheMs);
+   return reply(200,{ok:true,...input,period:'last30days',observedAtMs,limit:1000,truncated:rows.length===1000,rows});
   }catch(error){return reply(409,failure(signal.aborted?'timeout':['invalid_response','rate_limited'].includes(error?.message)?error.message:'unavailable'));}
   finally{clearTimeout(timer);controller.abort();}
  };

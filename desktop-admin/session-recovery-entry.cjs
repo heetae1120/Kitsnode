@@ -3,7 +3,7 @@ const path=require('node:path'),{spawn}=require('node:child_process');
 const {createConfiguredRecoverySession}=require('./configured-main.cjs');
 const {recoverSessionJournal}=require('./session-recovery.cjs');
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
-function createRecoveryProof({nodeExecutable,env=process.env,spawnChild=spawn,terminate=false,journalPath}={}){
+function createRecoveryProof({nodeExecutable,env=process.env,spawnChild=spawn,terminate=false,journalPath,scriptsDirectory=path.join(__dirname,'..','scripts')}={}){
  if(typeof nodeExecutable!=='string'||!path.isAbsolute(nodeExecutable)||path.basename(nodeExecutable).toLowerCase()!=='node.exe')throw Error('invalid_recovery_configuration');
  return ({actorId,sessionId,operationId})=>new Promise(resolve=>{
   if(!uuid(actorId)||!uuid(sessionId)){resolve(false);return}
@@ -14,7 +14,7 @@ function createRecoveryProof({nodeExecutable,env=process.env,spawnChild=spawn,te
   let child,timer,settled=false,output='',overflow=false;
   const done=value=>{if(settled)return;settled=true;clearTimeout(timer);resolve(value===true)};
   try{
-   child=spawnChild(nodeExecutable,[path.join(__dirname,'..','scripts',terminate?'terminate-admin-recovery-session.mjs':'confirm-admin-session-absent.mjs'),actorId,sessionId,...(terminate?[operationId,journalPath]:[])],{env:childEnv,windowsHide:true,stdio:['ignore','pipe','pipe']});
+   child=spawnChild(nodeExecutable,[path.join(scriptsDirectory,terminate?'terminate-admin-recovery-session.mjs':'confirm-admin-session-absent.mjs'),actorId,sessionId,...(terminate?[operationId,journalPath]:[])],{env:childEnv,windowsHide:true,stdio:['ignore','pipe','pipe']});
    timer=setTimeout(()=>{try{child.kill()}catch{}done(false)},15000);
    child.stdout.on('data',chunk=>{if(Buffer.byteLength(output)+chunk.length>1024){overflow=true;try{child.kill()}catch{}}else output+=chunk.toString('utf8')});
    child.stderr.on('data',()=>{});child.on('error',()=>done(false));
@@ -29,7 +29,13 @@ async function runSessionRecovery({app,env=process.env,write=message=>process.st
   configured=createConfiguredRecoverySession({app,configPath:env.KITS_ADMIN_CONFIG});
   if(!configured)throw Error('invalid_recovery_configuration');
   const terminate=env.KITS_ADMIN_SESSION_RECOVERY==='terminate';
-  result=await recoverSessionJournal({journal:configured.journal,trustedAdminActorId:configured.trustedAdminActorId,operationId:env.KITS_ADMIN_RECOVERY_OPERATION_ID,resolve:env.KITS_ADMIN_SESSION_RECOVERY!=='inspect',proveAbsent:createRecoveryProof({nodeExecutable:env.KITS_ADMIN_RECOVERY_NODE,env}),terminatePrevious:terminate,...(terminate?{terminateSession:createRecoveryProof({nodeExecutable:env.KITS_ADMIN_RECOVERY_NODE,env,terminate:true,journalPath:path.join(app.getPath('userData'),'auth-state','session-journal.json')})}:{})});
+  const nodeExecutable=env.KITS_ADMIN_RECOVERY_NODE;
+  // The installed ASAR has no sibling scripts. Its verified bundled Node
+  // lives at <release>/runtime/node/node.exe, beside the release app tree.
+  const scriptsDirectory=app.isPackaged&&typeof nodeExecutable==='string'
+   ?path.resolve(path.dirname(nodeExecutable),'..','..','app','scripts')
+   :undefined;
+  result=await recoverSessionJournal({journal:configured.journal,trustedAdminActorId:configured.trustedAdminActorId,operationId:env.KITS_ADMIN_RECOVERY_OPERATION_ID,resolve:env.KITS_ADMIN_SESSION_RECOVERY!=='inspect',proveAbsent:createRecoveryProof({nodeExecutable,scriptsDirectory,env}),terminatePrevious:terminate,...(terminate?{terminateSession:createRecoveryProof({nodeExecutable,scriptsDirectory,env,terminate:true,journalPath:path.join(app.getPath('userData'),'auth-state','session-journal.json')})}:{})});
  }catch(error){if(error?.message==='administrator_instance_locked')result={ok:false,phase:'application_running'}}
  finally{try{configured?.journal.close()}catch{}}
  write(JSON.stringify(result));app.exit(result.ok?0:1);return result;

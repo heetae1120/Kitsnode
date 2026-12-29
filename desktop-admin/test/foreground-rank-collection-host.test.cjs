@@ -34,6 +34,23 @@ test('pre-boundary transport retry has a two-cycle cap and never retries restric
  }
 });
 
+test('insufficient coverage can collect again before the slot, but an unknown write cannot',async()=>{
+ for(const [reason,delay] of [['insufficient_coverage',2000],['write_result_unknown',600000]]){
+  const f=fixture({intervalMs:600000,beforeBoundaryMs:90000,samplesPerTarget:2,publisher:{
+   issue:async()=>({ok:true,challenge:{}}),
+   ingest:async()=>({ok:false,status:'not_published',reason})
+  }});
+  try{
+   f.clock(NOW+510000);
+   f.host.start();
+   const result=await f.host.runNow();
+   assert.equal(result.gaps[0].reason,reason);
+   assert.equal(result.publishedCount,0);
+   assert.equal([...f.timers.values()][0].delay,delay);
+  }finally{f.host.stop();}
+ }
+});
+
 test('arbitrary exception and publisher strings cannot become diagnostic codes',async()=>{
  for(const publisher of [{issue:async()=>{throw Error('private_token');},ingest:async()=>{}},{issue:async()=>({ok:false,reason:'private_token'}),ingest:async()=>{}}]){const f=fixture({publisher});f.host.start();const result=await f.host.runNow();assert.equal(result.gaps[0].reason,'source_unavailable');assert.doesNotMatch(JSON.stringify(result),/private_token/);f.host.stop();}
 });

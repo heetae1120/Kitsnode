@@ -247,3 +247,34 @@ test('a real running provider read failure still records an unknown observation 
  host.start();await host.armAfterVerifiedUserStart({session:f.session(),input:{...scope,profileId,expectedProfileRevision:2,operationId:randomUUID()},response:f.ready(),profile:f.profile()});
  await host.runNow();const before=observations.length;f.clock(f.now()+61000);unavailable=true;await host.runNow();assert.equal(observations.length,before+1);assert.equal(observations.at(-1),null);await host.runNow();assert.equal(observations.length,before+1);assert.equal(host.status().records[0].phase,'running');host.stop();
 });
+
+test('quarantined bid auto-stop retains the approved end obligation across relogin without replaying any write',async()=>{
+ let blocked=false;const f=fixture({autoRecover:true,readControl:async()=>{const s=f.state();return blocked?{...s,controlVersion:s.controlVersion+1,running:false,inFlight:true,blockReason:'unresolved_attempt',stopReason:'other'}:s;}});
+ f.host.start();await f.arm();await f.host.runNow();const original=structuredClone(f.host.status().records[0]);blocked=true;f.calls.length=0;f.newSession();await f.host.runNow();
+ const held=f.host.status().records[0];assert.equal(held.phase,'hold');assert.equal(held.reason,'control_unavailable');assert.equal(held.armId,original.armId);assert.equal(held.controlVersion,original.controlVersion);assert.deepEqual(held.windows,original.windows);assert.deepEqual(held.schedule,original.schedule);assert.equal(f.calls.some(x=>['ON','OFF','STOP','RESUME'].includes(x)),false);
+ f.clock(at('04T23:00:00'));await f.host.runNow();assert.equal(f.host.status().records[0].phase,'hold');assert.equal(f.calls.some(x=>['ON','OFF','STOP','RESUME'].includes(x)),false);f.host.stop();
+});
+
+test('quarantined bid auto-stop at the end boundary is held, while manual or unrelated version drift still cancels',async()=>{
+ for(const mode of ['quarantine','manual','extra_version','different_settings']){
+  let changed=false;const f=fixture({readControl:async()=>{const s=f.state();if(!changed)return s;return {...s,controlVersion:s.controlVersion+(mode==='extra_version'?2:1),settingsFingerprint:mode==='different_settings'?'b'.repeat(64):s.settingsFingerprint,running:false,inFlight:true,blockReason:'unresolved_attempt',stopReason:mode==='manual'?'admin_stopped':'other'};}});
+  f.host.start();await f.arm();await f.host.runNow();changed=true;f.calls.length=0;f.clock(at('04T23:00:00'));await f.host.runNow();
+  const r=f.host.status().records[0];assert.equal(r.phase,mode==='quarantine'?'hold':'disarmed');assert.equal(r.reason,mode==='quarantine'?'control_unavailable':'control_changed');assert.equal(f.calls.some(x=>['ON','OFF','STOP','RESUME'].includes(x)),false);f.host.stop();
+ }
+});
+
+test('host-only end confirmation records exact original OFF after independent recovery while bid remains quarantined',async()=>{
+ let changed=false,off=false;const observed=[];
+ const f=fixture({autoRecover:true,windows:[{day:4,startMinute:1080,endMinute:1380,pcRank:1,mobileRank:1,maxBid:5000}],schedule:{mode:'dated',startDate:'2026-12-04',endDate:'2026-12-04',endAction:'stop_ad'},readControl:async()=>{const s=f.state();return changed?{...s,running:false,inFlight:true,blockReason:'unresolved_attempt',stopReason:'other',controlVersion:s.controlVersion+1}:s;},readCampaign:async()=>({status:'ready',actorId,sessionId:f.session().sessionId,connectionId,campaignId:scope.campaignId,campaignEnabled:!off,automationRunning:!changed,inFlight:changed}),readGroup:async()=>({...f.group(),automationRunning:!changed,inFlight:changed,campaignEnabled:!off,groupEnabled:!off,adEnabled:!off})});
+ f.options.journal.observe=async rows=>observed.push(structuredClone(rows));f.host.start();await f.arm();await f.host.runNow();const before=structuredClone(f.host.status().records[0]);changed=true;f.newSession();await f.host.runNow();f.calls.length=0;
+ assert.equal((await f.host.confirmRecoveredEnd({armId:before.armId})).ok,false,'before boundary cannot confirm');f.clock(at('04T23:00:01'));
+ assert.equal((await f.host.confirmRecoveredEnd({armId:before.armId})).ok,false,'provider still ON cannot confirm');off=true;
+ const value=await f.host.confirmRecoveredEnd({armId:before.armId});assert.equal(value.ok,true,JSON.stringify(value));assert.equal(value.bidReconciled,false);const after=f.host.status().records[0];assert.equal(after.phase,'off_confirmed');assert.equal(after.armId,before.armId);assert.equal(after.controlVersion,before.controlVersion);assert.equal(after.sessionId,f.session().sessionId);assert.equal(observed.at(-1)[0].phase,'off_confirmed');assert.equal(f.calls.some(x=>['ON','OFF','STOP','RESUME'].includes(x)),false);f.host.stop();
+});
+
+test('external OFF confirmation rejects manual cancellation, partial OFF, foreign identity and profile drift',async()=>{
+ for(const mode of ['manual','partial','foreign','profile']){
+  let changed=false;const f=fixture({autoRecover:true,windows:[{day:4,startMinute:1080,endMinute:1380,pcRank:1,mobileRank:1,maxBid:5000}],schedule:{mode:'dated',startDate:'2026-12-04',endDate:'2026-12-04',endAction:'stop_ad'},readControl:async()=>{const s=f.state();return changed?{...s,running:false,inFlight:true,blockReason:'unresolved_attempt',stopReason:'other',controlVersion:s.controlVersion+1}:s;},readCampaign:async()=>({status:'ready',actorId:mode==='foreign'?randomUUID():actorId,sessionId:f.session().sessionId,connectionId,campaignId:scope.campaignId,campaignEnabled:false,automationRunning:false,inFlight:true}),readGroup:async()=>({...f.group(),automationRunning:false,inFlight:true,campaignEnabled:false,groupEnabled:false,adEnabled:mode==='partial'})});
+  f.host.start();await f.arm();await f.host.runNow();const id=f.host.status().records[0].armId;changed=true;f.newSession();await f.host.runNow();if(mode==='manual')await f.host.disarmCampaign({actorId,connectionId,campaignId:scope.campaignId});if(mode==='profile')f.changeProfile();f.clock(at('04T23:00:01'));assert.equal((await f.host.confirmRecoveredEnd({armId:id})).ok,false);assert.notEqual(f.host.status().records[0].phase,'off_confirmed');f.host.stop();
+ }
+});

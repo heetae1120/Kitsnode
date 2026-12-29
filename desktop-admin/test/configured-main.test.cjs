@@ -94,7 +94,17 @@ test('bounded startup/shutdown evidence records no credentials or identities',t=
  const filename=path.join(f.userData,'auth-state','session-diagnostics.json');
  assert.equal(JSON.parse(fs.readFileSync(filename,'utf8'))[0].recovery,'not_required');
  for(let i=0;i<80;i++)assert.equal(configured.recordShutdown({event:'session_shutdown',revocation:'confirmed',token:'PRIVATE',actorId}),true);
- const raw=fs.readFileSync(filename,'utf8'),records=JSON.parse(raw);assert.equal(records.length,64);assert.equal(records.at(-1).event,'shutdown');assert.equal(records.at(-1).revocation,'confirmed');assert.equal(raw.includes('PRIVATE'),false);assert.equal(raw.includes(actorId),false);configured.journal.close();
+ const raw=fs.readFileSync(filename,'utf8'),records=JSON.parse(raw);assert.equal(records.length,64);assert.equal(records.at(-1).event,'shutdown');assert.equal(records.at(-1).revocation,'confirmed');assert.equal(raw.includes('PRIVATE'),false);assert.equal(raw.includes(actorId),false);
+ assert.equal(configured.recordShutdown({event:'logout_attempt',attempt:1,outcome:'http',status:401,token:'PRIVATE',actorId}),true);
+ assert.equal(configured.recordShutdown({event:'absence_check',absent:false,sessionId}),true);
+ assert.equal(configured.recordShutdown({event:'session_shutdown',revocation:'unconfirmed',reason:'deadline'}),true);
+ const tail=JSON.parse(fs.readFileSync(filename,'utf8')).slice(-3).map(({at,...entry})=>entry);
+ assert.deepEqual(tail,[
+  {event:'logout_attempt',attempt:1,outcome:'http',status:401},
+  {event:'absence_check',result:'not_confirmed'},
+  {event:'shutdown',revocation:'unconfirmed',reason:'deadline'}
+ ]);
+ configured.journal.close();
 });
 
 test('optional pinned loopback configuration composes local TLS proof with public Auth transport',{skip:process.platform!=='win32',timeout:30000},async t=>{

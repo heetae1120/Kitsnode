@@ -16,7 +16,7 @@ const ruleSettings=r=>({connectionId:r.connection_id,customerId:r.customer_id,co
 const pairs = {
   applied:['verified_observation'], unchanged:['within_target'], paused:['external_change_detected'],
   unconfirmed:['authority_changed_after_intent','write_unconfirmed','verification_mismatch','verification_unavailable'],
-  blocked:['claim_invalid','current_outside_bounds','authority_unverified','state_unverified','proposal_invalid','estimate_basis_unverified','control_changed','read_or_plan_unavailable'],
+  blocked:['claim_invalid','current_outside_bounds','authority_unverified','state_unverified','proposal_invalid','estimate_basis_unverified','control_changed','read_or_plan_unavailable','write_not_dispatched'],
 };
 
 // This store uses one connection→rule→attempt lock order for every state change.
@@ -155,6 +155,11 @@ export function createAutobidExecutionPostgresStore({pool,trustedAdminActorId,re
       return tx(async db=>{
         let x=await eligible(db,await locked(db,v.ruleId));if(!x)return false;
         const {rows:[a]}=await db.query(`SELECT * FROM ${S}.attempts WHERE id=$1 AND rule_id=$2 AND slot_id=$3 AND rule_version=$4 FOR UPDATE`,[v.attemptId,v.ruleId,v.slotId,v.ruleVersion]);
+        if(v.status==='blocked'&&v.reason==='write_not_dispatched'){
+          if(a?.state!=='blocked'||a.reason!=='write_not_dispatched')return null;
+          const receipt=await db.query(`SELECT 1 FROM ${S}.observations WHERE event->>'event'='write_not_dispatched' AND event->>'attemptId'=$1 AND event->>'ruleId'=$2 LIMIT 1`,[v.attemptId,v.ruleId]);
+          return receipt.rows.length?{recorded:true,status:v.status,reason:v.reason,controlState:x.r.running?'running':'stopped'}:null;
+        }
         x=await eligible(db,x,Number(a?.slot_ms));if(!x)return false;
         if(!claimMatches(a,x)||a.state!=='claimed'||a.before_bid!==v.beforeBid||x.r.confirmed_bid!==v.beforeBid||v.proposedBid===v.beforeBid||v.proposedBid<x.r.min_bid||v.proposedBid>x.w.maxBid||Math.abs(v.proposedBid-v.beforeBid)>x.r.max_change||v.windowStartsAtMs!==x.start||v.windowEndsAtMs!==x.end||v.windowMaxBid!==x.w.maxBid)return false;
         await db.query(`UPDATE ${S}.attempts SET state='sending',proposed_bid=$2,attempt_version=attempt_version+1 WHERE id=$1`,[a.id,v.proposedBid]);return true;

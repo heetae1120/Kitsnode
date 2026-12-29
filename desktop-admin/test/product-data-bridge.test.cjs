@@ -121,3 +121,29 @@ test('logout during save discards the late success and cannot reuse its proof',a
  let release,entered;const wait=new Promise(r=>release=r),started=new Promise(r=>entered=r);const f=fixture({transport:async(url,init)=>{if(JSON.parse(init.body).action==='read')return readReply();entered();await wait;return Response.json({...envelope,revision:2,replayed:false})}});
  await f.read();const pending=f.save();await started;f.notify();release();assert.deepEqual(await pending,{status:'unavailable'});assert.deepEqual(await f.save(),{status:'unavailable'});f.dispose();
 });
+test('account refresh and catalog remain independent under a configured timeout',async t=>{
+ let current,enter;
+ const started=new Promise(resolve=>{enter=resolve});
+ const f=fixture({catalogTimeoutMs:12000,transport:async(url,options)=>{
+  const query=JSON.parse(options.body);
+  if(query.action==='bizmoney'){
+   assert.equal(options.signal.aborted,false);
+   return Response.json({ok:true,amount:1234.876543});
+  }
+  current=options.signal;
+  enter();
+  await new Promise(resolve=>current.addEventListener('abort',resolve,{once:true}));
+  return Response.json({ok:true,items:[],complete:'unknown'});
+ }});
+ t.after(()=>f.dispose());
+ const read=action=>f.call('admin-catalog:read',{action,connectionId});
+ const pending=read('campaigns');
+ await started;
+ const balance=await read('bizmoney');
+ assert.equal(balance.status,'ready');
+ assert.equal(balance.amount,1234.876543);
+ assert.equal(current.aborted,false);
+ f.notify();
+ assert.equal(current.aborted,true);
+ assert.equal((await pending).status,'unavailable');
+});

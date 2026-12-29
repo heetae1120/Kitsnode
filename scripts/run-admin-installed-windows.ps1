@@ -99,6 +99,8 @@ function Invoke-KitsnodeInstalledSupervisor {
   Add-Type -Path (Join-Path $PSScriptRoot 'autostart-job.cs');$job=[KitsnodeAutostartJob]::new($identity)
   $stage='server_preflight'
   if((Get-KitsnodeInstalledHealth -NodeExecutable $node -SettingsDirectory $SettingsDirectory) -cne 'absent'){throw 'existing_installed_server'}
+  . (Join-Path $PSScriptRoot 'recover-installed-session-at-startup.ps1')
+  $null=Invoke-KitsnodeInstalledStartupSessionRecovery -SettingsDirectory $SettingsDirectory -NodeExecutable $node -DesktopExecutable $desktopExe
   . (Join-Path $PSScriptRoot 'start-admin-server-windows.ps1') -SettingsDirectory $SettingsDirectory
   function Start-KitsnodeInstalledServer {
    $startStage='server_preflight';$serverInfo=$null
@@ -143,5 +145,10 @@ function Invoke-KitsnodeInstalledSupervisor {
 }
 if($MyInvocation.InvocationName -ne '.'){
  try{Invoke-KitsnodeInstalledSupervisor -InstallRoot $InstallRoot -SettingsDirectory $SettingsDirectory -ExpectedSha256 $ExpectedSha256 -LaunchLockNonce $LaunchLockNonce;Write-Output '{"ok":true,"phase":"stopped"}'}
- catch{Write-Output '{"ok":false,"code":"installed_launch_blocked"}';exit 1}
+ catch{
+  $steps=@('manifest','server_preflight','job','server_launch','server_readiness','desktop_launch','restart_limit')
+  $index=[array]::IndexOf($steps,[string]$_.Exception.Data['KitsnodeStartupStage'])
+  if($index -ge 0){exit (20+$index)}
+  exit 1
+ }
 }

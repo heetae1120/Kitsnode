@@ -14,4 +14,44 @@ test('one-click keyword results, rank metrics, explicit choice, errors and late 
  await page.getByRole('button',{name:'운영 상태 전환'}).click();assert.equal(await rows.nth(0).getByRole('button').isDisabled(),true);assert.equal(await load.isEnabled(),true);
  mode='empty';await load.click();await panel.getByText('최근 30일에 조회된 검색어 실적이 없습니다.').waitFor();mode='error';await load.click();await panel.getByText('조회가 지연됐습니다. 다시 불러와 주세요.').waitFor();assert.equal(await panel.getByRole('table').count(),0);
  mode='pending';await load.click();await page.getByRole('button',{name:'다른 상품',exact:true}).click();release();await page.waitForTimeout(100);assert.equal(await panel.getByRole('table').count(),0);assert.equal(await load.isEnabled(),true);
+
+ const operations=await browser.newPage();
+ operations.setDefaultTimeout(5000);
+ const actions=[],preserved={keyword:'기존 제외',matchType:'PHRASE'};
+ let newTerm,verifyRead=true;
+ await operations.exposeFunction('keywordFixtureRead',async scope=>({
+  status:'ready',...identity,...scope,period:'last30days',observedAtMs:Date.now(),truncated:false,
+  rows:Array.from({length:12},(_,i)=>({keyword:'검색어'+i,impressions:200-i,clicks:i,cost:0,directConversionRate:null}))
+ }));
+ await operations.exposeFunction('keywordFixtureCross',async request=>{
+  actions.push(request.action);
+  const base={status:'ready',...identity,connectionId:request.connectionId,campaignId:request.campaignId};
+  const plan={id:'fixture-plan',version:1,status:'review_required',groups:[{groupId:'grp-one',add:[{keyword:request.keyword,matchType:'EXACT'}],remove:[],preserve:[preserved]}]};
+  if(request.action==='prepare_direct'){newTerm=request.keyword;return {...base,plan};}
+  if(request.action==='confirm')return {...base,plan:{status:'confirmed'}};
+  if(request.action==='apply')return {...base,applied:true,planId:request.planId,planVersion:request.planVersion,writeCount:1};
+  assert.equal(request.action,'inspect');
+  return {...base,inspection:{groups:[{groupId:'grp-one',productId:'nad-one',rows:[preserved,...(verifyRead?[{keyword:newTerm,matchType:'EXACT'}]:[])]}]}};
+ });
+ await operations.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+ await operations.goto(origin+'/?operations');
+ const operationRows=operations.locator('tbody tr');
+ await operationRows.first().waitFor();
+ assert.equal(await operationRows.count(),10);
+ assert.match(await operationRows.first().innerText(),/검색어11/);
+ assert.match(await operationRows.last().innerText(),/검색어2/);
+ await operationRows.first().getByRole('button',{name:'삭제 요청'}).click();
+ const commit=operations.getByRole('button',{name:'네이버애즈에 추가 확정'});
+ await commit.waitFor();
+ assert.deepEqual(actions,['prepare_direct']);
+ await commit.click();
+ await operations.getByText('반영 완료',{exact:true}).waitFor();
+ assert.deepEqual(actions,['prepare_direct','confirm','apply','inspect']);
+ assert.equal(await operations.getByText('기존 제외',{exact:true}).count(),1);
+ verifyRead=false;
+ await operations.getByRole('textbox',{name:'제외할 검색어'}).fill('확인 안 된 검색어');
+ await operations.getByRole('button',{name:'변경 검토'}).click();
+ await commit.click();
+ await operations.getByText(/예상한 목록과 네이버 조회 결과가 다릅니다/).waitFor();
+ assert.equal(await operations.getByText('반영 완료',{exact:true}).count(),1);
 });

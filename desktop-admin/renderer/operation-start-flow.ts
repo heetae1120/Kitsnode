@@ -34,12 +34,12 @@ export function takePreviewOverview(preview:StartPreview,profiles:AdvertisingPro
  if(!saved||saved.profiles!==profiles||saved.identity.actorId!==identity.actorId||saved.identity.sessionId!==identity.sessionId||(['connectionId','campaignId','groupId','productId'] as const).some(k=>saved.scope[k]!==scope[k])||Date.now()<saved.at||Date.now()-saved.at>30000||preview.expiresAtMs<=Date.now())return undefined;
  return saved.overview;
 }
-export async function previewStartPlan({api,profiles,identity,scope,profile,current}:{api:CrossExclusionApi;profiles:AdvertisingProfilesApi;identity:Identity;scope:ProfileScope;profile:AdvertisingProfile;current:()=>boolean}):Promise<StartPreview>{
+export async function previewStartPlan({api,profiles,identity,scope,profile,current,reviewingReplacement=false}:{api:CrossExclusionApi;profiles:AdvertisingProfilesApi;identity:Identity;scope:ProfileScope;profile:AdvertisingProfile;current:()=>boolean;reviewingReplacement?:boolean}):Promise<StartPreview>{
  const overviewStartedAt=Date.now();
  const overview=await profiles.request({action:'overview',connectionId:scope.connectionId});
  if(!current()||!bound(overview,identity,scope)||!Array.isArray(overview.items))throw Error('저장 설정을 확인하지 못했습니다. 다시 조회해 주세요.');
  const peers=overview.items.filter((p:unknown)=>object(p)&&p.selected===true&&p.campaignId===scope.campaignId);
- if(profile.schedule.endAction==='stop_ad'){
+ if(profile.schedule.endAction==='stop_ad'&&!reviewingReplacement){
   const timetable=(p:AdvertisingProfile)=>JSON.stringify(normalized({schedule:p.schedule,windows:p.settings.windows.map(w=>({day:w.day,startMinute:w.startMinute,endMinute:w.endMinute})).sort((a,b)=>a.day-b.day||a.startMinute-b.startMinute)}));
   if(peers.some((p:AdvertisingProfile)=>p.schedule?.endAction!=='stop_ad'||timetable(p)!==timetable(profile)))throw Error('같은 캠페인의 광고 시간표를 동일하게 맞춰 주세요. 캠페인 ON/OFF는 모든 그룹에 적용됩니다.');
  }

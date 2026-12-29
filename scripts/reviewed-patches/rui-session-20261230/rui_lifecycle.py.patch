@@ -1,0 +1,80 @@
+--- a/app/rui_lifecycle.py
++++ b/app/rui_lifecycle.py
+@@ -302 +302,60 @@
+-def source_health(db, config, available, slack, now):
++def session_warning(db, root, config, slack, now):
++    """Consume only a fresh, signed signal through the configured desktop bridge."""
++    if not config.get('programSessionHost') or config.get('channelName') != '키츠노드-자동입찰':
++        return 'disabled'
++    host = Path(config['programSessionHost'])
++    marker = host.with_name('session-alert.json')
++    if not marker.exists():
++        return 'ready'
++    from rui_performance import unpack
++    directory = root / 'config'
++    bridge = json.loads(safe_read(directory / 'rui-performance-bridge.json', directory, 8192))
++    if (bridge.get('version') != 1 or bridge.get('actorId') != config['actorId']
++            or Path(bridge['queueRoot']) != host.parent or len(bridge['key']) != 64):
++        return 'unverified'
++    signal = unpack(bridge['key'], safe_read(marker, host.parent, 2048))
++    fields = {'version','eventId','occurredAt','reason','state','observedAt'}
++    if (not isinstance(signal, dict) or set(signal) != fields or signal['version'] != 1
++            or signal['reason'] not in ('refresh_failed','recovery_required')
++            or signal['state'] not in ('pending','restored')
++            or str(uuid.UUID(signal['eventId'])) != signal['eventId']
++            or type(signal['occurredAt']) is not int or type(signal['observedAt']) is not int
++            or not 0 < signal['occurredAt'] <= signal['observedAt'] <= now*1000+5000):
++        return 'unverified'
++    db.execute("""CREATE TABLE IF NOT EXISTS rui_session_alert(
++        id TEXT PRIMARY KEY, started REAL NOT NULL, state TEXT NOT NULL, receipt TEXT)""")
++    incident = signal['eventId']
++    started = signal['occurredAt']/1000
++    if now-started > 86400:
++        return 'expired'
++    with db:
++        db.execute("UPDATE rui_session_alert SET state='uncertain' WHERE state='sending' AND started<?",(now-120,))
++        row = db.execute('SELECT state FROM rui_session_alert WHERE id=?',(incident,)).fetchone()
++        if row:
++            return row[0]
++        # Claim before the network call. A lost receipt must not resend an alert.
++        if not db.execute("INSERT OR IGNORE INTO rui_session_alert VALUES(?,?,'sending',NULL)",
++                           (incident,started)).rowcount:
++            return 'already_claimed'
++    when = datetime.fromtimestamp(started,KST).strftime('%m월 %d일 %H:%M:%S')
++    reason = '로그인 갱신 실패' if signal['reason']=='refresh_failed' else '이전 세션 종료 확인 지연'
++    text = '⚠️ 키츠노드 자동입찰 세션 오류\n발생 시각: '+when+' (한국 시간)\n원인: '+reason
++    if signal['state']=='restored':
++        text += '\n로그인 연결이 복구됐습니다. 예약별 입찰 상태를 확인해 주세요.'
++    else:
++        text += '\n세션 복구를 확인 중입니다. 앱이 로그인 화면에 머물면 다시 로그인해 주세요.'
++    state,receipt = 'uncertain',None
++    try:
++        reply = slack.chat_postMessage(channel=config['channelId'], text=text, mrkdwn=False,
++                   client_msg_id=incident, unfurl_links=False, unfurl_media=False)
++        if reply.get('ok') is True and reply.get('channel')==config['channelId'] and reply.get('ts'):
++            state,receipt='sent',encoded({'channel':config['channelId'],'ts':reply['ts']})
++    except Exception:
++        pass
++    with db:
++        db.execute('UPDATE rui_session_alert SET state=?,receipt=? WHERE id=?',(state,receipt,incident))
++    return state
++
++
++
++def source_health(db, config, available, slack, now, *, session_state='ready'):
+@@ -334,0 +394,5 @@
++    if session_state in ('sent', 'sending') and row['started'] - 30 <= (db.execute(
++            'SELECT MAX(started) FROM rui_session_alert').fetchone()[0] or 0):
++        with db:
++            db.execute("UPDATE rui_lifecycle_health SET state='session_notified' WHERE id=1 AND state='waiting'")
++        return 'session_notified'
+@@ -392 +456,5 @@
+-        source_warning = source_health(db, config, available, slack, now)
++        try:
++            session_state = session_warning(db, root, config, slack, now)
++        except Exception:
++            session_state = 'unavailable'
++        source_warning = source_health(db, config, available, slack, now, session_state=session_state)
+@@ -571 +639 @@
+-                'sourceWarningState': source_warning,
++                'sourceWarningState': source_warning, 'sessionWarningState': session_state,

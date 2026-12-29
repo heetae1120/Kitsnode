@@ -1,0 +1,25 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {readInstalledWindowsRelease,inspectWindowsReleaseHost} from './windows-release-install.mjs';
+import {writeWindowsReleaseManifest,verifyWindowsRelease} from './windows-release-manifest.mjs';
+const repo=fileURLToPath(new URL('../',import.meta.url)),require=createRequire(import.meta.url),task=path.join(repo,'tmp/save-next-switches-20261215');
+await fs.mkdir(task,{recursive:true});
+const base=await readInstalledWindowsRelease(),output=await fs.mkdtemp(path.join(repo,'dist/releases/save-next-switches-'));
+await fs.cp(base.releaseRoot,output,{recursive:true,force:false});
+const stage=await fs.mkdtemp(path.join(repo,'tmp/save-next-switches-asar-')),asar=require('../desktop-admin/node_modules/@electron/asar/lib/asar.js');
+asar.extractAll(path.join(base.releaseRoot,'desktop/resources/app.asar'),stage);
+const reviewed=['group-advertising-bridge.cjs','advertising-schedule-runtime.cjs','advertising-schedule-host.cjs','profile-execution-bridge.cjs','ui/request.bundle.js'];
+const serverFiles=['keyword-api/src/autobid-group-advertising-http.mjs','keyword-api/src/autobid-group-advertising-provider.mjs'];
+for(const relative of reviewed){await fs.copyFile(path.join(repo,'desktop-admin',relative),path.join(stage,relative));await fs.copyFile(path.join(repo,'desktop-admin',relative),path.join(output,'app/desktop-admin',relative));}
+await asar.createPackage(stage,path.join(output,'desktop/resources/app.asar'));
+for(const relative of serverFiles)await fs.copyFile(path.join(repo,relative),path.join(output,'app',relative));
+const old=JSON.parse(await fs.readFile(path.join(base.releaseRoot,'release-manifest.json'),'utf8'));
+const {files,aggregateSha256,...metadata}=old;
+const manifest=await writeWindowsReleaseManifest(output,{...metadata,sourcePolicy:'installed-release-plus-save-next-switches-ui-20261215'});
+await verifyWindowsRelease(output,{expectedSha256:manifest.aggregateSha256});
+const changed=manifest.files.filter(x=>old.files.find(y=>y.path===x.path)?.sha256!==x.sha256).map(x=>x.path).sort();
+if(JSON.stringify(changed)!==JSON.stringify([...reviewed.map(p=>'app/desktop-admin/'+p),...serverFiles.map(p=>'app/'+p),'desktop/resources/app.asar'].sort()))throw Error('unexpected_release_changes');
+const result={releaseRoot:output,sha256:manifest.aggregateSha256,baseSha256:base.aggregateSha256,changed,host:await inspectWindowsReleaseHost()};
+await fs.writeFile(path.join(task,'candidate.json'),JSON.stringify(result,null,2)+'\n');console.log(JSON.stringify(result));

@@ -34,11 +34,11 @@ export async function startInstalledLaunch(options={}){
   const plan=await previewInstalledLaunch({...options,installRoot});
   const args=['-NoProfile','-NonInteractive','-File',plan.supervisor,'-InstallRoot',plan.installRoot,'-SettingsDirectory',plan.settingsDirectory,'-ExpectedSha256',plan.aggregateSha256,'-LaunchLockNonce',nonce];
   const code=await new Promise((resolve,reject)=>{const child=spawn(plan.powershellExecutable,args,{windowsHide:true,stdio:'ignore',env:installedLaunchEnvironment()});child.once('error',()=>reject(Error('installed_launch_failed')));child.once('exit',value=>resolve(value));});
-  if(code!==0)throw Error('installed_launch_failed');return {ok:true,phase:'stopped',aggregateSha256:plan.aggregateSha256};
+  if(Number.isInteger(code)&&code>=20&&code<=26){process.exitCode=code;throw Error('installed_launch_failed')}if(code!==0)throw Error('installed_launch_failed');return {ok:true,phase:'stopped',aggregateSha256:plan.aggregateSha256};
  }finally{await lock?.close();try{const own=JSON.parse(await readFile(lockPath,'utf8'));if(own.nonce===nonce)await unlink(lockPath);}catch{}}
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{const args=process.argv.slice(2),options={};let start=false;for(let i=0;i<args.length;i++){const flag=args[i];if(flag==='--start'){if(start)throw Error();start=true;}else{const key={'--install-root':'installRoot','--settings-directory':'settingsDirectory','--expected-sha256':'expectedSha256'}[flag];if(!key||options[key]!==undefined||!args[i+1]||args[i+1].startsWith('--'))throw Error();options[key]=args[++i];}}
   console.log(JSON.stringify(start?await startInstalledLaunch(options):await previewInstalledLaunch(options)));
- }catch{console.log(JSON.stringify({ok:false,code:'installed_launch_blocked'}));process.exitCode=1;}
+ }catch{console.log(JSON.stringify({ok:false,code:'installed_launch_blocked'}));process.exitCode??=1;}
 }

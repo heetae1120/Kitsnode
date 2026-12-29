@@ -42,7 +42,15 @@ function recordSessionDiagnostic(directory,event){
   try{const info=fs.lstatSync(filename);if(!info.isFile()||info.isSymbolicLink()||info.size>65536)return false;const prior=JSON.parse(fs.readFileSync(filename,'utf8'));if(!Array.isArray(prior))return false;events=prior.slice(-63)}catch(error){if(error.code!=='ENOENT')return false}
   const record={at:new Date().toISOString()};
   if(event.event==='startup'){record.event='startup';record.recovery=event.recovery?'required':'not_required'}
-  else if(event.event==='session_shutdown'&&['confirmed','not_requested','unconfirmed'].includes(event.revocation)){record.event='shutdown';record.revocation=event.revocation}else return false;
+  else if(event.event==='session_shutdown'&&['confirmed','not_requested','unconfirmed'].includes(event.revocation)){
+   record.event='shutdown';record.revocation=event.revocation;
+   if(event.revocation==='unconfirmed'&&event.reason==='deadline')record.reason='deadline';
+  }else if(event.event==='logout_attempt'&&[1,2].includes(event.attempt)&&['http','timeout','transport_error','invalid_response'].includes(event.outcome)){
+   record.event='logout_attempt';record.attempt=event.attempt;record.outcome=event.outcome;
+   if(event.outcome==='http'&&Number.isInteger(event.status)&&event.status>=100&&event.status<=599)record.status=event.status;
+  }else if(event.event==='absence_check'&&typeof event.absent==='boolean'){
+   record.event='absence_check';record.result=event.absent?'confirmed_absent':'not_confirmed';
+  }else return false;
   fs.writeFileSync(filename,JSON.stringify([...events,record])+'\n',{mode:0o600});return true;
  }catch{return false}
 }
@@ -99,10 +107,16 @@ function createConfiguredDesktopSession({app,configPath,transport}={}){
   const routedTransport=createStartTimingTransport({transport:baseTransport,record:createStartTimingRecorder(path.join(userData,'auth-state'))});
   const verifyAdminSession=createAdminSessionClient({enabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,transport:routedTransport});
   recordSessionDiagnostic(path.join(userData,'auth-state'),{event:'startup',recovery:journal.read()!==null});
-  const confirmKnownSessionRevoked=createSessionAbsenceProof({configPath,trustedAdminActorId:config.trustedAdminActorId});
-  return Object.freeze({recordShutdown:event=>recordSessionDiagnostic(path.join(userData,'auth-state'),event),backgroundControlEnabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
+  const recordAuthEvent=event=>recordSessionDiagnostic(path.join(userData,'auth-state'),event);
+  const proveAbsent=createSessionAbsenceProof({configPath,trustedAdminActorId:config.trustedAdminActorId});
+  const confirmKnownSessionRevoked=async input=>{
+   const absent=await proveAbsent(input);
+   recordAuthEvent({event:'absence_check',absent});
+   return absent;
+  };
+  return Object.freeze({recordShutdown:recordAuthEvent,backgroundControlEnabled:true,serverOrigin:config.serverOrigin,requestOrigin:config.requestOrigin,trustedAdminActorId:config.trustedAdminActorId,transport:routedTransport,journal,performanceCollectionEnabled:config.performanceCollectionEnabled===true,loginIdentity:config.administratorLogin,shoppingRankCollectorEnabled:config.shoppingRankCollectorEnabled===true,rankCollectorSource:collectorId,...(collectorId==='chrome-existing-pc-v1'?{chromeRankEndpointFile:path.join(path.dirname(configPath),'chrome-rank','endpoint.json')}:{}),rankObservationPublishingEnabled:config.rankObservationPublishingEnabled===true,getRankCollectorSecret:async id=>id===collectorId?rankCollectorSecret:null,
    confirmJournalRevoked:confirmKnownSessionRevoked,
-   providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession,confirmKnownSessionRevoked}),
+   providerFactory:({getCredentials})=>createSupabaseAuthProvider({enabled:true,origin:config.supabaseOrigin,trustedProjectRef:config.trustedProjectRef,trustedAdminActorId:config.trustedAdminActorId,publishableKey:config.publishableKey,getCredentials,transport:routedTransport,verifyAdminSession,confirmKnownSessionRevoked,recordLogoutAttempt:recordAuthEvent}),
   });
  }catch(error){try{journal?.close()}catch{}if(held){held=false;try{app.releaseSingleInstanceLock()}catch{}}throw Error(error?.message==='administrator_instance_locked'?'administrator_instance_locked':'invalid_administrator_configuration')}
 }

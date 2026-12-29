@@ -61,11 +61,21 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
    if((await host.disarm({actorId:session.actorId,...target,profileId:input.profileId,maxProfileRevision:input.expectedRevision}))?.ok!==true)return {ok:false,reason:'schedule_disarm_unconfirmed'};
    if(!await current())return {ok:false,reason:'session_changed'};
    const after=await control('status',target);
-   if(!await current()||!validExecutionControlState(after,now())||after.running||after.inFlight||['ruleId','ruleVersion','controlVersion','settingsFingerprint'].some(k=>before[k]!==after[k]))return {ok:false,reason:'group_running'};
+   if(!await current()||!validExecutionControlState(after,now()))return {ok:false,reason:'control_unavailable'};
+   if(after.inFlight)return {ok:false,reason:'group_unresolved'};
+   if(after.running)return {ok:false,reason:'group_running'};
+   if(['ruleId','ruleVersion','controlVersion','settingsFingerprint'].some(k=>before[k]!==after[k]))return {ok:false,reason:'control_unavailable'};
    return {ok:true};
   }catch{return {ok:false,reason:'control_unavailable'};}
  }
  return Object.freeze({host,stopCampaign,prepareDelete,
+  async cancelWaiting(value){
+   const key=campaignKey(value.input);
+   if(!active||!campaignOnly||stoppingCampaigns.has(key))return {ok:false,reason:'campaign_busy'};
+   stoppingCampaigns.add(key);
+   campaignVersions.set(key,(campaignVersions.get(key)??0)+1);
+   try{return await host.cancelWaiting(value);}finally{stoppingCampaigns.delete(key);}
+  },
   async prepareStart({session,input,signal}={}){
    try{
     const key=campaignKey(input),startVersion=campaignVersions.get(key)??0;
@@ -79,8 +89,10 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
     // Check the exact creative before enabling any parent or registering a schedule.
     const adCheck=await groups.get('group-advertising:request')(mainEvent(),{action:'read',...scope(input)});
     if(!await sameSession()||adCheck?.status!=='ready'||adCheck.actorId!==session.actorId||adCheck.sessionId!==session.sessionId||keys.some(k=>adCheck[k]!==input[k]))return {ok:false,reason:'group_unavailable'};
-    if(adCheck.adEnabled!==true)return {ok:false,reason:'ad_off'};
-    const position=schedulePosition({windows:p.settings.windows,schedule:p.schedule},now());if(!position.inside)return {ok:position.nextBoundaryAtMs!==null,reason:position.nextBoundaryAtMs===null?'expired_schedule':null};
+    if(campaignOnly&&input.reservationOnly===true){
+     if(adCheck.campaignEnabled!==false||typeof adCheck.groupEnabled!=='boolean'||typeof adCheck.adEnabled!=='boolean'||adCheck.automationRunning!==false||adCheck.inFlight!==false||adCheck.writeEnabled!==true)return {ok:false,reason:'group_unavailable'};
+    }else if(adCheck.adEnabled!==true)return {ok:false,reason:'ad_off'};
+    const position=schedulePosition({windows:p.settings.windows,schedule:p.schedule},now());if(input.reservationOnly===true&&position.inside)return {ok:false,reason:'reservation_time_passed'};if(!position.inside)return {ok:position.nextBoundaryAtMs!==null,reason:position.nextBoundaryAtMs===null?'expired_schedule':null};
     const target={connectionId:input.connectionId,campaignId:input.campaignId};const current=await campaign('read',target);
     if(!await sameSession()||current?.status!=='ready'||current.actorId!==session.actorId||current.sessionId!==session.sessionId||current.connectionId!==target.connectionId||current.campaignId!==target.campaignId)return {ok:false,reason:'campaign_unavailable'};
     const freshProfile=async()=>{const fresh=await readProfile({scope:scope(input),profileId:input.profileId});return await sameSession()&&fresh?.status==='ready'&&fresh.actorId===session.actorId&&fresh.sessionId===session.sessionId&&keys.every(k=>fresh[k]===input[k])&&validAdvertisingScheduleProfile(fresh.item)&&fresh.item.id===p.id&&fresh.item.revision===p.revision&&schedulePosition({windows:fresh.item.settings.windows,schedule:fresh.item.schedule},now()).inside;};
@@ -110,7 +122,7 @@ function createAdvertisingScheduleRuntime({campaignOnly=false,bridgeOptions,repo
     if(!stoppingCampaigns.has(key)){try{const s=await bridgeOptions.getSession(),expected=value.response?.state;if(s?.actorId===value.session.actorId&&s?.sessionId===value.session.sessionId){const actual=await control('status',{connectionId:value.input.connectionId,productId:value.input.productId});if(validExecutionControlState(actual,now())&&actual.running&&['ruleId','ruleVersion','controlVersion','settingsFingerprint'].every(k=>actual[k]===expected?.[k]))await control('stop',{connectionId:value.input.connectionId,productId:value.input.productId,ruleId:actual.ruleId,expectedRuleVersion:actual.ruleVersion,expectedControlVersion:actual.controlVersion,operationId:randomUUID()});}}catch{}}
     return {ok:false,reason:'campaign_stopped'};
    }
-   const p=await readProfile({scope:scope(value.input),profileId:value.input.profileId});if(p?.status!=='ready'||p.actorId!==value.session.actorId||p.sessionId!==value.session.sessionId||keys.some(k=>p[k]!==value.input[k]))return {ok:false,reason:'profile_unavailable'};const registered=await host.armAfterVerifiedUserStart({...value,input:{...scope(value.input),profileId:value.input.profileId,expectedProfileRevision:value.input.expectedProfileRevision,operationId:value.input.operationId},profile:p.item});if(!registered.ok)return registered;await host.runNow();const actual=host.status().records.find(r=>r.armId===registered.armId);return {ok:!!actual&&['running','off_confirmed'].includes(actual.phase),armId:registered.armId,phase:actual?.phase??null,reason:actual?.reason??null};},
+   const p=await readProfile({scope:scope(value.input),profileId:value.input.profileId});if(p?.status!=='ready'||p.actorId!==value.session.actorId||p.sessionId!==value.session.sessionId||keys.some(k=>p[k]!==value.input[k]))return {ok:false,reason:'profile_unavailable'};const registered=await host.armAfterVerifiedUserStart({...value,input:{...scope(value.input),profileId:value.input.profileId,expectedProfileRevision:value.input.expectedProfileRevision,operationId:value.input.operationId,reservationOnly:value.input.reservationOnly===true},profile:p.item});if(!registered.ok)return registered;await host.runNow();const actual=host.status().records.find(r=>r.armId===registered.armId);return {ok:!!actual&&['running','off_confirmed'].includes(actual.phase),armId:registered.armId,phase:actual?.phase??null,reason:actual?.reason??null};},
   disarm:input=>{if(campaignOnly&&input.campaignId){const key=campaignKey(input);campaignVersions.set(key,(campaignVersions.get(key)??0)+1);}return host.disarm(input);},
   dispose(){active=false;host.stop();profileBridge();controlBridge();groupBridge();campaignBridge();resumeClient.dispose();preflight();}
  });

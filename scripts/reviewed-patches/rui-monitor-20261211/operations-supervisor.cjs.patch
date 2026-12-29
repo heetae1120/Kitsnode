@@ -1,0 +1,21 @@
+--- installed-baseline/operations-supervisor.cjs
++++ reviewed/operations-supervisor.cjs
+@@ -132,7 +132,7 @@
+ 
+ /** Foreground read-only supervisor. It never starts ads, increases budgets or
+  * claims LLM reasoning. Dependency callbacks remain main-process only. */
+-function createOperationsSupervisor({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,readPortfolio,readExposureRecords,restoreExposureRecords,readRankCollectionStatus,readAdvertisingSchedules=()=>[],cloudStorage,reportRoot,now=Date.now,timers={},notify,intervalMs=60000}={}){
++function createOperationsSupervisor({enabled=false,getSession,subscribeSession,listAccounts,readProfiles,readPortfolio,readExposureRecords,restoreExposureRecords,readRankCollectionStatus,readWebChecks=()=>[],readAdvertisingSchedules=()=>[],cloudStorage,reportRoot,now=Date.now,timers={},notify,intervalMs=60000}={}){
+  const off=Object.freeze({start:()=>false,stop:()=>{},runNow:async()=>({state:'disabled'}),status:()=>({state:'disabled',mode:'rule_based_supervision',busy:false,diagnostics:[]})});if(enabled!==true)return off;
+  const setTimer=timers.setTimer??setTimeout,clearTimer=timers.clearTimer??clearTimeout;
+  const occurrenceJournal=createScheduleOccurrenceJournal({root:reportRoot,now});
+@@ -221,7 +221,8 @@
+     const exposureObservations=Array.isArray(exposureInput)?exposureInput.slice(-2000).map(x=>safeExposure(x,session.actorId,account.scopeId)).filter(Boolean):[];
+     const rankCollection=await rankCollectionFor(account.scopeId,observedAtMs);if(!await current())throw failure('context_changed');
+     const scheduleState=await advertisingSchedulesFor(session.actorId,account.scopeId);if(!await current())throw failure('context_changed');
+-    const report={schemaVersion:1,mode:'rule_based_supervision',actorId:session.actorId,connectionId:account.scopeId,companyName:text(account.name),observedAtMs,coverage:'unverified',profiles:safeProfiles,products,alerts:next,firstExposureObservedAtMs:null,exposureObservations,rankCollection,...scheduleState};
++    const webChecks=readWebChecks({actorId:session.actorId,sessionId:session.sessionId,connectionId:account.scopeId});
++    const report={processId:process.pid,webChecks,schemaVersion:1,mode:'rule_based_supervision',actorId:session.actorId,connectionId:account.scopeId,companyName:text(account.name),observedAtMs,coverage:'unverified',profiles:safeProfiles,products,alerts:next,firstExposureObservedAtMs:null,exposureObservations,rankCollection,...scheduleState};
+     const base=[session.actorId,'업체-'+account.scopeId],date=localDate(observedAtMs),historyPath=[...base,'실행기록',date+'.json'];
+     stage='report_history';if(!await current())throw failure('context_changed');const prior=await readHistory(reportRoot,historyPath);if(prior&&(prior.actorId!==session.actorId||prior.connectionId!==account.scopeId))throw Error('history_scope_mismatch');
+     const meaningfulProducts=products.map(p=>({...p,advertising:p.advertising?{...p.advertising,observedAtMs:undefined}:null,execution:p.execution?{...p.execution,observedAtMs:undefined}:null}));

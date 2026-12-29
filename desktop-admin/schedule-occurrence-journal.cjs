@@ -25,9 +25,10 @@ function createScheduleOccurrenceJournal({root,now=Date.now,campaignOnly=false}=
   if(old&&(old.actorId!==r.actorId||old.connectionId!==r.scope.connectionId||old.armId!==r.armId))throw Error('occurrence_scope_mismatch');
   if(old?.terminal===true&&(['hold','disarmed'].includes(r.phase)||old.tracked===false)){await heartbeat(r,at);return;}
   const inactive=['hold','disarmed'].includes(r.phase);
+  const budgetEnded=r.phase==='disarmed'&&r.reason==='daily_budget_reached';
   // Installing the recorder must not turn old cancelled/held registrations
   // into new failures. Also retire markers produced by the previous recorder.
-  if(inactive&&((!old&&r.armedAtMs<activatedAtMs)||(old&&!Object.hasOwn(old,'tracked')&&r.updatedAtMs<old.activatedAtMs))){
+  if(inactive&&!budgetEnded&&((!old&&r.armedAtMs<activatedAtMs)||(old&&!Object.hasOwn(old,'tracked')&&r.updatedAtMs<old.activatedAtMs))){
    await write(marker,{schemaVersion:1,actorId:r.actorId,connectionId:r.scope.connectionId,armId:r.armId,activatedAtMs:old?.activatedAtMs??at,observedAtMs:at,terminal:true,tracked:false});await heartbeat(r,at);return;
   }
   const baseline=old?.activatedAtMs??at,from=Math.max(r.armedAtMs,baseline,(old?.observedAtMs??at)-day,at-31*day);
@@ -37,17 +38,27 @@ function createScheduleOccurrenceJournal({root,now=Date.now,campaignOnly=false}=
   let gapRecorded=false;
   const candidates=windowsBetween(r,from,at);
   const current=candidates.find(([start,end])=>start<=at&&at<end)??candidates.filter(([start])=>start<=at).at(-1)??candidates[0];
-  for(const [start,end] of inactive?(current?[current]:[]):candidates){
+  const budgetWindow=budgetEnded&&windowsBetween(r,r.lastBoundaryAtMs-day,r.lastBoundaryAtMs)
+   .filter(([start])=>start<=r.lastBoundaryAtMs).at(-1);
+  const relevant=budgetEnded?(budgetWindow?[budgetWindow]:[]):inactive?(current?[current]:[]):candidates;
+  for(const [start,end] of relevant){
    if(end<=baseline||end<=r.armedAtMs)continue;
    const occurrenceId=digest([r.actorId,r.scope,r.armId,r.profileId,r.profileRevision,start,end]);
    const target=await file(r,[date(start),occurrenceId+'.json']);let value=await read(target);
    if(value&&(value.id!==occurrenceId||value.actorId!==r.actorId||value.armId!==r.armId))throw Error('occurrence_scope_mismatch');
    const previousValue=JSON.stringify(value);
    value??={schemaVersion:1,kind:'schedule_occurrence',id:occurrenceId,actorId:r.actorId,connectionId:r.scope.connectionId,...r.scope,armId:r.armId,profileId:r.profileId,profileRevision:r.profileRevision,endAction:r.schedule.endAction,scheduledStartAtMs:start,scheduledEndAtMs:end,createdAtMs:at,observedAtMs:at,phase:'waiting',events:[]};
-   const add=(type,stage,reason=null,evidence=null)=>{const id=digest([occurrenceId,type,stage,reason]);if(!value.events.some(e=>e.id===id))value.events.push({id,type,stage,reason,evidence,eventAtMs:at});};
+   const add=(type,stage,reason=null,evidence=null,eventAtMs=at)=>{const id=digest([occurrenceId,type,stage,reason]);if(!value.events.some(e=>e.id===id))value.events.push({id,type,stage,reason,evidence,eventAtMs});};
    const started=()=>value.events.some(e=>e.type==='started'),ended=()=>value.events.some(e=>e.type==='ended');
    if(!gapRecorded&&old&&at-old.observedAtMs>31*day&&end>at){add('failed','schedule','observation_gap');gapRecorded=true;}
-   if(start<=at&&at<end){
+   if(budgetEnded){
+    if(!ended()){
+     // Confirmed switch reads are sufficient to report the real shutdown,
+     // even if the web monitor missed the earlier start.
+     add('ended','end','daily_budget_reached','campaign_group_ad_off_confirmed',Math.max(value.createdAtMs,r.updatedAtMs));
+     value.phase='ended';
+    }
+   }else if(start<=at&&at<end){
     if(provider!==undefined&&r.phase==='running'){
      if(provider?.servingEligible===true){add('started','start',null,'provider_eligible_and_bid_running');value.phase='running';}
      else {const reason=provider?.servingEligible===false?'ad_not_eligible':'advertising_state_unverified';add('failed',started()?'runtime':'start',reason,typeof provider?.adStatus==='string'&&/^[A-Z_]{1,80}$/.test(provider.adStatus)?provider.adStatus:null);value.phase='attention';}

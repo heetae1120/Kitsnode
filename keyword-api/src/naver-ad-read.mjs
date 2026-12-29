@@ -12,16 +12,22 @@ export function createNaverAdReader({apiKey, secretKey, customerId, fetcher=fetc
     const time = String(now());
     const signature = createHmac('sha256',secretKey).update(`${time}.GET.${path}`).digest('base64');
     let response;
-    try { response = await fetcher(url,{method:'GET',headers:{'X-Timestamp':time,'X-API-KEY':apiKey,'X-Customer':String(customerId),'X-Signature':signature},...(timeoutMs===null?{}:{signal:AbortSignal.timeout(timeoutMs)}),redirect:'error'}); }
+    try { response = await fetcher(url,{method:'GET',headers:{'X-Timestamp':time,'X-API-KEY':apiKey,'X-Customer':String(customerId),'X-Signature':signature},...(timeoutMs===null&&path!=='/billing/bizmoney'?{}:{signal:AbortSignal.timeout(timeoutMs??8000)}),redirect:'error'}); }
     catch { return {ok:false,code:'network_error'}; }
     if (!response.ok) return {ok:false,code:response.status===401||response.status===403?'access_denied':response.status===429?'rate_limited':'upstream_error'};
     try {
       const data = await readLimitedJson(response,byteLimit);
+      if (path === '/billing/bizmoney') {
+        const value = data?.bizmoney;
+        const amount = typeof value === 'string' && /^-?[0-9]{1,15}(?:\.[0-9]{1,6})?$/.test(value) ? Number(value) : value;
+        return (Number.isFinite(amount)&&Math.abs(Number(amount))<=Number.MAX_SAFE_INTEGER) ? {ok:true,amount} : {ok:false,code:'invalid_response'};
+      }
       if (!Array.isArray(data) || data.length > 10000) return {ok:false,code:'invalid_response'};
       return {ok:true, data};
     } catch { return {ok:false,code:'invalid_response'}; }
   };
   return Object.freeze({
+    bizmoney: () => call('/billing/bizmoney',{},16384),
     campaigns: () => call('/ncc/campaigns'),
     adgroups: campaignId => /^cmp-[A-Za-z0-9-]{1,100}$/.test(campaignId) ? call('/ncc/adgroups',{nccCampaignId:campaignId}) : Promise.resolve({ok:false,code:'invalid_target'}),
     keywords: groupId => /^grp-[A-Za-z0-9-]{1,100}$/.test(groupId) ? call('/ncc/keywords',{nccAdgroupId:groupId}) : Promise.resolve({ok:false,code:'invalid_target'}),

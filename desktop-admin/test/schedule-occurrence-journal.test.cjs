@@ -41,3 +41,25 @@ test('a recovered hold reopens the original occurrence and reports progress and 
  const row=(await f.rows()).find(x=>x.events.some(e=>e.type==='started'));
  assert.equal(row.events.filter(e=>e.evidence==='recovery_progress').length,1);assert.equal(row.events.filter(e=>e.evidence==='recovery_resolved').length,1);assert.equal(row.events.filter(e=>e.type==='ended').length,1);
 });
+
+test('a budget shutdown records one verified early end with the original reservation and actual confirmation time', async t => {
+ const f = await fixture(t), r = f.record;
+ await f.journal.observe([r]);
+ r.phase = 'running';
+ f.clock('2026-12-10T10:00:06');
+ await f.journal.provider(r, {servingEligible:true});
+ r.lastBoundaryAtMs = at('2026-12-10T10:15:02');
+ r.updatedAtMs = at('2026-12-10T10:15:10');
+ r.phase = 'disarmed';
+ r.reason = 'daily_budget_reached';
+ f.clock('2026-12-10T10:15:15');
+ await f.journal.observe([r]);
+ await f.journal.observe([r]);
+ const row = (await f.rows()).find(row => row.events.some(event => event.type === 'started'));
+ assert.equal(row.scheduledEndAtMs, at('2026-12-10T11:00:00'));
+ assert.equal(row.phase, 'ended');
+ assert.deepEqual(row.events.map(event => event.type), ['started','ended']);
+ assert.equal(row.events[1].reason, 'daily_budget_reached');
+ assert.equal(row.events[1].evidence, 'campaign_group_ad_off_confirmed');
+ assert.equal(row.events[1].eventAtMs, r.updatedAtMs);
+});

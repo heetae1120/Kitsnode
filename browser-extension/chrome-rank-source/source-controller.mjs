@@ -24,13 +24,16 @@ export function advanceShoppingRankViewport({expectedUrl,reset=false}={}){
 }
 /** No tab enumeration, content message listener, page-world bridge, fetch,
  * cookie/storage API or arbitrary URL exists here. Only our own tab ID is used. */
-export function createChromeRankSourceController({chrome,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),collectPage=collectShoppingAdRankDocument,setTimer=setTimeout,clearTimer=clearTimeout}={}){
+export function createChromeRankSourceController({chrome,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),collectPage=collectShoppingAdRankDocument,setTimer=setTimeout,clearTimer=clearTimeout,onIntentChange=()=>{}}={}){
  if(!chrome?.runtime?.connectNative||!chrome?.tabs?.create||!chrome?.tabs?.get||!chrome?.tabs?.update||!chrome?.tabs?.remove||!chrome?.scripting?.executeScript||typeof collectPage!=='function')throw Error('invalid_configuration');
  let port=null,managedTabId=null,active=false,ready=false,pending=false,generation=0,navigationEpoch=0,currentRequest=null,retryTimer=null,retryCount=0,desired=false,disposed=false;const used=new Set();
  const badge=value=>{try{Promise.resolve(chrome.action?.setBadgeText({text:value})).catch(()=>{});}catch{}};
  async function close(){active=false;ready=false;pending=false;currentRequest=null;generation++;const p=port;port=null;try{p?.disconnect();}catch{}const tab=managedTabId;managedTabId=null;if(tab!==null)try{await chrome.tabs.remove(tab);}catch{}badge('');}
- async function stop(){desired=false;if(retryTimer!==null)clearTimer(retryTimer);retryTimer=null;retryCount=0;await close();}
- async function disconnected(){await close();if(!desired||disposed)return;if(retryCount>=12){desired=false;retryCount=0;return;}const ticket=generation;badge('↻');retryCount++;retryTimer=setTimer(()=>{retryTimer=null;if(desired&&!disposed&&ticket===generation)start();},Math.min(30000,1000*2**Math.min(retryCount,5)));}
+ const intent=value=>{try{Promise.resolve(onIntentChange(value)).catch(()=>{});}catch{}};
+ async function stop(){desired=false;intent(false);if(retryTimer!==null)clearTimer(retryTimer);retryTimer=null;retryCount=0;await close();}
+ // Native connection attempts only: no navigation or provider requests while absent.
+ // Keep reconnecting until explicitly stopped; cap delay, never connection intent.
+ async function disconnected(){await close();if(!desired||disposed)return;const ticket=generation;badge('↻');retryCount=Math.min(retryCount+1,6);retryTimer=setTimer(()=>{retryTimer=null;if(desired&&!disposed&&ticket===generation)start();},Math.min(60000,1000*2**retryCount));}
  async function collect(request,ticket){
   const url=target(request.keyword),began=now();if(!Number.isSafeInteger(began)||began<0)return fail('clock_unavailable');let previous=began,prepared=false,scanDocumentId=null,steps=0,bottomPasses=0,lastSnapshot=null;const seenAds=new Map(),seenRanks=new Map();
   const accumulated=()=>{const ads=[...seenAds.values()].sort((a,b)=>a.rank-b.rank);let prefix=0;while(seenRanks.has(prefix+1))prefix++;return {...lastSnapshot,ads,searchedThroughRank:prefix,complete:false};};
@@ -92,9 +95,9 @@ export function createChromeRankSourceController({chrome,now=Date.now,sleep=ms=>
   if(!requestOK(message)||pending||used.has(message.requestId))return stop();used.add(message.requestId);if(used.size>1000)used.delete(used.values().next().value);pending=true;currentRequest=message;const ticket=generation;
   try{const result=await collect(message,ticket);if(active&&p===port&&ticket===generation)p.postMessage({v:1,type:'observation',requestId:message.requestId,requestNonce:message.requestNonce,keyword:message.keyword,device:'PC',surface:'SHOPPING_SEARCH',result});}catch{await stop();}finally{if(currentRequest===message){pending=false;currentRequest=null;}}
  }
- function start(){if(disposed)return false;if(active)return true;if(chrome.runtime.id!==EXTENSION_ID)return false;desired=true;active=true;generation++;used.clear();try{const p=chrome.runtime.connectNative(NATIVE_HOST);port=p;p.onMessage.addListener(m=>{void receive(m,p);});p.onDisconnect.addListener(()=>{if(port===p){void chrome.runtime.lastError;void disconnected();}});badge('…');return true;}catch{void disconnected();return false;}}
+ function start(){if(disposed)return false;if(active||retryTimer!==null)return true;if(chrome.runtime.id!==EXTENSION_ID)return false;if(!desired){desired=true;intent(true);}active=true;generation++;used.clear();try{const p=chrome.runtime.connectNative(NATIVE_HOST);port=p;p.onMessage.addListener(m=>{void receive(m,p);});p.onDisconnect.addListener(()=>{if(port===p){void chrome.runtime.lastError;void disconnected();}});badge('…');return true;}catch{void disconnected();return false;}}
  const removed=id=>{if(id===managedTabId){managedTabId=null;void stop();}};
  const updated=(id,change)=>{if(id!==managedTabId)return;if(change?.status==='loading'||typeof change?.url==='string')navigationEpoch++;if(!currentRequest||typeof change?.url!=='string')return;if(change.url!==target(currentRequest.keyword))void stop();};
  chrome.tabs.onRemoved?.addListener(removed);chrome.tabs.onUpdated?.addListener(updated);
- return Object.freeze({start,stop,toggle:()=>desired?stop():start(),status:()=>({active,ready,pending,hasManagedTab:managedTabId!==null}),dispose:async()=>{disposed=true;chrome.tabs.onRemoved?.removeListener(removed);chrome.tabs.onUpdated?.removeListener(updated);await stop();}});
+ return Object.freeze({start,stop,toggle:()=>desired?stop():start(),status:()=>({active,ready,pending,desired,hasManagedTab:managedTabId!==null}),dispose:async()=>{disposed=true;desired=false;if(retryTimer!==null)clearTimer(retryTimer);retryTimer=null;chrome.tabs.onRemoved?.removeListener(removed);chrome.tabs.onUpdated?.removeListener(updated);await close();}});
 }

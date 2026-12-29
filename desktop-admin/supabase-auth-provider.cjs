@@ -11,7 +11,8 @@ async function boundedJson(response){
  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>32768)throw Error('auth_unavailable');chunks.push(value)}}finally{try{await reader.cancel()}catch{}}
  const data=new Uint8Array(size);let n=0;for(const c of chunks){data.set(c,n);n+=c.byteLength}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
 }
-function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trustedAdminActorId,verifyAdminSession,publishableKey,getCredentials,transport,confirmSessionRevoked,confirmKnownSessionRevoked,now=Date.now}={}){
+const matchesSession=(a,b)=>a&&b&&a.actorId===b.actorId&&a.sessionId===b.sessionId&&a.token===b.token;
+function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trustedAdminActorId,verifyAdminSession,publishableKey,getCredentials,transport,confirmSessionRevoked,confirmKnownSessionRevoked,recordLogoutAttempt,now=Date.now}={}){
  if(enabled!==true)return Object.freeze({signIn:async()=>{throw Error('disabled')},renew:async()=>{throw Error('disabled')},revoke:async()=>false});
  let u;try{u=new URL(origin)}catch{throw Error('invalid_configuration')}
  if(typeof trustedProjectRef!=='string'||!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedProjectRef)||origin!==`https://${trustedProjectRef}.supabase.co`||u.protocol!=='https:'||u.origin!==origin||u.username||u.password||typeof publishableKey!=='string'||!/^sb_publishable_[A-Za-z0-9_-]{10,200}$/.test(publishableKey)||typeof getCredentials!=='function'||typeof transport!=='function'||(confirmSessionRevoked!==undefined&&typeof confirmSessionRevoked!=='function')||typeof now!=='function')throw Error('invalid_configuration');
@@ -19,7 +20,7 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
  // an editable username, email, renderer flag or user_metadata claim. This
  // check is separate from Naver operator credentials and advertiser delegation.
  if(!uuid(trustedAdminActorId)||typeof verifyAdminSession!=='function')throw Error('invalid_configuration');
- let state=null,busy=false,epoch=0,unknown=false,confirming=false,failedRenewal=null,revokedRenewal=null,unconfirmedRenewal=null;
+ let state=null,busy=false,epoch=0,unknown=false,confirming=false,failedRenewal=null,revokedRenewal=null,unconfirmedRevocation=null;
  const quarantine=new Set();
  async function call(path,{method='POST',body,token,timeoutMs=10000}={}){
   const headers={apikey:publishableKey,accept:'application/json'};if(body!==undefined)headers['content-type']='application/json';if(token)headers.authorization=`Bearer ${token}`;
@@ -27,11 +28,18 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
  }
  async function revokeToken(token){
   if(!opaque(token)){unknown=true;return false}
-  // Revoke only this credential's local session. Two bounded attempts fit below
-  // the normal 10s quit budget; token issuance/refresh is never retried here.
-  for(let attempt=0;attempt<2;attempt++){
-   try{const r=await call('/auth/v1/logout?scope=local',{token,timeoutMs:4000});if(r?.status===204||r?.status===200){quarantine.delete(token);return true}if(r?.status!==408&&!(r?.status>=500&&r?.status<=599))break;}catch{}
-   if(attempt===0)await new Promise(resolve=>setTimeout(resolve,250));
+  // Retry only this credential's local logout after transient failures.
+  for(let attempt=1;attempt<=2;attempt++){
+   let status=null,outcome='transport_error';
+   try{
+    const response=await call('/auth/v1/logout?scope=local',{token,timeoutMs:4000});
+    status=Number.isInteger(response?.status)&&response.status>=100&&response.status<=599?response.status:null;
+    outcome=status===null?'invalid_response':'http';
+   }catch(error){if(error?.name==='TimeoutError'||error?.name==='AbortError')outcome='timeout';}
+   try{recordLogoutAttempt?.({event:'logout_attempt',attempt,outcome,status});}catch{}
+   if(status===204||status===200){quarantine.delete(token);return true}
+   if(outcome==='invalid_response'||outcome==='http'&&status!==408&&status<500)break;
+   if(attempt===1)await new Promise(resolve=>setTimeout(resolve,250));
   }
   quarantine.add(token);return false;
  }
@@ -59,6 +67,16 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
    return {actorId:claims.sub,sessionId:claims.session_id,token:access,expiresAtMs:claims.exp*1000,refresh};
   }catch{if(opaque(access))quarantine.add(access);else unknown=true;await revokeToken(access);throw Error('auth_unavailable')}
  }
+ function confirmKnownRevocation(session,kind){
+  const receipt=unconfirmedRevocation,ticket=epoch;
+  const matchingQuarantine=()=>quarantine.size===1&&quarantine.has(receipt.token)||kind==='refresh'&&quarantine.size===0;
+  if(!receipt||receipt.kind!==kind||receipt.epoch!==ticket||state||busy||confirming||typeof confirmKnownSessionRevoked!=='function'||!matchesSession(receipt,session)||!matchingQuarantine())return false;
+  confirming=true;
+  return (async()=>{try{
+   if(await confirmKnownSessionRevoked({actorId:receipt.actorId,sessionId:receipt.sessionId})!==true||ticket!==epoch||state||busy||!matchingQuarantine())return false;
+   quarantine.delete(receipt.token);unknown=false;unconfirmedRevocation=null;return true;
+  }catch{return false}finally{confirming=false}})();
+ }
  return Object.freeze({
   async signIn({signal}={}){
    if(signal?.aborted)return {status:'rejected'};
@@ -83,27 +101,26 @@ function createSupabaseAuthProvider({enabled=false,origin,trustedProjectRef,trus
      throw Error('auth_unavailable');}const next=await validate(response,old.actorId);
     if(ticket!==epoch||next.sessionId!==old.sessionId){quarantine.add(next.token);await revokeToken(next.token);throw Error('auth_unavailable')}
     state=next;return {actorId:next.actorId,sessionId:next.sessionId,token:next.token,expiresAtMs:next.expiresAtMs};
-   }catch{quarantine.add(old.token);if(ticket===epoch){state=null;unconfirmedRenewal={actorId:old.actorId,sessionId:old.sessionId,token:old.token,epoch:ticket};}throw Error('auth_unavailable')}finally{busy=false}
+   }catch{quarantine.add(old.token);if(ticket===epoch){state=null;unconfirmedRevocation={kind:'refresh',actorId:old.actorId,sessionId:old.sessionId,token:old.token,epoch:ticket};}throw Error('auth_unavailable')}finally{busy=false}
   },
   async revoke(session){
    if(!opaque(session?.token))return false;
    const receipt=failedRenewal,exact=receipt&&receipt.epoch===epoch&&['actorId','sessionId','token'].every(k=>receipt[k]===session[k]);
+   const knownLogout=matchesSession(state,session)&&!busy&&!unknown&&quarantine.size===0;
+   const previous=unconfirmedRevocation;
    const ticket=++epoch;failedRenewal=null;revokedRenewal=null;if(state&&session.actorId===state.actorId&&session.sessionId===state.sessionId)state=null;
-   if(unconfirmedRenewal&&['actorId','sessionId','token'].every(k=>unconfirmedRenewal[k]===session[k]))unconfirmedRenewal={...unconfirmedRenewal,epoch:ticket};else unconfirmedRenewal=null;
+   unconfirmedRevocation=null;
    const revoked=await revokeToken(session.token);
+   if(ticket===epoch&&matchesSession(previous,session))unconfirmedRevocation={...previous,epoch:ticket};
+   else if(!revoked&&ticket===epoch&&knownLogout)unconfirmedRevocation={kind:'logout',actorId:session.actorId,sessionId:session.sessionId,token:session.token,epoch:ticket};
    if(revoked&&exact&&ticket===epoch&&!busy&&quarantine.size===0){unknown=false;revokedRenewal={actorId:session.actorId,sessionId:session.sessionId,token:session.token,epoch:ticket};}
    return revoked;
   },
   confirmRenewalRevoked(session){
    if(revokedRenewal&&revokedRenewal.epoch===epoch&&!state&&!unknown&&!busy&&quarantine.size===0&&['actorId','sessionId','token'].every(k=>revokedRenewal[k]===session?.[k]))return true;
-   const receipt=unconfirmedRenewal,ticket=epoch;
-   if(!receipt||receipt.epoch!==ticket||state||busy||confirming||typeof confirmKnownSessionRevoked!=='function'||!['actorId','sessionId','token'].every(k=>receipt[k]===session?.[k])||[...quarantine].some(token=>token!==session.token))return false;
-   confirming=true;
-   return (async()=>{try{
-    if(await confirmKnownSessionRevoked({actorId:receipt.actorId,sessionId:receipt.sessionId})!==true||ticket!==epoch||state||busy||[...quarantine].some(token=>token!==receipt.token))return false;
-    quarantine.delete(receipt.token);unknown=false;unconfirmedRenewal=null;return true;
-   }catch{return false}finally{confirming=false}})();
+   return confirmKnownRevocation(session,'refresh');
   },
+  confirmLogoutRevoked(session){return confirmKnownRevocation(session,'logout');},
   async confirmRevocation(session){
    if(busy||confirming||unknown||typeof confirmSessionRevoked!=='function')return false;
    const tokens=session===null?[...quarantine]:opaque(session?.token)&&quarantine.has(session.token)?[session.token]:[];

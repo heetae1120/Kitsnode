@@ -128,3 +128,41 @@ test('a failed absence lookup remains blocked and later recovery polling can ret
  await lifecycle.login();await lifecycle.refresh();assert.equal(lifecycle.recoveryStatus().status,'recovery_required');assert.equal(checks,1);
  absent=true;await lifecycle.reconcileRecovery();assert.equal(lifecycle.recoveryStatus().status,'not_required');assert.equal(pending,null);assert.equal(checks,2);assert.equal(issues,1);
 });
+
+test('a verified logout clears both the session journal and the provider block',async()=>{
+ const {createSessionLifecycle}=require('../session-lifecycle.cjs');
+ for(const immediate of [true,false]){
+  let absent=immediate,pending=null,checks=0,issues=0;
+  const attempts=[];
+  const f=fixture({
+   recordLogoutAttempt:event=>attempts.push(event),
+   confirmKnownSessionRevoked:async input=>{assert.deepEqual(input,{actorId:actor,sessionId:session});checks++;return absent;},
+   transport:async url=>{
+    if(url.endsWith('grant_type=password')){issues++;return Response.json({access_token:jwt(),refresh_token:'refresh.one'});}
+    if(url.endsWith('/user'))return Response.json({id:actor,email:'test@example.com',email_confirmed_at:'yes'});
+    assert.ok(url.endsWith('/logout?scope=local'));
+    return new Response(null,{status:401});
+   }
+  });
+  const journal={read:()=>pending,begin:v=>(pending={...v,operationId:actor},actor),identify:(_,v)=>pending={...pending,...v,kind:'active'},clear:()=>pending=null};
+  const lifecycle=createSessionLifecycle({enabled:true,provider:f.provider,now:()=>1000,journal});
+  assert.equal((await lifecycle.login()).status,'authenticated');
+  assert.equal((await lifecycle.logout()).revocation,immediate?'confirmed':'unconfirmed');
+  assert.deepEqual(attempts,[{event:'logout_attempt',attempt:1,outcome:'http',status:401}]);
+  assert.equal(checks,1);
+  if(!immediate){
+   assert.equal(pending.kind,'active');
+   assert.equal((await lifecycle.login()).status,'unavailable');
+   assert.equal(issues,1);
+   absent=true;
+   assert.equal(f.provider.confirmLogoutRevoked({actorId:actor,sessionId:actor,token:jwt()}),false);
+   assert.equal(checks,1);
+   await lifecycle.reconcileRecovery();
+   assert.equal(checks,2);
+  }
+  assert.equal(pending,null);
+  assert.equal(lifecycle.recoveryStatus().status,'not_required');
+  assert.equal((await lifecycle.login()).status,'authenticated');
+  assert.equal(issues,2);
+ }
+});

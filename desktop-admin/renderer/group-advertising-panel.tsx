@@ -13,9 +13,9 @@ function snapshotOf(value:unknown,identity:Identity,scope:Scope,context:string):
 
 /** The group-ad switch controls the actual Naver group independently of the
  * automated bidding switch. It never activates a parent campaign or an ad. */
-export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,groupId,productId,groupName,allowControl=true,compact=false,onReady,onChanged}:{allowControl?:boolean;compact?:boolean;onReady?:(ready:boolean)=>void;onChanged?:()=>void;api?:GroupAdvertisingApi;identity:Identity;groupName?:string}&Scope){
+export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,groupId,productId,groupName,allowControl=true,compact=false,boardSummary=false,creativeOnly=false,onReady,onChanged}:{creativeOnly?:boolean;boardSummary?:boolean;allowControl?:boolean;compact?:boolean;onReady?:(ready:boolean)=>void;onChanged?:()=>void;api?:GroupAdvertisingApi;identity:Identity;groupName?:string}&Scope){
  const context=[identity.actorId,identity.sessionId,connectionId,campaignId,groupId,productId].join(':'),scope={connectionId,campaignId,groupId,productId};
- const [stored,setStored]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [stored,setStored]=useState<Snapshot|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[creativeReview,setCreativeReview]=useState<{context:string;desired:boolean}|null>(null);
  const proofAvailable=useRef(false);
  const version=useRef(0),pending=useRef<number|null>(null),live=useRef(true),currentContext=useRef(context);currentContext.current=context;
  const snapshot=stored?.context===context?stored:null;
@@ -34,8 +34,9 @@ export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,grou
   const label=target==='ad'?'상품 소재':'그룹 광고',field=target==='ad'?'adEnabled':'groupEnabled',ticket=++version.current;pending.current=ticket;setBusy(true);setMessage(`${label} ${desired?'ON':'OFF'} 처리 중…`);
   try{
    let before=snapshot;const age=Date.now()-before.fetchedAtMs;
-   if(!proofAvailable.current||age<0||age>30000){proofAvailable.current=false;const value=await api.request({action:'read',...scope});if(!current(ticket))return;const next=snapshotOf(value,identity,scope,context);if(!next)throw Error('unavailable');before=next;setStored(next);proofAvailable.current=true;}
+   if(creativeOnly||!proofAvailable.current||age<0||age>30000){proofAvailable.current=false;const value=await api.request({action:'read',...scope});if(!current(ticket))return;const next=snapshotOf(value,identity,scope,context);if(!next)throw Error('unavailable');before=next;setStored(next);proofAvailable.current=true;}
    if(!before.writeEnabled||before.automationRunning||before.inFlight){setMessage('자동입찰 실행 상태 또는 광고 변경 권한이 바뀌었습니다. 상태를 다시 확인해 주세요.');return;}
+   if(creativeOnly&&desired&&(before.campaignEnabled||before.groupEnabled)){setMessage('소재를 준비하려면 캠페인과 그룹이 모두 OFF인지 확인하세요.');return;}
    if(before[field]===desired){setMessage(`이미 ${label}가 ${desired?'ON':'OFF'} 상태입니다.`);return;}
    // Consume the existing main-process proof once; a second click refreshes it.
    proofAvailable.current=false;
@@ -46,6 +47,13 @@ export function GroupAdvertisingPanel({api,identity,connectionId,campaignId,grou
   }catch{if(current(ticket)){proofAvailable.current=false;setStored(null);setMessage('광고 변경 결과를 확인하지 못했습니다. 자동 재전송하지 않습니다. 상태를 새로고침해 주세요.');}}
   finally{if(pending.current===ticket)pending.current=null;if(current(ticket))setBusy(false);}
  }
+ if(boardSummary)return <div className="board-switches" aria-label="네이버애즈 광고 상태"><dl>{[
+  ['캠페인',snapshot?.campaignEnabled],['그룹',snapshot?.groupEnabled],['소재',snapshot?.adEnabled],['자동입찰',snapshot?.automationRunning]
+ ].map(([label,value])=><div key={String(label)}><dt>{label}</dt><dd>{value===undefined?'확인 필요':label==='자동입찰'?value?'진행':'중지':value?'ON':'OFF'}</dd></div>)}</dl>
+ {creativeOnly&&<><label className="bid-creative-control"><input type="checkbox" checked={snapshot?.adEnabled===true} disabled={!snapshot?.writeEnabled||busy||snapshot.automationRunning||snapshot.inFlight||(!snapshot.adEnabled&&(snapshot.campaignEnabled||snapshot.groupEnabled))} onChange={event=>setCreativeReview({context,desired:event.target.checked})}/><span>선택 소재 ON</span></label>
+ {creativeReview?.context===context&&<div className="bid-creative-review" role="group" aria-label="소재 상태 변경 확인"><p>선택한 상품 소재를 {creativeReview.desired?'ON':'OFF'}으로 변경할까요?</p><button type="button" disabled={busy} onClick={()=>{const {desired}=creativeReview;setCreativeReview(null);void apply('ad',desired);}}>소재 {creativeReview.desired?'ON':'OFF'} 확정</button><button type="button" onClick={()=>setCreativeReview(null)}>취소</button></div>}
+ <section className="bid-preparation-note"><strong>소재를 준비할 때</strong><p>캠페인과 그룹이 OFF인지 확인하고 선택 소재를 준비하세요.</p></section></>}
+ {api&&(!snapshot||message)&&<p role="status">{busy?'광고 스위치 확인 중…':message||'광고 스위치 확인 대기'} {!busy&&<button type="button" onClick={()=>void read()}>다시 조회</button>}</p>}</div>;
  if(!api)return null;
  const serving=snapshot?.servingEligible===true?'ON AIR':snapshot?.servingEligible===false?'OFF AIR':'확인 필요';
  const blocked=snapshot&&(snapshot.automationRunning||snapshot.inFlight);

@@ -14,8 +14,7 @@ export function createBoundPerformanceReaderFactory({enabled=false,resolveTarget
    const value=await resolveTarget({actor:trustedActor,connectionId:expected.connectionId,productId:expected.productId});
    return !signal?.aborted&&value&&keys.every(key=>value[key]===expected[key]);
   };
-  const read=async(kind,query)=>{
-   if(query?.targetId!==expected.productId||signal?.aborted)return denied();
+  const authorize=async()=>{
    try{
     if(!await current())return denied();
     const supplied=await getOperatorCredentials();
@@ -29,12 +28,20 @@ export function createBoundPerformanceReaderFactory({enabled=false,resolveTarget
     const mapping=await createAccountResolver({...credentials,fetcher:transport,now,includeManagerAccounts:true})(expected.adAccountId);
     if(!mapping?.ok)return {status:'unavailable',reason:['access_denied','rate_limited','network_error'].includes(mapping?.code)?mapping.code:'upstream_error'};
     if(mapping.customerId!==expected.customerId||mapping.adAccountId!==expected.adAccountId||!['OWNER','MASTER','READ_ONLY'].includes(mapping.role)||!await current())return denied();
-    const reader=createAutobidPerformanceReader({enabled:true,apiKey:credentials.apiKey,secretKey:credentials.secretKey,customerId:expected.customerId,fetcher:transport,now});
+    return {status:'ready',reader:createAutobidPerformanceReader({enabled:true,apiKey:credentials.apiKey,secretKey:credentials.secretKey,customerId:expected.customerId,fetcher:transport,now})};
+   }catch{return {status:'unavailable',reason:signal?.aborted?'network_error':'unavailable'};}
+  };
+  const read=async(kind,query)=>{
+   if(query?.targetId!==expected.productId||signal?.aborted)return denied();
+   try{
+    const {reader,...status}=await authorize();
+    if(!reader)return status;
     const result=await reader[kind]({targetId:expected.productId,date:query.date,...(signal?{signal}:{})});
     if(!await current())return denied();
     return result;
    }catch{return {status:'unavailable',reason:signal?.aborted?'network_error':'unavailable'};}
   };
-  return Object.freeze({readHourly:query=>read('readHourly',query),readDaily:query=>read('readDaily',query)});
+  return Object.freeze({readHourly:query=>read('readHourly',query),readDaily:query=>read('readDaily',query),
+    verifyCachedRead:async()=>{const {status,reason}=await authorize();return {status,reason};}});
  };
 }

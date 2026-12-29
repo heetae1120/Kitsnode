@@ -9,7 +9,7 @@ const scopeKeys=['connectionId','campaignId','groupId','productId'];
 const sessionOK=(s,time)=>uuid(s?.actorId)&&uuid(s.sessionId)&&typeof s.token==='string'&&/^[A-Za-z0-9._-]{1,8192}$/.test(s.token)&&whole(s.expiresAtMs,time+1,8640000000000000);
 const stamp=s=>[s.actorId,s.sessionId,s.expiresAtMs,createHash('sha256').update(s.token).digest('hex')].join(':');
 const bound=(x,s,connectionId)=>object(x)&&x.status==='ready'&&x.actorId===s.actorId&&x.sessionId===s.sessionId&&(connectionId===undefined||x.connectionId===connectionId);
-const rankCollectionReasons=Object.freeze([...new Set([...shoppingRankCollectorReasons,'access_restricted_cooldown','source_unavailable','accounts_unavailable','profiles_unavailable','context_changed','account_capacity','target_capacity','outside_window','capture_unavailable','profile_changed','telemetry_unavailable','target_not_observed','refresh_cadence_exceeds_freshness','paired_refresh_cadence_exceeds_freshness','observation_stale_at_cycle_end','observation_timeout','subscription_unavailable','profile_not_selected','rule_not_prepared','rule_profile_mismatch','collector_rate_limit','challenge_unavailable','invalid_response','untrusted_capture','challenge_used','signing_unavailable','write_result_unknown'])]);
+const rankCollectionReasons=Object.freeze([...new Set([...shoppingRankCollectorReasons,'insufficient_coverage','access_restricted_cooldown','source_unavailable','accounts_unavailable','profiles_unavailable','context_changed','account_capacity','target_capacity','outside_window','capture_unavailable','profile_changed','telemetry_unavailable','target_not_observed','refresh_cadence_exceeds_freshness','paired_refresh_cadence_exceeds_freshness','observation_stale_at_cycle_end','observation_timeout','subscription_unavailable','profile_not_selected','rule_not_prepared','rule_profile_mismatch','collector_rate_limit','challenge_unavailable','invalid_response','untrusted_capture','challenge_used','signing_unavailable','write_result_unknown'])]);
 const rankReasonSet=new Set(rankCollectionReasons);
 const sanitizeRankCollectionReason=value=>rankReasonSet.has(value)?value:'source_unavailable';
 const reason=sanitizeRankCollectionReason;
@@ -43,7 +43,7 @@ function createForegroundRankCollectionHost({enabled=false,getSession,subscribeS
  const view=()=>Object.freeze({...report,state,busy,lastRunAtMs,maxTargets,intervalMs,sampleMode:samplesPerTarget===2?'paired_per_target_per_cycle':'one_per_target_per_cycle',gaps:Object.freeze(report.gaps.map(g=>Object.freeze({...g})))});
  const arm=delay=>{if(active&&!busy){const ticket=epoch;timer=setTimer(()=>{timer=null;if(active&&ticket===epoch)void runNow();},delay);timer?.unref?.();}};
  const nextDelay=()=>{if(!beforeBoundaryMs)return intervalMs;const t=clock();return (Math.floor((t+beforeBoundaryMs)/intervalMs)+1)*intervalMs-beforeBoundaryMs-t;};
- // A disconnected shared transport can recover within seconds. Permit at most
+ // A transient connection or incomplete rank range can recover on a fresh capture. Permit at most
  // two fresh collection cycles before the same worker boundary, never replaying
  // ingest requests or changing a bidding slot. Restriction cooldowns stay intact.
  const afterCycleDelay=(result,started)=>{
@@ -51,7 +51,7 @@ function createForegroundRankCollectionHost({enabled=false,getSession,subscribeS
   const boundary=(Math.floor(started/intervalMs)+1)*intervalMs;
   if(retryBoundary!==boundary){retryBoundary=boundary;retryCount=0;}
   const delay=2000*(retryCount+1),remaining=boundary-clock()-delay;
-  const transient=result.gaps.some(g=>['busy','collector_unavailable','timeout','collection_unavailable'].includes(g.reason));
+  const transient=result.gaps.some(g=>['busy','collector_unavailable','timeout','collection_unavailable','insufficient_coverage'].includes(g.reason));
   if(!transient||retryCount>=2||remaining<60000)return normal;
   retryCount++;return Math.min(normal,delay);
  };

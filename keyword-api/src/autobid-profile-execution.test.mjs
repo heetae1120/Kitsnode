@@ -41,6 +41,16 @@ test('future managed registration returns a stopped approved rule without starti
  assert.equal((await f.run()).ok,false,'a due start cannot accept a stopped reservation response');
 });
 
+test('a reservation-only request never starts a due profile or one that crosses the boundary during preparation',async()=>{
+ const due=fixture();due.input.reservationOnly=true;due.p.schedule.endAction='stop_ad';
+ assert.equal((await due.run()).reason,'reservation_time_passed');assert.equal(due.starts,0);
+ const crossing=fixture();crossing.input.reservationOnly=true;crossing.p.schedule.endAction='stop_ad';crossing.p.settings.windows[0].startMinute=605;
+ const initial=crossing.deps.now();let clock=initial;
+ crossing.deps.now=()=>clock;crossing.actor.expiresAtMs=initial+600000;
+ crossing.deps.verifyCrossProfile=async()=>{clock=initial+5*60000;return {ok:true};};
+ assert.equal((await crossing.run()).reason,'reservation_time_passed');assert.equal(crossing.starts,0);
+});
+
 async function resumeFixture(){
  const f=fixture(),initial=await f.deps.control.control({action:'status'});let state=structuredClone(initial),starts=0,budget=0,mutateBudget=false,mutateCross=false;
  const originalCross=f.deps.verifyCrossProfile;

@@ -66,6 +66,20 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now,journal,con
     const revoked=await discard(candidate);
     if(revoked&&!clockUncertain.has(candidate.token)){for(let i=quarantined.length-1;i>=0;i--)if(quarantined[i].token===candidate.token)quarantined.splice(i,1)}else revokedAll=false;
    }
+   // A lost logout response can leave one exact session quarantined even
+   // though the provider finished closing it. Independently confirm absence
+   // while this logout still owns the same operation, without issuing a token.
+   const unresolved=quarantined[0],record=journalRecord;
+   if(!revokedAll&&!wasPending&&!unknown&&!journalBlocked&&quarantined.length===1&&!clockUncertain.size&&record?.kind==='active'&&unresolved?.actorId===record.actorId&&unresolved.sessionId===record.sessionId){
+    try{
+     const proven=typeof provider.confirmLogoutRevoked==='function'
+      ?await provider.confirmLogoutRevoked({...unresolved})
+      :await confirmJournalRevoked?.({...record});
+     if(proven===true&&ticket===epoch&&journalRecord===record&&quarantined.length===1&&quarantined[0]===unresolved){
+      quarantined.pop();revokedAll=true;
+     }
+    }catch{}
+   }
    let revocation=wasPending||unknown||quarantined.length||!revokedAll||journalBlocked||(journalRecord&&!candidates.length)?'unconfirmed':candidates.length?'confirmed':'not_requested';
    if(revocation==='confirmed')try{clearJournal()}catch{journalBlocked=true;revocation='unconfirmed'};
    return ticket===epoch?{status:'signed_out',revocation}:{status:'unavailable'};
@@ -92,20 +106,22 @@ function createSessionLifecycle({enabled=false,provider,now=Date.now,journal,con
    quarantined.length=0;clockUncertain.clear();unknown=false;return {status:'resolved'};
   }catch{return {status:'unavailable'}}finally{resolving=false}
  }
- // A restarted process has no provider credentials to discard. Reconcile only
- // a journal with a known session and independent main-process absence proof.
+ // A known session can be reconciled only with independent main-process proof.
  async function reconcileRecovery(){
-  if(closed||pending||current||resolving||logoutTask||!journalBlocked||!uuid(journalRecord?.actorId)||!uuid(journalRecord?.sessionId))return;
+  const record=journalRecord;
+  if(closed||pending||current||resolving||logoutTask||!uuid(record?.actorId)||!uuid(record?.sessionId))return;
   if(unknown||quarantined.length){
    const candidate=quarantined[0];
-   if(journalRecord.kind!=='refresh'||!candidate||clockUncertain.size||quarantined.some(s=>s.token!==candidate.token)||candidate.actorId!==journalRecord.actorId||candidate.sessionId!==journalRecord.sessionId||typeof provider.confirmRenewalRevoked!=='function')return;
+   const confirm=record.kind==='refresh'?provider.confirmRenewalRevoked
+    :record.kind==='active'&&!unknown?provider.confirmLogoutRevoked:undefined;
+   if(!candidate||clockUncertain.size||quarantined.some(s=>s.token!==candidate.token)||candidate.actorId!==record.actorId||candidate.sessionId!==record.sessionId||typeof confirm!=='function')return;
    const ticket=epoch;resolving=true;
-   try{if(await provider.confirmRenewalRevoked({...candidate})!==true||ticket!==epoch||closed||pending)return;
-    const disk=journal.read();if(!disk||['operationId','kind','actorId','sessionId'].some(key=>disk[key]!==journalRecord[key]))return;
+   try{if(await confirm.call(provider,{...candidate})!==true||ticket!==epoch||closed||pending)return;
+    const disk=journal.read();if(!disk||['operationId','kind','actorId','sessionId'].some(key=>disk[key]!==record[key]))return;
     clearJournal();quarantined.length=0;unknown=false;
    }catch{}finally{resolving=false}return;
   }
-  if(typeof confirmJournalRevoked!=='function')return;
+  if(!journalBlocked||typeof confirmJournalRevoked!=='function')return;
   await resolveRevocation();
  }
  // Track sign-in/refresh so a normal process shutdown can wait for any late

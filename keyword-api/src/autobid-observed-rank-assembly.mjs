@@ -73,6 +73,7 @@ export function createAutobidObservedRankAssembly({enabled=false,store,read,adap
   async write(x){
    const adapter=await adapterFor(Object.freeze({...x}));if(typeof adapter?.changeAndVerify!=='function')throw Error('adapter_unavailable');
    const response=await adapter.changeAndVerify({intentId:x.attemptId,targetId:x.productId,groupId:x.groupId,expectedBid:x.expectedBid,desiredBid:x.newBid});
+   if(response?.status==='not_dispatched'&&response.reason==='write_not_dispatched'&&response.retry==='disabled')return {status:'not_dispatched',reason:'write_not_dispatched'};
    return response?.status==='observed_applied'&&response.previousBid===x.expectedBid&&response.appliedBid===x.newBid&&response.retry==='disabled'?{status:'accepted'}:{status:'unconfirmed'};
   }
  });

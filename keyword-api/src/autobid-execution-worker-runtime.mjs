@@ -101,14 +101,18 @@ export function createAutobidExecutionWorkerRuntime({enabled=false,pool,trustedA
    return {async changeAndVerify(input){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000),signal=controller.signal;
     const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve({status:'unconfirmed',retry:'disabled'}),{once:true}));
-    let consumedAt=null,deadline=null,last=-1;
+    let consumedAt=null,deadline=null,last=-1,putStarted=false,dispatchFailure='pre_dispatch_unavailable',putHttpStatus=null,putTransportClass='not_completed';
     const clock=()=>{const t=now();if(!Number.isSafeInteger(t)||t<0||t<last)return null;last=t;return t;};
     const transport=async(url,options={})=>{
      const t=clock();if(signal.aborted||t===null)throw Error('worker_write_cancelled');
      // A profile can change after consume acknowledgement. Reclassify at the
      // actual transport boundary too, retaining the existing no-retry fence.
-     if(options.method==='PUT'){if(!await verifyAttempt(intention.attemptId))throw Error('worker_mode_changed');const dispatchAt=clock();if(signal.aborted||dispatchAt===null||consumedAt===null||deadline===null||dispatchAt<consumedAt||dispatchAt-consumedAt>=1000||dispatchAt>=deadline)throw Error('worker_dispatch_expired');}
-     return fetcher(url,{...options,signal:options.signal?AbortSignal.any([options.signal,signal]):signal});
+     if(options.method==='PUT'){if(!await verifyAttempt(intention.attemptId)){dispatchFailure='pre_dispatch_mode_changed';throw Error('worker_mode_changed');}const dispatchAt=clock();if(signal.aborted||dispatchAt===null||consumedAt===null||deadline===null||dispatchAt<consumedAt||dispatchAt-consumedAt>=1000||dispatchAt>=deadline){dispatchFailure='pre_dispatch_expired';throw Error('worker_dispatch_expired');}putStarted=true;}
+     try{
+      const reply=await fetcher(url,{...options,signal:options.signal?AbortSignal.any([options.signal,signal]):signal});
+      if(options.method==='PUT'){putHttpStatus=Number.isInteger(reply?.status)&&reply.status>=100&&reply.status<=599?reply.status:null;putTransportClass='http_response';}
+      return reply;
+     }catch(error){if(options.method==='PUT')putTransportClass=signal.aborted?'aborted':'transport_error';throw error;}
     };
     const work=async()=>{
      if(!await verifyAttempt(intention.attemptId))throw Error('worker_mode_changed');const binding=await store.resolveIntentBinding(intention);if(!binding||signal.aborted||!Number.isSafeInteger(binding.dispatchDeadlineMs))throw Error('worker_intent_unavailable');deadline=binding.dispatchDeadlineMs;
@@ -121,7 +125,22 @@ export function createAutobidExecutionWorkerRuntime({enabled=false,pool,trustedA
       verifyIntent:async value=>{const began=clock();if(began===null||signal.aborted||began>=deadline||!await verifyAttempt(intention.attemptId))return false;const accepted=await store.consumeIntent({...value,attemptId:intention.attemptId});if(accepted!==true||signal.aborted)return false;consumedAt=began;return true;}});
      return adapter.changeAndVerify(input);
     };
-    try{return await Promise.race([Promise.resolve().then(work).catch(()=>({status:'unconfirmed',retry:'disabled'})),cancelled]);}finally{clearTimeout(timer);controller.abort();}
+    let response;
+    try{response=await Promise.race([Promise.resolve().then(work).catch(()=>({status:'unconfirmed',retry:'disabled'})),cancelled]);}finally{clearTimeout(timer);controller.abort();}
+    // Abort/fence late continuations before recording a negative transport receipt.
+    // Once fetcher was called for PUT, even a synchronous throw stays unknown.
+    if(!putStarted&&typeof store.attestNoDispatch==='function'){
+     if(response?.reason==='read_unavailable')dispatchFailure='pre_dispatch_read_unavailable';
+     else if(response?.reason==='intent_unverified')dispatchFailure='pre_dispatch_intent_unverified';
+     try{if(await store.attestNoDispatch({ruleId:intention.ruleId,attemptId:intention.attemptId,reason:dispatchFailure})===true)return {status:'not_dispatched',reason:'write_not_dispatched',retry:'disabled'};}catch{}
+    }
+    if(putStarted&&response?.status!=='observed_applied'){
+     // Diagnostic metadata only. No response body, URL, headers, raw errors or
+     // credentials cross this existing bounded worker-observe boundary.
+     const resultReason=['write_result_unknown','verification_failed'].includes(response?.reason)?response.reason:'unconfirmed';
+     try{await store.observe({event:'host_attention',reason:'bid_write_unconfirmed',attemptId:intention.attemptId,phase:resultReason==='verification_failed'?'verification':'put',resultReason,httpStatus:putHttpStatus,transportClass:putTransportClass});}catch{}
+    }
+    return response;
    }};
   }});
  return Object.freeze({start:()=>stopped?false:runtime.start(),status:runtime.status,async stop(){stopped=true;refreshAbort?.abort();await runtime.stop();},stopRule:runtime.stopRule});

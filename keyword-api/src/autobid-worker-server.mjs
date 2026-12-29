@@ -30,7 +30,7 @@ export async function createExecutionWorkerService({env=process.env,adminConfig,
   const observed=config.estimatePolicy==='observed_keyword_rank_pc_v1';
   const collectorId=env.KITS_ADMIN_RANK_COLLECTOR_SOURCE??isolatedRankCollectorId;
   if(observed&&!validConfiguredRankCollectorId(collectorId))throw Error('worker_not_ready');
-  if((await inspectReadiness({pool,operationId:config.operationId,observedRankEnabled:observed})).ready!==true)throw Error('worker_not_ready');
+  if((await inspectReadiness({pool,operationId:config.operationId,observedRankEnabled:observed,noDispatchReceiptRequired:true})).ready!==true)throw Error('worker_not_ready');
   const getOperatorCredentials=async()=>({apiKey:env.KITS_NAVER_OPERATOR_API_KEY,secretKey:env.KITS_NAVER_OPERATOR_SECRET_KEY,principalCustomerId:env.KITS_NAVER_OPERATOR_CUSTOMER_ID});
   if(typeof createProvider!=='function'||observed&&typeof createObservedProvider!=='function')throw Error('worker_not_ready');
   const legacyProviderFactory=({resolveBinding})=>createProvider({enabled:true,resolveBinding,getOperatorCredentials,fetcher:transport,now,estimatePolicy:'naver_average_position_bid_v1',estimateDeviceBindingPolicy:config.estimateDeviceBindingPolicy});

@@ -1,0 +1,24 @@
+const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs/promises'),{createServer}=require('node:http');
+test('OFF ads with stale session hold can delete a saved setting without ad switches or starts',{skip:!process.env.KITS_PLAYWRIGHT_PATH,timeout:60000},async t=>{
+ const desktop=path.resolve(__dirname,'..'),out=await require('esbuild').build({entryPoints:[path.join(__dirname,'campaign-saved-settings-fixture.tsx')],bundle:true,write:false,platform:'browser',format:'iife',jsx:'automatic',nodePaths:[path.join(desktop,'node_modules')],plugins:[require('../react-resolve.cjs')],alias:{'@':path.join(desktop,'..','src')}});
+ const css=(await Promise.all(['style.css','schedule-wheel.css','autobid-product-settings-panel.css','operations-calendar.css','operations-flow.css'].map(n=>fs.readFile(path.join(desktop,'ui',n),'utf8')))).join('\n');
+ const server=createServer((req,res)=>{res.setHeader('content-type',req.url==='/fixture.js'?'text/javascript':'text/html;charset=utf-8');res.end(req.url==='/fixture.js'?out.outputFiles[0].text:'<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width"><style>'+css+'</style><body><div id="root"></div><script src="/fixture.js"></script></body></html>');});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>{server.closeAllConnections();server.close(r);}));
+ const browser=await require(process.env.KITS_PLAYWRIGHT_PATH).chromium.launch({headless:true,executablePath:process.env.KITS_CHROME_PATH});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width:1166,height:900}});page.setDefaultTimeout(6000);const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.clock.install();await page.goto('http://127.0.0.1:'+server.address().port+'/?stale=1');
+ const campaign=page.getByRole('region',{name:'캠페인 하나 저장 설정',exact:true}),row=campaign.locator('tbody tr').filter({has:page.getByRole('rowheader',{name:/^평일 기본/})});
+ await row.waitFor();assert.equal(await row.getByRole('button',{name:'시작·예약',exact:true}).isDisabled(),true);assert.equal(await row.getByRole('button',{name:'수정',exact:true}).isEnabled(),true,'stopped saved settings remain editable while stale registration blocks a new start');assert.equal(await row.getByRole('button',{name:'삭제',exact:true}).isEnabled(),true);
+ const initial=await page.evaluate(()=>window.savedCalls.length);await page.clock.runFor(15000);assert.equal(await page.evaluate(()=>window.savedCalls.length),initial,'no 15-second background sync');await page.evaluate(()=>window.holdOverview());await page.clock.runFor(45000);await page.waitForFunction(()=>window.savedCalls.filter(x=>x.action==='profile:overview').length===2);const beforeDelete=await page.evaluate(()=>window.savedCalls.slice());
+ await row.getByRole('button',{name:'삭제',exact:true}).click();await campaign.getByRole('button',{name:'삭제 확인',exact:true}).click();await row.waitFor({state:'hidden'});assert.equal(await campaign.locator('tbody tr').count(),1);
+ await page.evaluate(()=>window.releaseOverview());await page.waitForTimeout(50);assert.equal(await campaign.locator('tbody tr').count(),1,'late pre-delete overview cannot restore deleted profile');
+ const calls=await page.evaluate(()=>window.savedCalls);assert.equal(calls.filter(x=>x.action==='profile:delete').length,1);assert.equal(calls.find(x=>x.action==='profile:delete').input.profileId,'44444444-4444-4444-8444-444444444441');assert.deepEqual(calls.filter(x=>['start','group:update','campaign:update'].includes(x.action)),[]);assert.equal(calls.filter(x=>x.action==='group:read').length,0,'delete does not query provider ad/group status');assert.equal(calls.filter(x=>x.action==='portfolio:list').length,beforeDelete.filter(x=>x.action==='portfolio:list').length,'delete does not trigger full portfolio sync');assert.equal(calls.filter(x=>x.action==='profile:overview').length,2,'delete does not trigger another overview');assert.deepEqual(errors,[]);
+ for(const scenario of ['lost','unresolved','unavailable']){
+  await page.goto('http://127.0.0.1:'+server.address().port+'/?deleteOutcome='+scenario);
+  const target=campaign.locator('tbody tr').filter({has:page.getByRole('rowheader',{name:/^평일 기본/})});
+  await target.getByRole('button',{name:'삭제',exact:true}).click();
+  await campaign.getByRole('button',{name:'삭제 확인',exact:true}).click();
+  await campaign.getByText(scenario==='lost'?/설정을 삭제했습니다/:scenario==='unresolved'?/변경 결과가 미확정/:/삭제 결과를 확인하지 못했습니다/).waitFor();
+  assert.equal(await target.count(),scenario==='lost'?0:1);
+  const requests=await page.evaluate(()=>window.savedCalls.filter(x=>['profile:list','profile:delete'].includes(x.action)).map(x=>x.action));
+  assert.deepEqual(requests,scenario==='unresolved'?['profile:list','profile:delete']:['profile:list','profile:delete','profile:list']);
+ }
+
+});

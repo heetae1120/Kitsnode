@@ -17,6 +17,33 @@ test('main client issues private challenge and signs original native capture onc
  const result=await f.client.ingest({challenge:issued.challenge,capture:f.capture});assert.deepEqual(result,{ok:true,status:'published',observationId:challengeId});assert.equal(f.secretCalls(),1);assert.match(f.calls[1].body.signature,/^[A-Za-z0-9_-]{43}$/);assert.equal(f.calls[1].init.redirect,'error');assert.equal(f.calls[1].init.credentials,'omit');assert.equal(f.calls[1].init.headers.authorization,'Bearer SYNTHETIC_AUTH');assert.equal(JSON.stringify(result).includes(SECRET),false);assert.equal(Object.hasOwn(result,'signature'),false);assert.equal((await f.client.ingest({challenge:issued.challenge,capture:f.capture})).reason,'challenge_used');assert.equal(f.calls.length,2);f.client.dispose();
 });
 
+test('incomplete rank range prevents negative evidence but permits an exact ad match',async()=>{
+ const f=await fixture();
+ f.capture.searchedThroughRank=0;
+ f.capture.ads[0].rank=2;
+ f.capture.ads[0].adId='nad-other';
+ const issued=await f.client.issue({scope,profile});
+ assert.equal((await f.client.ingest({challenge:issued.challenge,capture:f.capture})).reason,'insufficient_coverage');
+ assert.equal(f.calls.length,1);
+ assert.equal(f.secretCalls(),0);
+ f.capture.ads[0].adId=scope.productId;
+ const next=await f.client.issue({scope,profile});
+ assert.equal((await f.client.ingest({challenge:next.challenge,capture:f.capture})).status,'published');
+ f.client.dispose();
+});
+
+test('explicit server rejection is distinguished from an unconfirmed write',async()=>{
+ for(const [serverReason,expected] of [['challenge_unavailable','challenge_unavailable'],['source_unavailable','write_result_unknown']]){
+  const f=await fixture({transport:async(_url,init)=>JSON.parse(init.body).action==='issue'
+   ?Response.json({ok:true,challenge:makeChallenge(),execution:'disabled'})
+   :Response.json({ok:false,reason:serverReason},{status:409})});
+  const issued=await f.client.issue({scope,profile});
+  assert.equal((await f.client.ingest({challenge:issued.challenge,capture:f.capture})).reason,expected);
+  assert.equal((await f.client.ingest({challenge:issued.challenge,capture:f.capture})).reason,'challenge_used');
+  f.client.dispose();
+ }
+});
+
 test('Chrome collector identity stays bound through issue, signature and ingest without relabeling isolated evidence',async()=>{
  const collectorId='chrome-existing-pc-v1',calls=[],chromeChallenge={...makeChallenge(),collectorId};
  const f=await fixture({collectorId,getSecret:async id=>{assert.equal(id,collectorId);return SECRET;},transport:async(_url,init)=>{

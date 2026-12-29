@@ -3,11 +3,11 @@ import {createAutobidPerformanceReportService,renderAutobidPerformanceReportHtml
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(x);
 const keys=['action','connectionId','productId','since','until','format'];
 const verificationKeys=['action','connectionId','productId','bindingFingerprint','reportId'];
-export function createAutobidPerformanceHttp({enabled=false,origin,verifySession,allowRequest,resolveTarget,readerForTarget,history,prepareTarget,now=Date.now,timeoutMs=35000,mode='generate'}={}){
+export function createAutobidPerformanceHttp({enabled=false,origin,verifySession,allowRequest,resolveTarget,readerForTarget,history,dailyCache,prepareTarget,now=Date.now,timeoutMs=35000,mode='generate'}={}){
  if(enabled!==true)return async()=>new Response(null,{status:404,headers:{'cache-control':'no-store'}});
  let target;try{target=new URL(origin);}catch{throw TypeError('invalid_dependencies');}
  if(!['generate','verify'].includes(mode)||target.protocol!=='https:'||target.origin!==origin||![verifySession,allowRequest,resolveTarget,readerForTarget,now].every(fn=>typeof fn==='function')||prepareTarget!==undefined&&typeof prepareTarget!=='function'||timeoutMs!==null&&(!Number.isInteger(timeoutMs)||timeoutMs<1||timeoutMs>60000))throw TypeError('invalid_dependencies');
- const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,dailyReportsEnabled:true,now,timeoutMs:timeoutMs===null?null:30000});
+ const generate=createAutobidPerformanceReportService({enabled:true,resolveTarget,readerForTarget,history,dailyCache,dailyReportsEnabled:true,now,timeoutMs:timeoutMs===null?null:30000});
  return async request=>{
   const headers={'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff',vary:'Origin'};
   const reply=(status,value)=>new Response(JSON.stringify(value),{status,headers});
