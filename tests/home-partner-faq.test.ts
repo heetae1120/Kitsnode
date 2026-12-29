@@ -19,7 +19,7 @@ test('the home FAQ renders all answers with one initial topic and uniquely linke
   }
 });
 
-test('the FAQ uses the same loss and ad limit as the animated example and role comparison', () => {
+test('the FAQ explains the example loss and the ad limit for a target profit', () => {
   const { roas, margin } = orderExample(order.initial);
   assert.ok(html.includes('ROAS가 ' + roas + '%'));
   assert.ok(html.includes(won(Math.abs(margin)) + ' 손해'));

@@ -12,7 +12,7 @@
 
 | 경로 | 내용 | 주요 파일 |
 |---|---|---|
-| `/` | [크리에이티브 스튜디오 홈](docs/creative-studio-home.md) (첫 질문 → 사업 고민 → 주문당 손익 계산 → 키츠노드의 역할과 운영 사례 → 성장 실적과 상품 진단) | `src/components/agency/agency-home.tsx`, `service-gallery.tsx`, `agency.css` |
+| `/` | [크리에이티브 스튜디오 홈](docs/creative-studio-home.md) (첫 질문 → 사업 고민 → ROAS와 이익 → 키츠노드의 역할과 운영 사례 → 성장 실적과 상품 진단) | `src/components/agency/agency-home.tsx`, `service-gallery.tsx`, `agency.css` |
 | `/tools/` | 스타터·플레이어 선택 및 사업 스타일 찾기 (`?view=ad-check`로 광고 점검 화면) | `src/components/marketing-planner.tsx` |
 | `/tools/start/` | 첫 판매 진단 소개 → `/tools/starter/`로 이동 | `src/app/tools/start/page.tsx` |
 | `/tools/starter/` | STARTER 수익 구조 진단 | `marketing-planner.tsx` (`mode="starter"`) |

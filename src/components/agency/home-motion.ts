@@ -11,16 +11,14 @@ const ramp = (t: number, a = 0, b = 1) => {
 };
 const eased = (t: number) => (1 - Math.cos(Math.PI * clamp(t))) * 0.5;
 
-/** Each 4 × 4 sheet contains sixteen views of the same ray-traced glass model.
+/** Each 4 × 4 sheet contains sixteen views of the same opaque satin K.
  * Load only adjacent sheets, at a lower decode size on narrow screens. */
 function makeSign(host: HTMLElement, source: (index: number) => string, animated: boolean) {
   const canvas = host.querySelector('canvas')!;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const poster = host.querySelector('img')!;
-  const still = !animated || !window.createImageBitmap;
+  if (!ctx || !animated || !window.createImageBitmap) return;
   const small = (host.clientWidth < 408 && devicePixelRatio < 1.6) || host.clientWidth < 330;
-  const width = small ? 480 : still ? 960 : 688,
+  const width = small ? 480 : 800,
     height = width * 5 / 4;
   canvas.width = width;
   canvas.height = height;
@@ -32,38 +30,6 @@ function makeSign(host: HTMLElement, source: (index: number) => string, animated
   let last = -1;
   let current = 1;
 
-  // The side reflections are baked into opaque pixels. Match their contrast to
-  // the face-on glass, preserving the original silhouette and its soft edges.
-  const frost = ctx.createLinearGradient(0, 0, 0, height);
-  frost.addColorStop(0.14, '#a2c3ec');
-  frost.addColorStop(0.23, '#c0d7f3');
-  frost.addColorStop(0.42, '#c3d9f4');
-  frost.addColorStop(0.59, '#95b5df');
-  frost.addColorStop(0.73, '#789dcf');
-  frost.addColorStop(0.86, '#89aede');
-  function finishFrame(frame: number) {
-    const angle = 1 - ramp(frame, 5, 33) + ramp(frame, 50, 78);
-    if (angle > 0) {
-      ctx!.save();
-      ctx!.globalCompositeOperation = 'source-atop';
-      ctx!.globalAlpha = 0.62 * angle;
-      ctx!.fillStyle = frost;
-      ctx!.fillRect(0, 0, width, height);
-      ctx!.restore();
-    }
-    if (last === -1) host.classList.add('painted');
-    last = frame;
-  }
-  // The static poster has the same pose as frame 20. Use it while the
-  // first sheet loads, and keep it for reduced motion or data saving.
-  function drawPoster() {
-    if (last !== -1 || !poster.naturalWidth) return;
-    ctx!.drawImage(poster, 0, 0, width, height);
-    finishFrame(20);
-  }
-  if (poster.complete) drawPoster();
-  else poster.addEventListener('load', drawPoster, { once: true, signal: aborter.signal });
-
   const load = async (sheet: number) => {
     if (sheet < 0 || sheet > 4 || loading.has(sheet) || bitmaps.has(sheet) || unavailable.has(sheet)) return;
     loading.add(sheet);
@@ -71,7 +37,7 @@ function makeSign(host: HTMLElement, source: (index: number) => string, animated
       let blob = files.get(sheet);
       if (!blob) {
         const res = await fetch(source(sheet), { signal: aborter.signal });
-        if (!res.ok) throw new Error('Missing glass texture');
+        if (!res.ok) throw new Error('Missing K texture');
         blob = await res.blob();
         if (aborter.signal.aborted) return;
         files.set(sheet, blob);
@@ -91,7 +57,6 @@ function makeSign(host: HTMLElement, source: (index: number) => string, animated
     }
   };
   function paint(pose: number) {
-    if (still) return;
     const frame = Math.round(clamp(pose, 0, 79)),
       sheet = Math.floor(frame / 16);
     if (current !== sheet) {
@@ -123,7 +88,8 @@ function makeSign(host: HTMLElement, source: (index: number) => string, animated
       width,
       height,
     );
-    finishFrame(frame);
+    if (last === -1) host.classList.add('painted');
+    last = frame;
   }
   return {
     paint,
@@ -138,7 +104,7 @@ function makeSign(host: HTMLElement, source: (index: number) => string, animated
   };
 }
 
-// The projection and camera match the original glass k.
+// The projection and camera match the K animation.
 function optic(angle: number) {
   const depth = Math.sin(angle),
     side = Math.cos(angle),
@@ -151,21 +117,6 @@ function fade(el: HTMLElement, amount: number) {
   if (el.style.opacity !== value) el.style.opacity = value;
 }
 
-const serviceDetails = [
-  [
-    '프로덕트',
-    '고객이 실제로 쓰는 기능부터 고릅니다. 제품 원가와 포장비, 배송비를 반영해 첫 판매 가격을 정합니다.',
-  ],
-  [
-    '브랜딩',
-    '팝업에서 고객이 직접 제품을 써 보는 모습을 관찰합니다. 반복해서 나온 질문을 패키지와 상세페이지에서 먼저 설명합니다.',
-  ],
-  [
-    '퍼포먼스',
-    '광고를 보고 구매한 고객이 어떤 검색어로 들어왔는지 확인합니다. 주문 한 건에 필요한 비용과 제품별 이익을 비교해 입찰 기준을 정합니다.',
-  ],
-] as const;
-
 export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => string) {
   const select = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const all = (selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector));
@@ -173,7 +124,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   const { signal } = lifetime;
   const passive = { signal, passive: true };
   const lite = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  const $glass = select('.letter'),
+  const $letter = select('.letter'),
     $sculpt = select('.sculpt'),
     $shade = select('.floor'),
     $orb = select('.satellite');
@@ -209,7 +160,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   let sign: ReturnType<typeof makeSign>;
   function resetSign() {
     sign?.dispose();
-    sign = makeSign($glass, imageURL, !calm && !lite);
+    sign = makeSign($letter, imageURL, !calm && !lite);
   }
   resetSign();
   function geometry(el: HTMLElement) {
@@ -289,7 +240,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     pose += (clamp(target, 0, 79) - pose) * f;
     sign?.paint(pose);
     const bob = Math.sin(orbitTime * 1.56);
-    $glass.style.transform = calm
+    $letter.style.transform = calm
       ? 'none'
       : 'translate3d(' +
         px * 1.2 +
@@ -300,7 +251,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
         'deg)';
     $shade.style.opacity = String(0.73 + bob * 0.19);
     $shade.style.transform = 'translateY(' + bob * 3 + 'px)';
-    // Keep the glass accent in the sculpture's own coordinate system. No viewport overlay.
+    // Keep the orange sphere in the sculpture's own coordinate system. No viewport overlay.
     const p = optic(0.94 + (orbitTime * tau) / 14),
       k = box.w / 448;
     $orb.style.transform =
@@ -316,15 +267,14 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     const presence = 1 - ramp(t, 0.025, 0.32);
     fade($orb, presence * 0.91);
   }
-  all('.services button').forEach((el, i) =>
+  all('.services button').forEach((el) =>
     el.addEventListener(
       'click',
       () => {
         interrupt();
         const image = el.querySelector('img')!;
-        const [title, detail] = serviceDetails[i];
-        select('#modalName').textContent = title;
-        select('#modalText').textContent = detail;
+        select('#modalName').textContent = el.querySelector('.caseText')!.textContent;
+        select('#modalText').textContent = el.dataset.caseDetail ?? '';
         const photo = modal.querySelector('img')!;
         photo.src = image.src;
         photo.alt = image.alt;

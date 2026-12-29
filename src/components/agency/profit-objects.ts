@@ -56,7 +56,6 @@ varying vec3 N;
 varying vec3 loc;
 uniform float kind;
 uniform float phase;
-uniform float tint;
 const vec3 milk=vec3(1.,.998,1.);
 const vec3 light=vec3(.91,.965,1.);
 float ribbon(float x,float c,float spread){float t=(x-c)/spread;return exp(-t*t);}
@@ -90,10 +89,10 @@ void main(){
   deep=vec3(.078,.135,.29);mid=vec3(.47,.66,.88);lit=vec3(.81,.89,1.);pearl=vec3(.99,1.,1.);
  }
  if(kind>1.5 && kind<2.5){
-  deep=mix(vec3(.008,.28,.42),vec3(.64,.075,.009),tint);
-  mid=mix(vec3(.02,.69,.81),vec3(1.,.31,.011),tint);
-  lit=mix(vec3(.52,1.,1.),vec3(1.,.746,.304),tint);
-  pearl=mix(vec3(.87,1.,1.),vec3(1.,.97,.83),tint);
+  deep=vec3(.64,.075,.009);
+  mid=vec3(1.,.31,.011);
+  lit=vec3(1.,.746,.304);
+  pearl=vec3(1.,.97,.83);
  }
  if(kind>2.5 && kind<3.5){
   deep=vec3(.026,.08,.27);mid=vec3(.076,.29,.78);lit=vec3(.09,.81,1.);pearl=vec3(.85,1.,1.);
@@ -154,7 +153,7 @@ void main(){
 
 function material(kind: number) {
   return new T.ShaderMaterial({
-    uniforms: { kind: { value: kind }, phase: { value: 0 }, tint: { value: 1 } },
+    uniforms: { kind: { value: kind }, phase: { value: 0 } },
     vertexShader: vert,
     fragmentShader: frag,
   });
@@ -183,10 +182,10 @@ function createForm(kind: number) {
   const stamp = kind === 3;
   const tilt = [0.202, 0.16, 0.11, -0.15][kind];
   const pitch = [0.568, 0.46, 0.395, 1.19][kind];
-  const size = stamp ? 0.88 : 0.965;
+  group.scale.setScalar(stamp ? 0.88 : 0.965);
   return {
     group,
-    pose(t: number, px: number, py: number, spend: number) {
+    pose(t: number, px: number, py: number) {
       const drift = Math.sin(t * 0.92 + kind * 0.72);
       const dx = px * (1 + kind * 0.18);
       group.rotation.set(
@@ -195,13 +194,10 @@ function createForm(kind: number) {
         tilt + 0.017 * Math.sin(t * 0.68 + kind) + px * 0.035,
         'ZXY',
       );
-      // Only the advertising layer encodes the spend. Its hue crosses over at break-even.
-      group.scale.set(size, size * (kind === 2 ? 0.54 + 0.46 * spend / 10000 : 1), size);
       if (stamp) group.position.set(0, 0.032 * drift, 0);
       else group.position.set((1 - kind) * 0.083 + px * 0.025, (1 - kind) * 0.85 + 0.025 * drift, 0);
       const phase = 0.12 * Math.sin(t * 0.84 + kind) + dx * 0.22;
       surface.uniforms.phase.value = phase;
-      surface.uniforms.tint.value = T.MathUtils.smoothstep(spend, 7700, 8300);
       if (inlay) inlay.uniforms.phase.value = phase;
     },
     dispose() {
