@@ -13,13 +13,15 @@ const eased = (t: number) => (1 - Math.cos(Math.PI * clamp(t))) * 0.5;
 
 /** Each 4 × 4 sheet contains sixteen views of the same ray-traced glass model.
  * Load only adjacent sheets, at a lower decode size on narrow screens. */
-function makeSign(host: HTMLElement, source: (index: number) => string) {
+function makeSign(host: HTMLElement, source: (index: number) => string, animated: boolean) {
   const canvas = host.querySelector('canvas')!;
   const ctx = canvas.getContext('2d');
-  if (!ctx || !window.createImageBitmap) return;
+  if (!ctx) return;
+  const poster = host.querySelector('img')!;
+  const still = !animated || !window.createImageBitmap;
   const small = (host.clientWidth < 408 && devicePixelRatio < 1.6) || host.clientWidth < 330;
-  const width = small ? 480 : 688,
-    height = small ? 600 : 860;
+  const width = small ? 480 : still ? 960 : 688,
+    height = width * 5 / 4;
   canvas.width = width;
   canvas.height = height;
   const bitmaps = new Map<number, ImageBitmap>();
@@ -29,6 +31,39 @@ function makeSign(host: HTMLElement, source: (index: number) => string) {
   const aborter = new AbortController();
   let last = -1;
   let current = 1;
+
+  // The side reflections are baked into opaque pixels. Match their contrast to
+  // the face-on glass, preserving the original silhouette and its soft edges.
+  const frost = ctx.createLinearGradient(0, 0, 0, height);
+  frost.addColorStop(0.14, '#a2c3ec');
+  frost.addColorStop(0.23, '#c0d7f3');
+  frost.addColorStop(0.42, '#c3d9f4');
+  frost.addColorStop(0.59, '#95b5df');
+  frost.addColorStop(0.73, '#789dcf');
+  frost.addColorStop(0.86, '#89aede');
+  function finishFrame(frame: number) {
+    const angle = 1 - ramp(frame, 5, 33) + ramp(frame, 50, 78);
+    if (angle > 0) {
+      ctx!.save();
+      ctx!.globalCompositeOperation = 'source-atop';
+      ctx!.globalAlpha = 0.62 * angle;
+      ctx!.fillStyle = frost;
+      ctx!.fillRect(0, 0, width, height);
+      ctx!.restore();
+    }
+    if (last === -1) host.classList.add('painted');
+    last = frame;
+  }
+  // The static poster has the same pose as frame 20. Use it while the
+  // first sheet loads, and keep it for reduced motion or data saving.
+  function drawPoster() {
+    if (last !== -1 || !poster.naturalWidth) return;
+    ctx!.drawImage(poster, 0, 0, width, height);
+    finishFrame(20);
+  }
+  if (poster.complete) drawPoster();
+  else poster.addEventListener('load', drawPoster, { once: true, signal: aborter.signal });
+
   const load = async (sheet: number) => {
     if (sheet < 0 || sheet > 4 || loading.has(sheet) || bitmaps.has(sheet) || unavailable.has(sheet)) return;
     loading.add(sheet);
@@ -56,6 +91,7 @@ function makeSign(host: HTMLElement, source: (index: number) => string) {
     }
   };
   function paint(pose: number) {
+    if (still) return;
     const frame = Math.round(clamp(pose, 0, 79)),
       sheet = Math.floor(frame / 16);
     if (current !== sheet) {
@@ -87,8 +123,7 @@ function makeSign(host: HTMLElement, source: (index: number) => string) {
       width,
       height,
     );
-    if (last === -1) host.classList.add('painted');
-    last = frame;
+    finishFrame(frame);
   }
   return {
     paint,
@@ -111,7 +146,7 @@ function optic(angle: number) {
   return { x: 224 + 195 * side * mag, y: 280 - (84 * side + 152 * depth) * mag, d: 46 * mag, depth };
 }
 
-function fade(el: HTMLElement | SVGElement, amount: number) {
+function fade(el: HTMLElement, amount: number) {
   const value = clamp(amount).toFixed(3);
   if (el.style.opacity !== value) el.style.opacity = value;
 }
@@ -174,7 +209,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   let sign: ReturnType<typeof makeSign>;
   function resetSign() {
     sign?.dispose();
-    sign = calm || lite ? undefined : makeSign($glass, imageURL);
+    sign = makeSign($glass, imageURL, !calm && !lite);
   }
   resetSign();
   function geometry(el: HTMLElement) {
@@ -246,14 +281,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     },
     { signal },
   );
-  const lines = Array.from(root.querySelectorAll<SVGSVGElement>('.orbitTrack'));
-  lines.forEach((el, n) => {
-    const curve = Array.from({ length: 105 }, (_, i) => {
-      const p = optic((i / 104 + n) * Math.PI);
-      return (i ? 'L' : 'M') + p.x.toFixed(2) + ' ' + p.y.toFixed(2);
-    }).join(' ');
-    el.firstElementChild!.setAttribute('d', curve);
-  });
   function drawHero(dt: number, t: number) {
     const f = 1 - Math.exp(-dt * 5.7);
     px += (tx - px) * f;
@@ -288,7 +315,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     $orb.style.visibility = 'visible';
     const presence = 1 - ramp(t, 0.025, 0.32);
     fade($orb, presence * 0.91);
-    for (const el of lines) fade(el, presence);
   }
   all('.services button').forEach((el, i) =>
     el.addEventListener(
@@ -477,10 +503,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       phaseClock += dt;
     }
     if (r < 0.85) drawHero(dt, r);
-    else {
-      fade($orb, 0);
-      for (const el of lines) fade(el, 0);
-    }
+    else fade($orb, 0);
     backdrop(r);
     $progress.style.transform = 'scaleX(' + (actual / max).toFixed(5) + ')';
     const current = Math.round(r);
