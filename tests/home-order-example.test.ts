@@ -1,10 +1,12 @@
 import { strict as assert } from 'node:assert';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import test from 'node:test';
-import {
-  breakEven, comparison, interpolateSpend, order, orderExample,
-} from '../src/components/agency/order-example';
+import { order, orderExample } from '../src/components/agency/order-example';
+import { OrderProfit } from '../src/components/agency/order-profit';
+import { ServiceGallery } from '../src/components/agency/service-gallery';
 
-test('each advertised ROAS is compared with the result of the same 50,000 won sale', () => {
+test('FAQ calculations compare revenue and net contribution for the same sale', () => {
   for (let spend = 2000; spend <= order.maximum; spend += 10) {
     const result = orderExample(spend);
     assert.equal(result.roas, Math.round(5_000_000 / spend));
@@ -13,36 +15,29 @@ test('each advertised ROAS is compared with the result of the same 50,000 won sa
   }
 });
 
-test('automatic comparison opens at a loss and includes break-even and the next scene’s target', () => {
-  assert.equal(comparison[0].spend, order.initial);
-  assert.equal(comparison[1].spend, breakEven);
-  assert.equal(comparison[2].spend, breakEven - order.target);
-  assert.deepEqual(comparison.map(({ spend }) => {
-    const { roas, margin, outcome } = orderExample(spend);
-    return [spend, roas, margin, outcome];
-  }), [
-    [10000, 500, -2000, '손해'],
-    [8000, 625, 0, '본전'],
-    [5000, 1000, 3000, '이익'],
-    [14000, 357, -6000, '손해'],
-  ]);
+test('the ROAS scene shows just one message and no changing financial figures', () => {
+  const html = renderToStaticMarkup(createElement(OrderProfit));
+  assert.match(html, /id="technology"/);
+  assert.match(html, /title="광고비 대비 매출"/);
+  assert.doesNotMatch(html, /<meter|<input|<output|<figcaption/);
+  assert.equal(html.replace(/<[^>]+>/g, '').replace(/\s/g, ''), 'ROAS만믿다간손해볼수있어요.');
 });
 
-test('all transitions, including the loop, reach both stops without overshoot or invalid ROAS', () => {
-  for (const [index, { spend, hold }] of comparison.entries()) {
-    const next = comparison[(index + 1) % comparison.length].spend;
-    assert.ok(hold >= 2000);
-    assert.equal(interpolateSpend(spend, next, -0.05), spend);
-    assert.equal(interpolateSpend(spend, next, 1.05), next);
-    let previous: number = spend;
-    for (let frame = 0; frame <= 100; frame++) {
-      const value = interpolateSpend(spend, next, frame / 100);
-      assert.ok((value - previous) * (next - spend) >= 0);
-      assert.equal(value % 10, 0);
-      assert.ok(value > 0 && value <= order.maximum);
-      assert.equal(orderExample(value).margin + value, breakEven);
-      previous = value;
-    }
-    assert.equal(previous, next);
+test('case cards show just the category and carry their own short dialog details', () => {
+  const html = renderToStaticMarkup(createElement(ServiceGallery));
+  const cards = html.match(/<button\b[^]*?<\/button>/g) ?? [];
+  assert.equal(cards.length, 3);
+  for (const [index, [title, image, subject]] of [
+    ['제품', 'product-packaging', '판매가'],
+    ['브랜딩', 'brand-making', '팝업'],
+    ['광고', 'brand-people', '입찰가'],
+  ].entries()) {
+    const card: string = cards[index];
+    assert.equal(card.replace(/<[^>]+>/g, ''), title + ' 사례');
+    assert.ok(card.includes('/' + image + '.webp'));
+    assert.ok(card.includes('aria-haspopup="dialog"'));
+    const detail = card.match(/data-case-detail="([^"]+)"/)?.[1] ?? '';
+    assert.ok(detail.includes(subject));
+    assert.match(detail, /^[^.]{1,48}\.$/);
   }
 });

@@ -20,17 +20,3 @@ export function orderExample(spend: number) {
   const outcome = margin > 0 ? '이익' : margin < 0 ? '손해' : '본전';
   return { roas, margin, tone, outcome };
 }
-
-// Keep the comparison still long enough to read before changing the next order.
-export const comparison = [
-  { spend: order.initial, hold: 3800 },
-  { spend: breakEven, hold: 2300 },
-  { spend: breakEven - order.target, hold: 3400 },
-  { spend: order.maximum, hold: 3100 },
-] as const;
-
-export function interpolateSpend(from: number, to: number, progress: number) {
-  const t = Math.min(1, Math.max(0, progress));
-  const eased = t * t * (3 - 2 * t);
-  return Math.round((from + (to - from) * eased) / 10) * 10;
-}

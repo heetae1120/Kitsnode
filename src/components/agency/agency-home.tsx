@@ -6,7 +6,7 @@ import { PartnerFaq } from './partner-faq';
 import { GrowthChart } from './growth-chart';
 import { OrderProfit } from './order-profit';
 import { ProfitVisuals } from './profit-visuals';
-import { breakEven, order, won } from './order-example';
+import { order, won } from './order-example';
 import { MemberMenu } from './member-menu';
 import { ServiceGallery } from './service-gallery';
 import { MotionLayer } from './motion-layer';
@@ -36,8 +36,8 @@ function Opening() {
           <div className="floor"></div>
           <div className="satellite" />
           <div className="letter">
-            <img src={media + 'sign.webp?v=k1'} fetchPriority="high" width="960" height="1200" alt="" />
-            <canvas width="688" height="860"></canvas>
+            <img src={media + 'sign.webp?v=satin1'} fetchPriority="high" width="1120" height="1400" alt="" />
+            <canvas width="800" height="1000"></canvas>
           </div>
         </div>
       </div>
@@ -92,7 +92,7 @@ const responsibilities = [
     '목표 이익',
     '한 건에 ' + won(order.target) + '은 남기고 싶어요.',
     '주문당 광고비 관리',
-    won(breakEven) + '에서 목표 이익을 빼면 광고비 한도는 ' + won(breakEven - order.target) + '입니다.',
+    '목표 이익이 남도록 한 건에 쓸 광고비를 정합니다.',
   ],
   [
     '광고 예산',
@@ -226,7 +226,7 @@ export function AgencyHome() {
         <Responsibilities />
         <DiagnosisInvitation />
       </main>
-      <dialog aria-labelledby="modalName">
+      <dialog aria-labelledby="modalName" aria-describedby="modalText">
         <button id="close" aria-label="닫기" type="button"></button>
         <img alt="" />
         <div>

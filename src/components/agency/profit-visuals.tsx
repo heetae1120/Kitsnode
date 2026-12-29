@@ -8,9 +8,8 @@ export function ProfitVisuals() {
   useEffect(() => {
     const stage = document.querySelector<HTMLElement>('.kn-home .unit-stage');
     const medal = document.querySelector<HTMLElement>('.kn-home .role-medal');
-    const spend = document.querySelector<HTMLMeterElement>('.kn-home #unit-spend');
     const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (!stage || !spend || saveData || !window.IntersectionObserver || !window.ResizeObserver) return;
+    if (!stage || saveData || !window.IntersectionObserver || !window.ResizeObserver) return;
 
     const targets = medal ? [stage, medal] : [stage];
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -38,10 +37,10 @@ export function ProfitVisuals() {
           loading = false;
           return;
         }
-        visuals = createProfitRenderer(targets, spend);
+        visuals = createProfitRenderer(targets);
         visuals?.show(current);
       }).catch(() => {
-        // A failed chunk or unavailable GPU must not interrupt the comparison.
+        // A failed chunk or unavailable GPU must not interrupt the page.
         visuals?.dispose();
         visuals = undefined;
       });
