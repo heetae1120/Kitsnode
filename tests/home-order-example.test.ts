@@ -15,19 +15,16 @@ test('FAQ calculations compare revenue and net contribution for the same sale', 
   }
 });
 
-test('the ad scene pairs one message with three fixed coin labels and no calculator', () => {
+test('the ad scene shows only the three coin labels without amounts or a calculator', () => {
   const html = renderToStaticMarkup(createElement(OrderProfit));
   assert.match(html, /id="technology"/);
   assert.doesNotMatch(html, /<meter|<input|<output|<p\b/);
-  const text = (fragment: string) => fragment.replace(/<[^>]+>/g, '').replace(/\s/g, '');
   const headline = html.match(/<h2\b[^]*?<\/h2>/)?.[0] ?? '';
   assert.deepEqual(headline.split(/<br\s*\/?>/).map(line => line.replace(/<[^>]+>/g, '').trim()), [
     '높은 ROAS가', '이익을 보장하지는 않습니다.',
   ]);
   const caption = html.match(/<figcaption>([^]*?)<\/figcaption>/)?.[1] ?? '';
-  assert.deepEqual((caption.match(/<div\b[^]*?<\/div>/g) ?? []).map(text), [
-    '판매가50,000원', '원가·판매비−42,000원', '광고비−10,000원',
-  ]);
+  assert.deepEqual(caption.replace(/<[^>]+>/g, ' ').trim().split(/\s+/), ['판매가', '원가', '광고비']);
 });
 
 test('case cards show just the category and carry their own short dialog details', () => {
