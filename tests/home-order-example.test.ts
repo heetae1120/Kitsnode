@@ -20,7 +20,10 @@ test('the ad scene pairs one message with three fixed coin labels and no calcula
   assert.match(html, /id="technology"/);
   assert.doesNotMatch(html, /<meter|<input|<output|<p\b/);
   const text = (fragment: string) => fragment.replace(/<[^>]+>/g, '').replace(/\s/g, '');
-  assert.equal(text(html.match(/<h2\b[^]*?<\/h2>/)?.[0] ?? ''), '광고성과는매출과이익을함께봐야합니다.');
+  const headline = html.match(/<h2\b[^]*?<\/h2>/)?.[0] ?? '';
+  assert.deepEqual(headline.split(/<br\s*\/?>/).map(line => line.replace(/<[^>]+>/g, '').trim()), [
+    '높은 ROAS가', '이익을 보장하지는 않습니다.',
+  ]);
   const caption = html.match(/<figcaption>([^]*?)<\/figcaption>/)?.[1] ?? '';
   assert.deepEqual((caption.match(/<div\b[^]*?<\/div>/g) ?? []).map(text), [
     '판매가50,000원', '원가·판매비−42,000원', '광고비−10,000원',

@@ -7,11 +7,9 @@ export function OrderProfit() {
     <section id="technology" className="scene business" aria-labelledby="techTitle">
       <div className="frame profit">
         <h2 className="orderHeadline" id="techTitle">
-          광고 성과는
+          높은 <em>ROAS</em>가
           <br />
-          <em>매출과 이익</em>을
-          <br />
-          함께 봐야 합니다.
+          이익을 보장하지는 않습니다.
         </h2>
         <figure className="coins" aria-label="상품 한 개당 판매가와 비용 예시">
           <div className="unit-stage" aria-hidden="true">
