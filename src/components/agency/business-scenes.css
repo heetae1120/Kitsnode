@@ -49,20 +49,12 @@
   top: 22%;
   left: 73%;
   transform: translateY(-50%);
-  display: grid;
-  color: #314a70;
-  font-size: clamp(0.88rem, 3cqi, 1.24rem);
-  line-height: 1.35;
-  letter-spacing: -0.04em;
-  text-align: left;
-  white-space: nowrap;
-}
-.kn-home .coins .note strong {
   font-size: clamp(1rem, 5.2cqi, 2.16rem);
   font-weight: 733;
+  line-height: 1.35;
   color: var(--ink);
   letter-spacing: -0.045em;
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .kn-home .coins .note::before,
 .kn-home .coins .note::after {

@@ -1,5 +1,3 @@
-import { costs, order, won } from './order-example';
-
 const media = (process.env.NEXT_PUBLIC_BASE_PATH || '') + '/kn-motion/';
 
 export function OrderProfit() {
@@ -11,7 +9,7 @@ export function OrderProfit() {
           <br />
           이익을 보장하지는 않습니다.
         </h2>
-        <figure className="coins" aria-label="상품 한 개당 판매가와 비용 예시">
+        <figure className="coins" aria-label="이익을 계산할 때 확인할 항목">
           <div className="unit-stage" aria-hidden="true">
             <div className="ground" />
             <div className="still">
@@ -21,18 +19,9 @@ export function OrderProfit() {
             </div>
           </div>
           <figcaption>
-            <div className="note sale">
-              <span>판매가</span>
-              <strong>{won(order.price)}</strong>
-            </div>
-            <div className="note goods">
-              <span>원가·판매비</span>
-              <strong>−{won(costs)}</strong>
-            </div>
-            <div className="note spend">
-              <span>광고비</span>
-              <strong>−{won(order.initial)}</strong>
-            </div>
+            <div className="note sale">판매가</div>
+            <div className="note goods">원가</div>
+            <div className="note spend">광고비</div>
           </figcaption>
         </figure>
       </div>
