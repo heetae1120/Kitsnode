@@ -27,21 +27,19 @@ test('the ad scene shows only the three coin labels without amounts or a calcula
   assert.deepEqual(caption.replace(/<[^>]+>/g, ' ').trim().split(/\s+/), ['판매가', '원가', '광고비']);
 });
 
-test('case cards show just the category and carry their own short dialog details', () => {
+test('service photos have static captions with no case details or popup controls', () => {
   const html = renderToStaticMarkup(createElement(ServiceGallery));
-  const cards = html.match(/<button\b[^]*?<\/button>/g) ?? [];
+  assert.doesNotMatch(html, /<(button|a|i|dialog)\b|aria-haspopup|data-case-detail|tabindex|사례/i);
+  const cards = html.match(/<figure\b[^]*?<\/figure>/g) ?? [];
   assert.equal(cards.length, 3);
-  for (const [index, [title, image, subject]] of [
-    ['제품', 'product-packaging', '판매가'],
-    ['브랜딩', 'brand-making', '팝업'],
-    ['광고', 'brand-people', '입찰가'],
+  for (const [index, [title, image]] of [
+    ['제품', 'product-packaging'],
+    ['브랜딩', 'brand-making'],
+    ['컨설팅', 'brand-people'],
   ].entries()) {
     const card: string = cards[index];
-    assert.equal(card.replace(/<[^>]+>/g, ''), title + ' 사례');
+    assert.equal(card.replace(/<[^>]+>/g, ''), title);
+    assert.ok(card.includes('<figcaption>' + title + '</figcaption>'));
     assert.ok(card.includes('/' + image + '.webp'));
-    assert.ok(card.includes('aria-haspopup="dialog"'));
-    const detail = card.match(/data-case-detail="([^"]+)"/)?.[1] ?? '';
-    assert.ok(detail.includes(subject));
-    assert.match(detail, /^[^.]{1,48}\.$/);
   }
 });
