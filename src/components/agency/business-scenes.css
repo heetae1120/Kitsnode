@@ -25,8 +25,9 @@
   align-items: center;
 }
 .kn-home .business .orderHeadline {
-  font-size: clamp(1.5rem, min(5.35vw, 10svh), 5.35rem);
+  font-size: min(3.7vw, 10svh, 3.65rem);
   line-height: 1.17;
+  word-break: keep-all;
   text-wrap: initial;
 }
 .kn-home .orderHeadline em {
@@ -101,7 +102,7 @@
     text-align: center;
   }
   .kn-home .business .orderHeadline {
-    font-size: min(10.7vw, 6.5svh, 4.25rem);
+    font-size: min(7.9vw, 6.5svh, 3.05rem);
   }
   .kn-home .business .coins {
     width: min(100%, 52svh);
