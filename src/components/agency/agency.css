@@ -469,74 +469,6 @@ html:has([data-kn-home]) {
 .kn-home .closing strong {
   font-weight: 760;
 }
-.kn-home #close {
-  position: relative;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border: 1px solid #2b52873d;
-  border-radius: 50%;
-  margin-left: auto;
-  transition: background-color 0.24s;
-}
-.kn-home #close:before,
-.kn-home #close:after {
-  content: '';
-  width: 45%;
-  height: 1.5px;
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  background: currentColor;
-  transform: translate(-50%, -50%);
-}
-.kn-home #close:after {
-  transform: translate(-50%, -50%) rotate(90deg);
-}
-.kn-home dialog {
-  border: 1px solid white;
-  padding: 0;
-  max-height: calc(100svh - 32px);
-  max-height: calc(100dvh - 32px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  border-radius: 26px;
-  box-shadow: 0 35px 90px #08255758;
-  width: min(90vw, 650px);
-  color: var(--ink);
-  background: #eef6ff;
-}
-.kn-home dialog::backdrop {
-  background: #10284b7a;
-  backdrop-filter: blur(13px);
-}
-.kn-home dialog img {
-  width: 100%;
-  height: min(38svh, 330px);
-  object-fit: cover;
-  background: #dcf0ff;
-}
-.kn-home dialog div {
-  padding: clamp(21px, 4vw, 36px);
-}
-.kn-home dialog h2 {
-  font-size: clamp(1.6rem, 4vw, 2.27rem);
-  letter-spacing: -0.04em;
-}
-.kn-home dialog p {
-  margin-top: 14px;
-  font-size: clamp(1rem, 1.6vw, 1.18rem);
-  line-height: 1.65;
-}
-.kn-home #close {
-  position: absolute;
-  right: 16px;
-  top: 16px;
-  background: #f4faffeb;
-  transform: rotate(45deg);
-  width: 44px;
-  height: 44px;
-}
 .kn-home footer.frame {
   border-top: 1px solid #26476e30;
   display: flex;
@@ -880,9 +812,6 @@ html body:has(.kn-home[data-kn-home]) footer.kn-colophon {
   top: 100%;
   background: white;
   padding: 12px;
-}
-.kn-home dialog {
-  margin: auto;
 }
 .kn-home sup {
   position: static;

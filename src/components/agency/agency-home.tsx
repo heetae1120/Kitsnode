@@ -225,14 +225,6 @@ export function AgencyHome() {
         <Responsibilities />
         <DiagnosisInvitation />
       </main>
-      <dialog aria-labelledby="modalName" aria-describedby="modalText">
-        <button id="close" aria-label="닫기" type="button"></button>
-        <img alt="" />
-        <div>
-          <h2 id="modalName"></h2>
-          <p id="modalText"></p>
-        </div>
-      </dialog>
       <MotionLayer />
       <ProfitVisuals />
     </div>

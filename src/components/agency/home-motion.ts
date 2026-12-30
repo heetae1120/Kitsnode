@@ -155,7 +155,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   let anchor: { started: number; duration: number; start: number; target: number; gesture: boolean } | null =
     null;
   let lastScrollY = window.scrollY;
-  const modal = select<HTMLDialogElement>('dialog');
   const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
   let sign: ReturnType<typeof makeSign>;
   function resetSign() {
@@ -182,7 +181,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     ranges = sc.map((section, i) =>
       sceneRange(section, geometry(content[i]), h, headHeight, max, i === sections.length - 1),
     );
-    if (viewportChanged && navigator.maxTouchPoints && before.length && !modal.open && !zoomed()) {
+    if (viewportChanged && navigator.maxTouchPoints && before.length && !zoomed()) {
       // Keep the intended scene when a browser bar retracts or the phone rotates.
       const old = anchor?.target ?? lastScrollY;
       const next = resizedSceneStop(before, ranges, old);
@@ -267,33 +266,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     const presence = 1 - ramp(t, 0.025, 0.32);
     fade($orb, presence * 0.91);
   }
-  all('.services button').forEach((el) =>
-    el.addEventListener(
-      'click',
-      () => {
-        interrupt();
-        const image = el.querySelector('img')!;
-        select('#modalName').textContent = el.querySelector('.caseText')!.textContent;
-        select('#modalText').textContent = el.dataset.caseDetail ?? '';
-        const photo = modal.querySelector('img')!;
-        photo.src = image.src;
-        photo.alt = image.alt;
-        modal.showModal();
-      },
-      { signal },
-    ),
-  );
-  select('#close').addEventListener('click', () => modal.close(), { signal });
-  modal.addEventListener(
-    'click',
-    (e) => {
-      if (e.target !== modal) return;
-      const rect = modal.getBoundingClientRect();
-      if (e.clientY < rect.top || e.clientY > rect.bottom || e.clientX < rect.left || e.clientX > rect.right)
-        modal.close();
-    },
-    { signal },
-  );
   function interrupt() {
     anchor = null;
   }
@@ -327,7 +299,6 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
       if (
         !event.cancelable ||
         event.defaultPrevented ||
-        modal.open ||
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
@@ -351,7 +322,7 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
   bindSceneSwipe(
     root,
     signal,
-    (event) => !modal.open && !zoomed() && !nativeTarget(event.target),
+    (event) => !zoomed() && !nativeTarget(event.target),
     (direction) => {
       if (dirty) measure();
       // A second deliberate swipe should start at the previous swipe's destination,
@@ -492,6 +463,5 @@ export function mountHomeMotion(root: HTMLElement, imageURL: (sheet: number) => 
     cancelAnimationFrame(raf);
     sign?.dispose();
     sections[activeScene]?.removeAttribute('data-active');
-    if (modal.open) modal.close();
   };
 }
